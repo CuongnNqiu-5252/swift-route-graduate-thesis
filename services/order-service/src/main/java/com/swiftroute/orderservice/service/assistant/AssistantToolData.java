@@ -36,6 +36,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class AssistantToolData {
+    private static final String ORDER_CREATION_WORKFLOW = "To create an order, use Orders > Add orders > Create order. "
+            + "Select a pickup location, enter the recipient, phone, and weight, and select the delivery point on the map. "
+            + "The appointment window and COD are optional. Use Import CSV from Add orders for multiple orders.";
     private static final int EXAMPLE_LIMIT = 8;
     private static final int RISK_BUFFER_MINUTES = 15;
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -67,13 +70,21 @@ public class AssistantToolData {
     public Result capabilities(AssistantScope scope) {
         return new Result(Map.of("asOfVietnam", local(Instant.now()), "timezone", VIETNAM.toString(),
                 "readOrders", scope.readOrders(), "readPlans", scope.readPlans(),
-                "workflows", List.of(OrderCreationGuide.WORKFLOW,
+                "canStartPlanning", scope.readOrders() && scope.executeDispatch(),
+                "workflows", List.of(ORDER_CREATION_WORKFLOW,
                         "Dispatch: plan, assign a driver, dispatch, physical pickup, deliveries",
                         "Operations: investigate failed deliveries and returns, COD settlement",
                         "Weather: saved ETA forecast, rain >=40%, tight deadline buffer <=15 minutes"),
-                "limits", List.of("Read-only; cannot create, cancel, assign or dispatch",
+                "limits", List.of("Chat looks up data. An authorized user can start planning by clicking a planning action.",
+                        "Creating orders, cancelling routes, assigning drivers and dispatching use the workspace controls.",
                         "No live driver location or traffic-delay tool", "Weather never changes ETA",
                         "Tool counts refer to matching records; examples and pages may be incomplete")), List.of());
+    }
+
+    public Result orderCreationGuide(AssistantScope scope) {
+        boolean canCreate = scope.readOrders() && scope.createOrders();
+        return new Result(Map.of("canCreateOrders", canCreate, "workflow", canCreate ? ORDER_CREATION_WORKFLOW
+                : "Ask a workspace administrator for permission to view and create orders."), List.of());
     }
 
     @Transactional(readOnly = true)
@@ -188,7 +199,8 @@ public class AssistantToolData {
                     .toList();
         }
         return new Result(Map.of("asOfVietnam", local(now), "totalWaiting", queue.readyForDispatch().size(),
-                "totalDepots", groups.size(), "depotExamplesOldestFirst", depots.stream().limit(EXAMPLE_LIMIT).toList()),
+                "canStartPlanning", scope.executeDispatch(), "totalDepots", groups.size(),
+                "depotExamplesOldestFirst", depots.stream().limit(EXAMPLE_LIMIT).toList()),
                 List.of(), planningDepots, List.of());
     }
 

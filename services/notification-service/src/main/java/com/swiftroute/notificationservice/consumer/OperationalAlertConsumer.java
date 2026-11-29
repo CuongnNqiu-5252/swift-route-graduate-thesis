@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.consumer;
 
 import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.swiftroute.notificationservice.config.TenantNotificationConfig;
+import com.swiftroute.notificationservice.service.NotificationSseService;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -337,7 +339,7 @@ public class OperationalAlertConsumer {
         return "Có cập nhật mới về tiến độ vận hành trên hệ thống.";
     }
 
-    static String resolveCategory(String routingKey) {
+    public static String resolveCategory(String routingKey) {
         if (routingKey == null) return "SYSTEM";
         if (routingKey.contains("incident") || "return.discrepancy".equals(routingKey)) return "INCIDENT";
         if (routingKey.startsWith("cod.")) return "COD";
@@ -351,7 +353,7 @@ public class OperationalAlertConsumer {
         return "WORKSPACE";
     }
 
-    static String resolveSeverity(String routingKey, JsonNode payload) {
+    public static String resolveSeverity(String routingKey, JsonNode payload) {
         if (payload != null && payload.hasNonNull("severity") && !payload.path("severity").asText("").isBlank()) {
             return payload.path("severity").asText("MEDIUM");
         }
@@ -364,7 +366,7 @@ public class OperationalAlertConsumer {
         };
     }
 
-    static String resolveActionUrl(String routingKey, String incidentId, String orderId, String planId) {
+    public static String resolveActionUrl(String routingKey, String incidentId, String orderId, String planId) {
         if (routingKey == null) return "/operations";
         return switch (routingKey) {
             case "delivery.incident" -> incidentId != null && !incidentId.isBlank()

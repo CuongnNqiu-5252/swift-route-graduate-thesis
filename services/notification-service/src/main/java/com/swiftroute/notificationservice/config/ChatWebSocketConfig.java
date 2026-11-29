@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.config;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
@@ -6,9 +6,11 @@ import org.springframework.web.socket.config.annotation.EnableWebSocket;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
 
+import com.swiftroute.notificationservice.websocket.ChatSocket;
+
 @Configuration
 @EnableWebSocket
-class ChatWebSocketConfig implements WebSocketConfigurer {
+public class ChatWebSocketConfig implements WebSocketConfigurer {
     private final ChatSocket socket;
     private final String[] origins;
 

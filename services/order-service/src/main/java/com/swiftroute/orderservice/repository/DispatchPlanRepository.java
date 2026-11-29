@@ -20,7 +20,14 @@ public interface DispatchPlanRepository extends JpaRepository<DispatchPlan, UUID
         /** All plans for a tenant, newest first. */
         Page<DispatchPlan> findByTenantId(UUID tenantId, Pageable pageable);
 
-        List<DispatchPlan> findAllByTenantIdOrderByCreatedAtDesc(UUID tenantId);
+        /** Read route waypoints and stop membership in the same snapshot for Dispatch. */
+        @Query("""
+                        SELECT DISTINCT p FROM DispatchPlan p
+                        LEFT JOIN FETCH p.orders
+                        WHERE p.tenant.id = :tenantId
+                        ORDER BY p.createdAt DESC
+                        """)
+        List<DispatchPlan> findAllByTenantIdOrderByCreatedAtDesc(@Param("tenantId") UUID tenantId);
 
         Optional<DispatchPlan> findByIdAndTenantId(UUID id, UUID tenantId);
 

@@ -10,6 +10,7 @@ import { Sidebar } from '@/components/layout/sidebar';
 import { Navbar } from '@/components/layout/navbar';
 import { isSystemAdmin, portalHome } from '@/lib/portal-access';
 import { SetupProgress } from '@/components/layout/setup-progress';
+import { isSettingsPath, SettingsNavigation } from '@/components/layout/settings-navigation';
 
 export default function DashboardLayout({
   children,
@@ -21,6 +22,7 @@ export default function DashboardLayout({
   const router = useRouter();
   const pathname = usePathname();
   const isDispatch = pathname === '/dispatch';
+  const isSettings = isSettingsPath(pathname);
 
   useEffect(() => {
     if (!isLoading && !token) {
@@ -67,7 +69,12 @@ export default function DashboardLayout({
             ? 'workspace-sheet mb-18 flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-white [scrollbar-gutter:auto] lg:mb-2'
             : 'workspace-sheet mx-2 mb-18 min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 lg:mb-2 lg:p-8'}>
             {isDispatch ? <div className="shrink-0 px-3 [&>section]:mb-2 [&>section]:mt-2"><SetupProgress /></div> : <SetupProgress />}
-            {children}
+            {isSettings ? (
+              <div className="grid min-w-0 gap-4 xl:grid-cols-[11.5rem_minmax(0,1fr)] xl:gap-5">
+                <SettingsNavigation />
+                <div className="min-w-0 xl:border-l xl:border-slate-200 xl:pl-6">{children}</div>
+              </div>
+            ) : children}
           </main>
         </div>
       </div>

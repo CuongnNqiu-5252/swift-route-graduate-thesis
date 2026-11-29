@@ -2,8 +2,11 @@ package com.swiftroute.orderservice.dto.request;
 
 import java.time.OffsetDateTime;
 
+import tools.jackson.databind.annotation.JsonDeserialize;
 import com.swiftroute.orderservice.entity.enums.OrderPriority;
 
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -13,13 +16,15 @@ import jakarta.validation.constraints.Size;
  * Only non-null fields are applied.
  */
 public record UpdateOrderRequest(
-        @Size(max = 100) String externalOrderCode,
-        @Size(max = 100) String recipientName,
-        @Size(max = 50) String recipientPhone,
-        OffsetDateTime timeWindowStart,
-        OffsetDateTime timeWindowEnd,
-        @Positive(message = "Khối lượng phải lớn hơn 0") Double weightKg,
-        @Size(max = 500) String packageDescription,
-        @Size(max = 500) String notes,
-        OrderPriority priority
-) {}
+                @Size(max = 100) String externalOrderCode,
+                @Size(max = 100) String recipientName,
+                @Size(max = 50) String recipientPhone,
+                @Email(message = "Email người nhận không hợp lệ") @Size(max = 255) String recipientEmail,
+                @Min(0) @JsonDeserialize(using = ServiceDurationDeserializer.class) Integer serviceDurationMinutes,
+                OffsetDateTime timeWindowStart,
+                OffsetDateTime timeWindowEnd,
+                @Positive(message = "Khối lượng phải lớn hơn 0") Double weightKg,
+                @Size(max = 500) String packageDescription,
+                @Size(max = 500) String notes,
+                OrderPriority priority) {
+}

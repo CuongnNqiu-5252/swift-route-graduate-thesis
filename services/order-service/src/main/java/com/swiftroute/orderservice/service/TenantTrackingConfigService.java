@@ -1,5 +1,6 @@
 package com.swiftroute.orderservice.service;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -22,15 +23,13 @@ public class TenantTrackingConfigService {
 
     @Transactional(readOnly = true)
     public TenantTrackingConfigResponse getConfig(UUID tenantId) {
-        TenantTrackingConfig t = tenantTrackingConfigRepository.findById(tenantId)
+        return findConfig(tenantId)
                 .orElseThrow(() -> new AppException(ErrorCode.TENANT_NOT_FOUND));
-        return TenantTrackingConfigResponse.builder()
-                .discloseEta(t.getDiscloseEta())
-                .emailTrigger(t.getEmailTrigger())
-                .emailBody(t.getEmailBody())
-                .emailSenderName(t.getEmailSenderName())
-                .emailSubject(t.getEmailSubject())
-                .build();
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<TenantTrackingConfigResponse> findConfig(UUID tenantId) {
+        return tenantTrackingConfigRepository.findById(tenantId).map(TenantTrackingConfigService::toResponse);
     }
 
     @Transactional
@@ -48,6 +47,10 @@ public class TenantTrackingConfigService {
                         .emailSubject(request.emailSubject())
                         .emailBody(request.emailBody())
                         .build());
+        return toResponse(config);
+    }
+
+    private static TenantTrackingConfigResponse toResponse(TenantTrackingConfig config) {
         return TenantTrackingConfigResponse.builder()
                 .discloseEta(config.getDiscloseEta())
                 .emailTrigger(config.getEmailTrigger())

@@ -1,43 +1,38 @@
 'use client';
 
 import { useLocale } from '@/i18n/provider';
-
+import { StatusIndicator, type StatusTone } from '@/components/ui/status-indicator';
 import { PlanStatus } from '@/domain/entities/routing.entity';
 
 interface PlanStatusBadgeProps {
   status: PlanStatus;
 }
 
-export const PLAN_STATUS_META: Record<PlanStatus, { label: string; className: string }> = {
+export const PLAN_STATUS_META: Record<PlanStatus, { label: string; tone: StatusTone; className: string }> = {
   DRAFT: {
     label: 'Bản nháp chờ duyệt',
-    className: 'border-amber-300 bg-amber-50 text-amber-900',
+    tone: 'warning',
+    className: 'border-slate-200 bg-slate-50 text-slate-700',
   },
   APPROVED: {
     label: 'Đã duyệt · Chờ giao tuyến',
-    className: 'border-sky-300 bg-sky-50 text-sky-900',
+    tone: 'info',
+    className: 'border-slate-200 bg-slate-50 text-slate-700',
   },
   DISPATCHED: {
     label: 'Đã điều phối cho tài xế',
-    className: 'border-emerald-300 bg-emerald-50 text-emerald-900',
+    tone: 'info',
+    className: 'border-slate-200 bg-slate-50 text-slate-700',
   },
   COMPLETED: {
     label: 'Đã hoàn thành tuyến',
-    className: 'border-blue-300 bg-blue-50 text-blue-900',
+    tone: 'success',
+    className: 'border-slate-200 bg-slate-50 text-slate-700',
   },
 };
 
 export function PlanStatusBadge({ status }: PlanStatusBadgeProps) {
   const { t } = useLocale();
   const meta = PLAN_STATUS_META[status] || PLAN_STATUS_META.DRAFT;
-  const label = t(meta.label);
-
-  return (
-    <span
-      className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-medium leading-4 ${meta.className}`}
-    >
-      {label}
-    </span>
-  );
+  return <StatusIndicator tone={meta.tone}>{t(meta.label)}</StatusIndicator>;
 }
-

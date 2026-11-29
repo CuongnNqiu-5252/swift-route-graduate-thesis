@@ -9,10 +9,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { isSystemAdmin, portalHome } from '@/lib/portal-access';
 import { CredentialResponse, GoogleLogin } from '@react-oauth/google';
-import { ShieldCheck, Truck } from 'lucide-react';
+import { Lock, Mail, ShieldCheck, Truck } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export function PortalLoginForm({ portal }: { portal: 'tenant' | 'admin' }) {
   const { t } = useLocale();
@@ -22,11 +22,34 @@ export function PortalLoginForm({ portal }: { portal: 'tenant' | 'admin' }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [googleBusy, setGoogleBusy] = useState(false);
+  const googleContainerRef = useRef<HTMLDivElement>(null);
+  const [googleButtonWidth, setGoogleButtonWidth] = useState<number | null>(null);
   const pending = busy || googleBusy || isLoading;
   useEffect(() => {
     if (busy || isLoading || !token || !user) return;
     if (!admin || isSystemAdmin(user)) router.replace(portalHome(user));
   }, [admin, busy, isLoading, router, token, user]);
+
+  useEffect(() => {
+    if (admin || !isGoogleAuthConfigured) return;
+    const container = googleContainerRef.current;
+    if (!container) return;
+
+    const updateWidth = () => {
+      const measured = Math.floor(container.getBoundingClientRect().width);
+      if (measured > 0) {
+        // Google Identity Services button supports widths between 200px and 400px
+        const clamped = Math.min(400, Math.max(200, measured));
+        setGoogleButtonWidth((prev) => (prev === clamped ? prev : clamped));
+      }
+    };
+
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [admin]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError('');
@@ -86,8 +109,8 @@ export function PortalLoginForm({ portal }: { portal: 'tenant' | 'admin' }) {
       </div>
       <Card><CardHeader><CardTitle>{admin ? t("Đăng nhập quản trị hệ thống") : t("Đăng nhập khách thuê")}</CardTitle></CardHeader><CardContent>
         <form onSubmit={submit} className="space-y-4">
-          <Input name="email" label="Email" type="email" autoComplete="username" required />
-          <Input name="password" label={t("Mật khẩu")} type="password" autoComplete="current-password" required minLength={6} />
+          <Input name="email" label="Email" type="email" autoComplete="username" leadingIcon={<Mail size={16} />} required />
+          <Input name="password" label={t("Mật khẩu")} type="password" autoComplete="current-password" leadingIcon={<Lock size={16} />} required minLength={6} />
           {!admin && <div className="text-right"><Link href="/forgot-password" className="text-sm font-medium text-blue-700 underline-offset-4 hover:underline">{t("Quên mật khẩu?")}</Link></div>}
           {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
           {admin && token && user && !isSystemAdmin(user) && !error && <p role="alert" className="text-sm text-amber-700">{t("Phiên hiện tại thuộc khách thuê. Hãy dùng tài khoản quản trị hệ thống.")}</p>}
@@ -99,16 +122,22 @@ export function PortalLoginForm({ portal }: { portal: 'tenant' | 'admin' }) {
                 <span className="mx-3 text-xs uppercase tracking-wide text-slate-400">{t("hoặc")}</span>
                 <div className="flex-grow border-t border-slate-200" />
               </div>
-              <div className="flex justify-center">
+              <div
+                ref={googleContainerRef}
+                className="flex min-h-[44px] w-full items-center justify-center [&>div]:flex [&>div]:w-full [&>div]:justify-center"
+              >
                 {isGoogleAuthConfigured ? (
-                  <GoogleLogin
-                    text="continue_with"
-                    theme="outline"
-                    size="large"
-                    width="368"
-                    onSuccess={handleGoogleLogin}
-                    onError={() => setError(t("Đăng nhập bằng Google thất bại"))}
-                  />
+                  googleButtonWidth !== null && (
+                    <GoogleLogin
+                      key={googleButtonWidth}
+                      text="continue_with"
+                      theme="outline"
+                      size="large"
+                      width={String(googleButtonWidth)}
+                      onSuccess={handleGoogleLogin}
+                      onError={() => setError(t("Đăng nhập bằng Google thất bại"))}
+                    />
+                  )
                 ) : (
                   <p className="text-center text-xs text-slate-500">
                     {t("Đăng nhập Google chưa được cấu hình (thiếu NEXT_PUBLIC_GOOGLE_CLIENT_ID).")}

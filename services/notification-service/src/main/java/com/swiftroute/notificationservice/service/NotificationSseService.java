@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.service;
 
 import java.time.Instant;
 import java.util.List;

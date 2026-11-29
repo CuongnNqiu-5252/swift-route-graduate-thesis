@@ -94,9 +94,9 @@ export const MEMBER_STATUS_LABEL: Record<TenantMembershipStatus, string> = {
 };
 
 export const MEMBER_STATUS_COLOR: Record<TenantMembershipStatus, string> = {
-  ACTIVE: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  PENDING: 'bg-amber-100 text-amber-800 border-amber-200',
-  SUSPENDED: 'bg-rose-100 text-rose-800 border-rose-200',
-  INACTIVE: 'bg-gray-100 text-gray-700 border-gray-200',
-  REVOKED: 'bg-gray-100 text-gray-700 border-gray-200',
+  ACTIVE: 'bg-slate-100 text-slate-700 border-slate-200',
+  PENDING: 'bg-slate-100 text-slate-700 border-slate-200',
+  SUSPENDED: 'bg-slate-100 text-slate-700 border-slate-200',
+  INACTIVE: 'bg-slate-100 text-slate-600 border-slate-200',
+  REVOKED: 'bg-slate-100 text-slate-600 border-slate-200',
 };

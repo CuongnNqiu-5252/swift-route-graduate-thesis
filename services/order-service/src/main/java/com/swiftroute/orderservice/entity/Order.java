@@ -31,21 +31,19 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-// Name the tracking_token unique constraint explicitly so Hibernate matches Flyway's
-// ux_orders_tracking_token instead of generating unnamed uk* duplicate constraints.
-@Table(
-    name = "orders",
-    uniqueConstraints = @UniqueConstraint(
-        name = "ux_orders_tracking_token",
-        columnNames = "tracking_token"
-    )
-)
+// Name the tracking_token unique constraint explicitly so Hibernate matches
+// Flyway's
+// ux_orders_tracking_token instead of generating unnamed uk* duplicate
+// constraints.
+@Table(name = "orders", uniqueConstraints = @UniqueConstraint(name = "ux_orders_tracking_token", columnNames = "tracking_token"))
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class Order {
+
+    public static final int DEFAULT_SERVICE_DURATION_MINUTES = 5;
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -64,7 +62,9 @@ public class Order {
     @Column(name = "external_order_code", length = 100)
     private String externalOrderCode;
 
-    /** Mã token ngẫu nhiên URL-safe phục vụ tra cứu công khai không cần tài khoản */
+    /**
+     * Mã token ngẫu nhiên URL-safe phục vụ tra cứu công khai không cần tài khoản
+     */
     @Column(name = "tracking_token", nullable = false, length = 64)
     private String trackingToken;
 
@@ -81,6 +81,9 @@ public class Order {
 
     @Column(name = "recipient_phone", nullable = false, length = 50)
     private String recipientPhone;
+
+    @Column(name = "recipient_email", length = 255)
+    private String recipientEmail;
 
     @Column(name = "pickup_lat", nullable = false)
     private Double pickupLat;
@@ -111,6 +114,10 @@ public class Order {
     /** UTC timestamp — end of the allowed delivery window */
     @Column(name = "time_window_end", columnDefinition = "TIMESTAMPTZ")
     private OffsetDateTime timeWindowEnd;
+
+    @Builder.Default
+    @Column(name = "service_duration_minutes", nullable = false)
+    private Integer serviceDurationMinutes = DEFAULT_SERVICE_DURATION_MINUTES;
 
     @Column(name = "weight_kg", nullable = false)
     private Double weightKg;
@@ -170,6 +177,10 @@ public class Order {
 
     @Column(name = "plan_stop_index")
     private Integer planStopIndex;
+
+    public int effectiveServiceDurationMinutes() {
+        return serviceDurationMinutes != null ? serviceDurationMinutes : DEFAULT_SERVICE_DURATION_MINUTES;
+    }
 
     public UUID getPlanId() {
         return dispatchPlan == null ? null : dispatchPlan.getId();

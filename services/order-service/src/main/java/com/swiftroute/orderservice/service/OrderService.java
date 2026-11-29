@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -36,6 +37,7 @@ import com.swiftroute.orderservice.exception.ErrorCode;
 import com.swiftroute.orderservice.repository.OrderRepository;
 import com.swiftroute.orderservice.repository.PickupLocationRepository;
 import com.swiftroute.orderservice.repository.TenantRepository;
+import com.swiftroute.orderservice.service.planning.DispatchOrchestrationService;
 
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -57,6 +59,8 @@ public class OrderService {
     private final DeliveryZoneService deliveryZoneService;
     @org.springframework.beans.factory.annotation.Autowired
     private OperationalReadinessService operationalReadiness;
+    @org.springframework.beans.factory.annotation.Autowired
+    private DispatchOrchestrationService dispatchOrchestration;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private OrderStatusHistoryRecorder statusHistory;
 
@@ -187,7 +191,12 @@ public class OrderService {
                 .senderPhone(senderPhone)
                 .recipientName(request.recipientName())
                 .recipientPhone(request.recipientPhone())
+                .recipientEmail(request.recipientEmail() != null && !request.recipientEmail().isBlank()
+                        ? request.recipientEmail().trim()
+                        : null)
                 .pickupLocation(pickupLocation)
+                .serviceDurationMinutes(Objects.requireNonNullElse(request.serviceDurationMinutes(),
+                        Order.DEFAULT_SERVICE_DURATION_MINUTES))
                 .pickupLat(pickupLat)
                 .pickupLng(pickupLng)
                 .pickupAddress(pickupAddress)
@@ -490,6 +499,10 @@ public class OrderService {
             }
             order.setRecipientPhone(request.recipientPhone().trim());
         }
+        if (request.recipientEmail() != null) {
+            order.setRecipientEmail(
+                    request.recipientEmail().isBlank() ? null : request.recipientEmail().trim());
+        }
         if (request.weightKg() != null) {
             if (!Double.isFinite(request.weightKg()) || request.weightKg() <= 0) {
                 throw new AppException(ErrorCode.VALIDATION_ERROR, "Khối lượng phải lớn hơn 0");
@@ -517,8 +530,20 @@ public class OrderService {
             order.setTimeWindowEnd(nextEnd);
         }
 
+        Integer duration = request.serviceDurationMinutes();
+        if (duration != null && duration < 0) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Thời gian dừng phải từ 0 phút");
+        }
+        boolean durationChanged = duration != null && duration != order.effectiveServiceDurationMinutes();
+        if (durationChanged) {
+            order.setServiceDurationMinutes(duration);
+        }
+
         order.setUpdatedAt(Instant.now());
         Order saved = orderRepository.save(order);
+        if (durationChanged && saved.getDispatchPlan() != null) {
+            dispatchOrchestration.refreshBeforeDispatch(saved.getDispatchPlan());
+        }
         log.info("Order updated: orderId={}, priority={}, actor={}", orderId, saved.getPriority(), requesterId);
         return OrderResponse.fromEntity(saved);
     }

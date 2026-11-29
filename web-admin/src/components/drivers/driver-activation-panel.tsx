@@ -61,10 +61,8 @@ function ActivationStatusBadge({ status }: { status: DriverAppActivationStatus }
   const { t } = useLocale();
   const cfg = STATUS_BADGE_CONFIG[status] ?? STATUS_BADGE_CONFIG.NOT_ACTIVATED;
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${cfg.className}`}
-    >
-      <span className={`size-1.5 rounded-full ${cfg.dotClassName}`} aria-hidden="true" />
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-slate-700">
+      <span className={`size-1.5 shrink-0 rounded-full ${cfg.dotClassName}`} aria-hidden="true" />
       {t(cfg.label)}
     </span>
   );

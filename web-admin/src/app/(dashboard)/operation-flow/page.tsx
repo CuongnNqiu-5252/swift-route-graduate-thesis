@@ -22,7 +22,8 @@ import {
 import '@xyflow/react/dist/style.css';
 import { CalendarClock, FileSpreadsheet, GitBranch, PackagePlus, Play, Plus, Power, Route, Save, Trash2, Undo2, Warehouse, X } from 'lucide-react';
 import Link from 'next/link';
-import { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { createContext, memo, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { PlanningRunHistory } from './planning-run-history';
@@ -147,15 +148,25 @@ function loadDraft(key: string, kind: FlowKind): Draft {
 }
 
 export default function OperationFlowPage() {
+  return (
+    <Suspense>
+      <OperationFlowWorkspace />
+    </Suspense>
+  );
+}
+
+function OperationFlowWorkspace() {
   const { t } = useLocale();
+  const searchParams = useSearchParams();
   const { user, hasPermission } = useAuth();
   const canImport = hasPermission('order:create');
   const canPlan = hasPermission('dispatch:execute');
-  const [selectedFlow, setSelectedFlow] = useState<FlowKind>('import');
+  const [selectedFlow, setSelectedFlow] = useState<FlowKind>();
   if (!user || (!canImport && !canPlan)) {
     return <AccessDeniedNotice />;
   }
-  const kind = selectedFlow === 'import' && canImport || !canPlan ? 'import' : 'planning';
+  const requestedFlow = selectedFlow ?? (searchParams.get('flow') === 'planning' ? 'planning' : 'import');
+  const kind = (requestedFlow === 'import' && canImport) || !canPlan ? 'import' : 'planning';
   const draftKey = ['swiftroute-flow-v1', user.tenantId, user.id, kind].join(':');
   return (
     <div className="min-w-0 space-y-4">

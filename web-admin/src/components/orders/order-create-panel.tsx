@@ -4,6 +4,7 @@ import { useLocale } from '@/i18n/provider';
 
 import LocationMapPicker from '@/components/locations/location-map-picker';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { CustomSelect } from '@/components/ui/select';
 import type { DeliveryZoneCheckResult, TenantDeliveryZone } from '@/domain/entities/delivery-zone.entity';
 import { ORDER_PRIORITY_LABEL, type OrderPriority } from '@/domain/entities/order.entity';
@@ -12,7 +13,7 @@ import { deliveryZoneRepository } from '@/infrastructure/repositories/delivery-z
 import { orderRepository } from '@/infrastructure/repositories/order.repository';
 import { pickupLocationRepository } from '@/infrastructure/repositories/pickup-location.repository';
 import { parseVNDateTimeInput } from '@/lib/utils';
-import { AlertTriangle, Banknote, CheckCircle2, Loader2, MapPin, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Banknote, CheckCircle2, Clock, Loader2, MapPin, Phone, Scale, ShieldAlert, User } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -80,6 +81,7 @@ export function OrderCreatePanel({
   const [lat, setLat] = useState(10.03);
   const [lng, setLng] = useState(105.78);
   const [weight, setWeight] = useState('1');
+  const [serviceDuration, setServiceDuration] = useState('');
   const [priority, setPriority] = useState<OrderPriority>('NORMAL');
   const [appointmentStart, setAppointmentStart] = useState('');
   const [appointmentEnd, setAppointmentEnd] = useState('');
@@ -196,6 +198,11 @@ export function OrderCreatePanel({
       return toast.error(t('Chọn đủ giờ hẹn và đặt giờ kết thúc sau giờ bắt đầu.'));
     }
 
+    const duration = serviceDuration === '' ? undefined : Number(serviceDuration);
+    if (duration !== undefined && (!Number.isInteger(duration) || duration < 0 || duration > 2147483647)) {
+      return toast.error(t('Thời gian dừng phải là số nguyên từ 0 phút.'));
+    }
+
     setBusy(true);
     try {
       await orderRepository.createOrder({
@@ -211,6 +218,7 @@ export function OrderCreatePanel({
         timeWindowStart: hasAppointment ? new Date(start).toISOString() : null,
         timeWindowEnd: hasAppointment ? new Date(end).toISOString() : null,
         weightKg: Number(weight),
+        serviceDurationMinutes: duration,
         packageCategory: 'PARCEL',
         priority,
         codAmount: finalCodAmount,
@@ -246,22 +254,39 @@ export function OrderCreatePanel({
           options={locations.map((location) => ({ value: location.id, label: location.name }))}
         />
       </label>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-xs font-semibold text-slate-700">{t("Người nhận")}<input required value={recipient} onChange={(event) => setRecipient(event.target.value)} className="mt-1 w-full rounded-sm border border-slate-300 bg-white px-3 py-2 text-sm" /></label>
-        <label className="text-xs font-semibold text-slate-700">{t("Số điện thoại")}<input required value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full rounded-sm border border-slate-300 bg-white px-3 py-2 text-sm" /></label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input
+          label={t("Người nhận")}
+          leadingIcon={<User size={16} />}
+          required
+          value={recipient}
+          onChange={(event) => setRecipient(event.target.value)}
+        />
+        <Input
+          label={t("Số điện thoại")}
+          type="tel"
+          leadingIcon={<Phone size={16} />}
+          required
+          value={phone}
+          onChange={(event) => setPhone(event.target.value)}
+        />
       </div>
-      <fieldset className="space-y-2">
+      <fieldset className="space-y-3">
         <legend className="text-sm font-medium text-slate-900">{t('Khung giờ giao hàng (tùy chọn)')}</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="min-w-0 text-xs font-semibold text-slate-700">{t('Bắt đầu khung giờ hẹn')}
-            <input type="datetime-local" value={appointmentStart} onChange={(event) => setAppointmentStart(event.target.value)}
-              className="mt-1 min-h-10 w-full rounded-md border border-slate-300 px-2 text-sm" />
-          </label>
-          <label className="min-w-0 text-xs font-semibold text-slate-700">{t('Kết thúc khung giờ hẹn')}
-            <input type="datetime-local" min={appointmentStart || undefined} value={appointmentEnd}
-              onChange={(event) => setAppointmentEnd(event.target.value)}
-              className="mt-1 min-h-10 w-full rounded-md border border-slate-300 px-2 text-sm" />
-          </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input
+            label={t('Bắt đầu khung giờ hẹn')}
+            type="datetime-local"
+            value={appointmentStart}
+            onChange={(event) => setAppointmentStart(event.target.value)}
+          />
+          <Input
+            label={t('Kết thúc khung giờ hẹn')}
+            type="datetime-local"
+            min={appointmentStart || undefined}
+            value={appointmentEnd}
+            onChange={(event) => setAppointmentEnd(event.target.value)}
+          />
         </div>
         <p className="text-xs text-slate-600">{t('Giờ Việt Nam. Để trống cả hai ô nếu giao linh hoạt.')}</p>
       </fieldset>
@@ -357,8 +382,36 @@ export function OrderCreatePanel({
       <label className="block text-xs font-semibold text-slate-700">{t("Địa chỉ giao")}
         <textarea required rows={3} value={address} onChange={(event) => setAddress(event.target.value)} placeholder={t("Địa chỉ sẽ tự điền sau khi chọn vị trí trên bản đồ")} className="mt-1 w-full resize-none rounded-sm border border-slate-300 bg-white px-3 py-2 text-sm" />
       </label>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-xs font-semibold text-slate-700">{t("Tổng khối lượng (kg)")}<input required min="0.1" step="0.1" type="number" value={weight} onChange={(event) => setWeight(event.target.value)} className="mt-1 w-full rounded-sm border border-slate-300 bg-white px-3 py-2 text-sm" /></label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input
+          label={t("Tổng khối lượng (kg)")}
+          leadingIcon={<Scale size={16} />}
+          required
+          min="0.1"
+          step="0.1"
+          type="number"
+          value={weight}
+          onChange={(event) => setWeight(event.target.value)}
+          className="tabular-nums"
+        />
+        <div>
+          <Input
+            label={t('Thời gian dừng (phút)')}
+            leadingIcon={<Clock size={16} />}
+            type="number"
+            min="0"
+            max="2147483647"
+            step="1"
+            value={serviceDuration}
+            placeholder="5"
+            onChange={(event) => setServiceDuration(event.target.value)}
+            aria-describedby="order-service-duration-hint"
+            className="tabular-nums"
+          />
+          <span id="order-service-duration-hint" className="mt-1 block px-1 text-xs font-normal text-slate-500">
+            {t('Mặc định 5 phút tại điểm giao.')}
+          </span>
+        </div>
         <label className="block text-xs font-semibold text-slate-700">{t("Mức độ ưu tiên")}
           <CustomSelect
             value={priority}

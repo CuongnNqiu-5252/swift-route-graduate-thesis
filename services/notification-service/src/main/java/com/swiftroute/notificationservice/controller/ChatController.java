@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.controller;
 
 import java.io.IOException;
 import java.util.List;
@@ -16,11 +16,15 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.swiftroute.notificationservice.service.chat.ChatAccess;
+import com.swiftroute.notificationservice.service.chat.ChatMessages;
+import com.swiftroute.notificationservice.websocket.ChatSocket;
+
 @RestController
 @RequestMapping("/api/chat")
-class ChatController {
+public class ChatController {
     private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-    record Inbox(UUID userId, List<ChatAccess.Member> contacts, List<ChatMessages.InboxItem> conversations) {}
+    public record Inbox(UUID userId, List<ChatAccess.Member> contacts, List<ChatMessages.InboxItem> conversations) {}
 
     private final ChatAccess access;
     private final ChatMessages messages;

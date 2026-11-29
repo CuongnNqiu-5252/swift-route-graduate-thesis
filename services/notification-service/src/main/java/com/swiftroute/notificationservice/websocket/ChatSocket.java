@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.websocket;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -19,10 +19,13 @@ import org.springframework.web.server.ResponseStatusException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.swiftroute.notificationservice.ChatAccess.Account;
+import com.swiftroute.notificationservice.security.NotificationAuthorization;
+import com.swiftroute.notificationservice.service.chat.ChatAccess;
+import com.swiftroute.notificationservice.service.chat.ChatAccess.Account;
+import com.swiftroute.notificationservice.service.chat.ChatMessages;
 
 @Component
-class ChatSocket extends TextWebSocketHandler {
+public class ChatSocket extends TextWebSocketHandler {
     private record Ticket(Account account, Instant expiresAt) {}
 
     private static final class Connection {
@@ -48,7 +51,7 @@ class ChatSocket extends TextWebSocketHandler {
         this.messages = messages;
     }
 
-    synchronized UUID ticket(Account account) {
+    public synchronized UUID ticket(Account account) {
         if (tickets.size() >= 2000) {
             throw new ResponseStatusException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS);
         }
@@ -134,13 +137,13 @@ class ChatSocket extends TextWebSocketHandler {
         send(connection, Map.of("type", "ready", "user_id", ticket.account().user()));
     }
 
-    void publish(UUID tenant, ChatMessages.Message message) {
+    public void publish(UUID tenant, ChatMessages.Message message) {
         var event = Map.of("type", "message.saved", "message", message);
         sendTo(tenant, message.senderId(), event);
         sendTo(tenant, message.recipientId(), event);
     }
 
-    void read(UUID tenant, UUID user, UUID peer) {
+    public void read(UUID tenant, UUID user, UUID peer) {
         sendTo(tenant, user, Map.of("type", "inbox.updated", "peer_id", peer));
     }
 

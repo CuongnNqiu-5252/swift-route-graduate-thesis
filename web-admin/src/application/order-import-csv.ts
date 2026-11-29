@@ -15,7 +15,7 @@ export async function readOrderCsv(file: File) {
 }
 
 const required = ['externalOrderCode', 'recipientName', 'recipientPhone', 'weightKg'];
-const columns = [...required, 'timeWindowStart', 'timeWindowEnd', 'deliveryAddress', 'deliveryLat', 'deliveryLng', 'codAmount', 'notes', 'priority'];
+const columns = [...required, 'timeWindowStart', 'timeWindowEnd', 'deliveryAddress', 'deliveryLat', 'deliveryLng', 'codAmount', 'notes', 'priority', 'serviceDurationMinutes'];
 
 function records(csv: string) {
   const input = csv.replace(/^\uFEFF/, '');
@@ -76,6 +76,11 @@ export function parseOrderCsv(csv: string) {
       if (missing) throw new Error(missing);
       const codAmount = value('codAmount');
       if (codAmount && !/^\d{1,12}$/.test(codAmount)) throw new Error('codAmount');
+      const serviceDurationMinutes = number('serviceDurationMinutes');
+      if (serviceDurationMinutes !== null
+          && (!Number.isInteger(serviceDurationMinutes) || serviceDurationMinutes < 0 || serviceDurationMinutes > 2147483647)) {
+        throw new Error('serviceDurationMinutes');
+      }
       const deliveryLat = number('deliveryLat');
       const deliveryLng = number('deliveryLng');
       const validPoint = deliveryLat !== null && deliveryLng !== null
@@ -104,7 +109,7 @@ export function parseOrderCsv(csv: string) {
         deliveryAddress: value('deliveryAddress'), deliveryLat: validPoint ? deliveryLat : null,
         deliveryLng: validPoint ? deliveryLng : null, timeWindowStart,
         timeWindowEnd, weightKg: number('weightKg'), codAmount: codAmount || null,
-        notes: value('notes'), priority,
+        notes: value('notes'), priority, serviceDurationMinutes,
       });
     } catch (error) {
       errors.push({ line, externalOrderCode, status: 'INVALID', message: (error as Error).message });

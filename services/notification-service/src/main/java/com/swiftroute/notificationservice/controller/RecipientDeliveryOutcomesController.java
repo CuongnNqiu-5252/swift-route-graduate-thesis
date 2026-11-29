@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.controller;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -14,11 +14,13 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.swiftroute.notificationservice.service.recipient.RecipientDeliveryOutcomes;
+
 import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequiredArgsConstructor
-class RecipientDeliveryOutcomesController {
+public class RecipientDeliveryOutcomesController {
     private final RecipientDeliveryOutcomes outcomes;
     @Value("${TENANT_INTERNAL_KEY:}")
     private String serviceKey;

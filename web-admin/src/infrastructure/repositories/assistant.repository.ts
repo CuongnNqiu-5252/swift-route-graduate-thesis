@@ -38,6 +38,12 @@ const assistantAction = z.discriminatedUnion('type', [
 export type AssistantAction = z.infer<typeof assistantAction>;
 export type AssistantIntent = 'shift_briefing';
 
+const assistantStatus = z.discriminatedUnion('stage', [
+  z.object({ stage: z.literal('tool_running'), tools: z.array(z.string().min(1).max(64)).min(1).max(8) }),
+  z.object({ stage: z.literal('answering') }),
+]);
+export type AssistantStatus = z.infer<typeof assistantStatus>;
+
 function readActions(value: unknown): AssistantAction[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item) => {
@@ -57,7 +63,7 @@ export const assistantRepository = {
     },
     tenantId: string,
     signal: AbortSignal,
-    onEvent: (event: 'delta' | 'context' | 'sources' | 'actions' | 'error' | 'done', value: unknown) => void,
+    onEvent: (event: 'delta' | 'context' | 'sources' | 'actions' | 'status' | 'error' | 'done', value: unknown) => void,
   ) {
     let completed = false;
     await streamSse('/orders/assistant/query', {
@@ -65,6 +71,11 @@ export const assistantRepository = {
       signal,
       headers: { Accept: 'text/event-stream', 'X-Tenant-Id': tenantId },
       onEvent(event, data) {
+        if (event === 'status') {
+          const parsed = assistantStatus.safeParse(JSON.parse(data));
+          if (parsed.success) onEvent(event, parsed.data);
+          return;
+        }
         if (event === 'actions') {
           onEvent(event, readActions(JSON.parse(data)));
           return;

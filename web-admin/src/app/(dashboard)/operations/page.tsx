@@ -31,6 +31,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { CustomSelect } from '@/components/ui/select';
+import { StatusIndicator } from '@/components/ui/status-indicator';
 import type { Driver } from '@/domain/entities/driver.entity';
 import { driverRepository } from '@/infrastructure/repositories/driver.repository';
 import {
@@ -79,26 +80,26 @@ const formatDate = (isoStr: string | null | undefined, locale: string) => {
 const incidentStatusBadge = (status: string, t: Translator) => {
   switch (status?.toUpperCase()) {
     case 'OPEN':
-      return <Badge className="border border-rose-200 bg-rose-50 text-rose-700">{t('Đang chờ xử lý')}</Badge>;
+      return <StatusIndicator tone="danger">{t('Đang chờ xử lý')}</StatusIndicator>;
     case 'IN_PROGRESS':
-      return <Badge className="border border-amber-200 bg-amber-50 text-amber-700">{t('Đang xử lý')}</Badge>;
+      return <StatusIndicator tone="warning">{t('Đang xử lý')}</StatusIndicator>;
     case 'RESOLVED':
-      return <Badge className="border border-emerald-200 bg-emerald-50 text-emerald-700">{t('Đã giải quyết')}</Badge>;
+      return <StatusIndicator tone="success">{t('Đã giải quyết')}</StatusIndicator>;
     default:
-      return <Badge className="bg-slate-100 text-slate-700">{t('Chưa xác định')}</Badge>;
+      return <StatusIndicator tone="neutral">{t('Chưa xác định')}</StatusIndicator>;
   }
 };
 
 const returningOrderStatusBadge = (status: ReturningOrderDto['status'], t: Translator) => {
   switch (status) {
     case 'RETURNING':
-      return <Badge className="border border-amber-300 bg-amber-50 text-amber-800">{t('Đang hoàn về kho')}</Badge>;
+      return <StatusIndicator tone="warning">{t('Đang hoàn về kho')}</StatusIndicator>;
     case 'FAILED':
-      return <Badge className="border border-rose-200 bg-rose-50 text-rose-700">{t('Giao thất bại')}</Badge>;
+      return <StatusIndicator tone="danger">{t('Giao thất bại')}</StatusIndicator>;
     case 'RETURNED':
-      return <Badge className="border border-emerald-200 bg-emerald-50 text-emerald-700">{t('Đã nhập kho hoàn')}</Badge>;
+      return <StatusIndicator tone="success">{t('Đã nhập kho hoàn')}</StatusIndicator>;
     default:
-      return <Badge className="bg-slate-100 text-slate-700">{status}</Badge>;
+      return <StatusIndicator tone="neutral">{status}</StatusIndicator>;
   }
 };
 
@@ -440,12 +441,12 @@ export default function OperationsPage() {
           <button
             type="button"
             onClick={() => setActiveTab('incidents')}
-            className={`cursor-pointer flex items-center gap-2 border-b-2 py-3 text-sm font-semibold transition-colors ${activeTab === 'incidents'
+            className={`cursor-pointer flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 py-3 text-sm font-semibold transition-colors ${activeTab === 'incidents'
                 ? 'border-rose-600 text-rose-600'
                 : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700'
               }`}
           >
-            <AlertTriangle size={17} />
+            <AlertTriangle size={17} className="shrink-0" />
             <span>{t('Đơn giao chưa thành công')}</span>
             {openIncidentsCount > 0 && (
               <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-bold tabular-nums text-rose-700">
@@ -457,12 +458,12 @@ export default function OperationsPage() {
           <button
             type="button"
             onClick={() => setActiveTab('returns')}
-            className={`cursor-pointer flex items-center gap-2 border-b-2 py-3 text-sm font-semibold transition-colors ${activeTab === 'returns'
+            className={`cursor-pointer flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 py-3 text-sm font-semibold transition-colors ${activeTab === 'returns'
                 ? 'border-indigo-600 text-indigo-600'
                 : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700'
               }`}
           >
-            <RotateCcw size={17} />
+            <RotateCcw size={17} className="shrink-0" />
             <span>{t('Hàng hoàn về kho')}</span>
             {pendingReturnCheckInCount > 0 && (
               <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-bold tabular-nums text-indigo-700">
@@ -474,12 +475,12 @@ export default function OperationsPage() {
           <button
             type="button"
             onClick={() => setActiveTab('cod')}
-            className={`cursor-pointer flex items-center gap-2 border-b-2 py-3 text-sm font-semibold transition-colors ${activeTab === 'cod'
+            className={`cursor-pointer flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 py-3 text-sm font-semibold transition-colors ${activeTab === 'cod'
                 ? 'border-emerald-600 text-emerald-600'
                 : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700'
               }`}
           >
-            <Banknote size={17} />
+            <Banknote size={17} className="shrink-0" />
             <span>{t('Đối soát COD')}</span>
             {codList.length > 0 && (
               <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold tabular-nums text-emerald-700">
@@ -496,8 +497,8 @@ export default function OperationsPage() {
       {activeTab === 'incidents' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-slate-200 bg-white p-3">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-              <span>{t('Trạng thái:')}</span>
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+              <span className="whitespace-nowrap">{t('Trạng thái:')}</span>
               <CustomSelect
                 size="sm"
                 aria-label={t('Trạng thái:')}
@@ -512,49 +513,49 @@ export default function OperationsPage() {
               />
             </div>
 
-            <div className="text-xs tabular-nums text-slate-500">
+            <div className="whitespace-nowrap text-xs tabular-nums text-slate-500">
               {t('Hiển thị')} <span className="font-semibold text-slate-800">{filteredIncidents.length}</span>{' '}
               {t('báo cáo')}
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm text-slate-600">
-                <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
+                <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-medium text-slate-500">
                   <tr>
-                    <th className="px-5 py-3 font-semibold">{t('Mã đơn')}</th>
-                    <th className="px-5 py-3 font-semibold">{t('Lý do không giao được')}</th>
-                    <th className="px-5 py-3 font-semibold">{t('Tài xế phụ trách')}</th>
-                    <th className="px-5 py-3 font-semibold">{t('Thời gian')}</th>
-                    <th className="px-5 py-3 font-semibold">{t('Trạng thái')}</th>
-                    <th className="px-5 py-3 text-right font-semibold">{t('Thao tác')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Mã đơn')}</th>
+                    <th className="px-4 py-3 font-medium">{t('Lý do không giao được')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Tài xế phụ trách')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Thời gian')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Trạng thái')}</th>
+                    <th className="px-4 py-3 text-right font-medium whitespace-nowrap">{t('Thao tác')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredIncidents.map((inc) => (
                     <tr key={inc.id} className="transition-colors hover:bg-slate-50/75">
-                      <td className="px-5 py-3.5">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         <div className="font-mono text-sm font-semibold text-slate-900">
                           {inc.order_code || (inc.order_id ? `#${inc.order_id.slice(0, 8)}` : '—')}
                         </div>
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td className="px-4 py-3.5">
                         <div className="font-medium text-slate-800">{formatIncidentType(inc.incident_type, t)}</div>
                         {inc.notes && (
-                          <div className="max-w-xs truncate text-xs text-slate-500" title={inc.notes}>
+                          <div className="max-w-[240px] truncate text-xs text-slate-500 xl:max-w-xs" title={inc.notes}>
                             {inc.notes}
                           </div>
                         )}
                       </td>
-                      <td className="px-5 py-3.5 text-xs font-medium text-slate-700">
+                      <td className="px-4 py-3.5 whitespace-nowrap text-xs font-medium text-slate-700">
                         {resolveDriverDisplayName(inc.driver_id, personDirectory, t, 'Chưa gán')}
                       </td>
-                      <td className="px-5 py-3.5 text-xs tabular-nums text-slate-500">
+                      <td className="px-4 py-3.5 whitespace-nowrap text-xs tabular-nums text-slate-500">
                         {formatDate(inc.created_at, intlLocale)}
                       </td>
-                      <td className="px-5 py-3.5">{incidentStatusBadge(inc.status, t)}</td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td className="px-4 py-3.5 whitespace-nowrap">{incidentStatusBadge(inc.status, t)}</td>
+                      <td className="px-4 py-3.5 whitespace-nowrap text-right">
                         <Button
                           size="sm"
                           variant="outline"
@@ -563,9 +564,9 @@ export default function OperationsPage() {
                             setResolvingAction(null);
                             setResolutionNotes('');
                           }}
-                          className="cursor-pointer text-xs"
+                          className="cursor-pointer gap-1.5 whitespace-nowrap px-2.5 text-xs"
                         >
-                          <Eye size={14} className="mr-1" />
+                          <Eye size={14} className="shrink-0" />
                           {inc.status === 'RESOLVED' ? t('Chi tiết') : t('Xử lý')}
                         </Button>
                       </td>
@@ -593,8 +594,8 @@ export default function OperationsPage() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-slate-200 bg-white p-3">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                <span>{t('Trạng thái đơn:')}</span>
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+                <span className="whitespace-nowrap">{t('Trạng thái đơn:')}</span>
                 <CustomSelect
                   size="sm"
                   aria-label={t('Trạng thái đơn:')}
@@ -612,31 +613,34 @@ export default function OperationsPage() {
               </div>
             </div>
 
-            <div className="text-xs tabular-nums text-slate-500">
+            <div className="whitespace-nowrap text-xs tabular-nums text-slate-500">
               {t('Hiển thị')} <span className="font-semibold text-slate-800">{filteredReturns.length}</span>{' '}
               {t('đơn hàng')}
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm text-slate-600">
-                <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
+                <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-medium text-slate-500">
                   <tr>
-                    <th className="px-5 py-3 font-semibold">{t('Mã đơn')}</th>
-                    <th className="px-5 py-3 font-semibold">{t('Lý do / Người nhận')}</th>
-                    <th className="px-5 py-3 font-semibold">{t('Kho hoàn về')}</th>
-                    <th className="px-5 py-3 font-semibold">{t('Tài xế phụ trách')}</th>
-                    <th className="px-5 py-3 font-semibold">{t('Trạng thái')}</th>
-                    <th className="px-5 py-3 text-right font-semibold">{t('Thao tác')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Mã đơn')}</th>
+                    <th className="px-4 py-3 font-medium">{t('Lý do / Người nhận')}</th>
+                    <th className="px-4 py-3 font-medium">{t('Kho hoàn về')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Tài xế phụ trách')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Trạng thái')}</th>
+                    <th className="px-4 py-3 text-right font-medium whitespace-nowrap">{t('Thao tác')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredReturns.map((item) => {
                     const isReturned = item.status === 'RETURNED';
+                    const formattedReason = item.latest_reason
+                      ? formatIncidentType(item.latest_reason, t)
+                      : t('Giao hàng không thành công');
                     return (
                       <tr key={item.order_id} className="transition-colors duration-150 hover:bg-slate-50/75">
-                        <td className="px-5 py-3.5">
+                        <td className="px-4 py-3.5 whitespace-nowrap">
                           <div className="font-mono text-sm font-semibold text-slate-900">
                             {item.order_code || `#${item.order_id.slice(0, 8)}`}
                           </div>
@@ -644,31 +648,44 @@ export default function OperationsPage() {
                             {formatDate(item.updated_at, intlLocale)}
                           </div>
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td className="px-4 py-3.5">
                           <div
-                            className="max-w-xs truncate text-sm font-medium text-slate-800"
-                            title={item.latest_reason ?? undefined}
+                            className="max-w-[200px] truncate text-sm font-medium text-slate-800 xl:max-w-[240px]"
+                            title={formattedReason}
                           >
-                            {item.latest_reason || t('Giao hàng không thành công')}
+                            {formattedReason}
                           </div>
-                          <div className="max-w-xs truncate text-xs text-slate-500" title={item.delivery_address}>
+                          <div
+                            className="max-w-[200px] truncate text-xs text-slate-500 xl:max-w-[240px]"
+                            title={
+                              item.recipient_name
+                                ? `${item.recipient_name} · ${item.delivery_address}`
+                                : item.delivery_address
+                            }
+                          >
                             {item.recipient_name ? `${item.recipient_name} · ` : ''}
                             {item.delivery_address}
                           </div>
                         </td>
-                        <td className="px-5 py-3.5">
-                          <div className="font-medium text-slate-800">
+                        <td className="px-4 py-3.5">
+                          <div
+                            className="max-w-[180px] truncate font-medium text-slate-800 xl:max-w-[210px]"
+                            title={item.pickup_location_name || t('Kho lấy ban đầu')}
+                          >
                             {item.pickup_location_name || t('Kho lấy ban đầu')}
                           </div>
                           {item.pickup_address && (
-                            <div className="max-w-xs truncate text-xs text-slate-500" title={item.pickup_address}>
+                            <div
+                              className="max-w-[180px] truncate text-xs text-slate-500 xl:max-w-[210px]"
+                              title={item.pickup_address}
+                            >
                               {item.pickup_address}
                             </div>
                           )}
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td className="px-4 py-3.5 whitespace-nowrap">
                           {item.assigned_driver_id ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-slate-700">
                               <UserCheck size={13} aria-hidden="true" className="shrink-0 text-[#17766c]" />
                               <span>{resolveDriverDisplayName(item.assigned_driver_id, personDirectory, t)}</span>
                             </span>
@@ -676,31 +693,31 @@ export default function OperationsPage() {
                             <span className="text-xs text-slate-400">{t('Chưa gán tài xế')}</span>
                           )}
                         </td>
-                        <td className="px-5 py-3.5">{returningOrderStatusBadge(item.status, t)}</td>
-                        <td className="px-5 py-3.5 text-right">
+                        <td className="px-4 py-3.5 whitespace-nowrap">{returningOrderStatusBadge(item.status, t)}</td>
+                        <td className="px-4 py-3.5 whitespace-nowrap text-right">
                           {!isReturned ? (
-                            <div className="flex items-center justify-end gap-1.5">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               <Button
                                 size="sm"
                                 variant="outline"
                                 onClick={() => openReturnActionModal(item, 'REQUEUE_DISPATCH')}
-                                className="cursor-pointer text-xs"
+                                className="cursor-pointer shrink-0 gap-1.5 whitespace-nowrap px-2.5 text-xs"
                               >
-                                <Clock size={13} aria-hidden="true" className="mr-1 text-blue-600" />
+                                <Clock size={13} aria-hidden="true" className="shrink-0 text-blue-600" />
                                 {t('Giao lại ca sau')}
                               </Button>
                               <Button
                                 size="sm"
                                 onClick={() => openReturnActionModal(item, 'CONFIRM_RETURN')}
-                                className="cursor-pointer bg-emerald-600 text-xs text-white hover:bg-emerald-700"
+                                className="cursor-pointer shrink-0 gap-1.5 whitespace-nowrap bg-emerald-600 px-2.5 text-xs text-white hover:bg-emerald-700"
                               >
-                                <ClipboardCheck size={13} aria-hidden="true" className="mr-1" />
+                                <ClipboardCheck size={13} aria-hidden="true" className="shrink-0" />
                                 {t('Xác nhận nhập kho')}
                               </Button>
                             </div>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                              <CheckCircle2 size={13} aria-hidden="true" />
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-emerald-700">
+                              <CheckCircle2 size={13} aria-hidden="true" className="shrink-0" />
                               <span>{t('Đã hoàn tất')}</span>
                             </span>
                           )}
@@ -1108,7 +1125,7 @@ export default function OperationsPage() {
               {selectedReturnOrder.order.latest_reason && (
                 <div className="rounded border border-slate-200 bg-white px-2.5 py-1.5 text-slate-700">
                   <span className="font-semibold">{t('Lý do gần nhất:')}</span>{' '}
-                  {selectedReturnOrder.order.latest_reason}
+                  {formatIncidentType(selectedReturnOrder.order.latest_reason, t)}
                 </div>
               )}
             </div>

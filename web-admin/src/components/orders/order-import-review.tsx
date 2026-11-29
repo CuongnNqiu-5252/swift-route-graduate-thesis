@@ -78,6 +78,7 @@ export function OrderImportReview({
     recipientName: t('Người nhận'),
     recipientPhone: t('Số điện thoại'),
     weightKg: t('Khối lượng'),
+    serviceDurationMinutes: t('Thời gian dừng (phút)'),
     codAmount: t('Tiền thu hộ'),
     deliveryLat: t('Vĩ độ'),
     deliveryLng: t('Kinh độ'),
@@ -177,6 +178,11 @@ export function OrderImportReview({
                     </td>
                     <td className="break-words px-3 py-3 text-slate-800">
                       {data?.recipientName || '—'}
+                      {data && (
+                        <span className="mt-0.5 block text-xs tabular-nums text-slate-600">
+                          {t('Thời gian dừng')} · {data.serviceDurationMinutes ?? 5} {t('phút')}
+                        </span>
+                      )}
                       {appointment && <span className="mt-0.5 block text-xs tabular-nums text-slate-600">
                         {appointment}
                       </span>}

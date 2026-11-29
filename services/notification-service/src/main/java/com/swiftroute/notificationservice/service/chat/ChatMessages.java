@@ -1,6 +1,6 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.service.chat;
 
-import static com.swiftroute.notificationservice.ChatAccess.Account;
+import static com.swiftroute.notificationservice.service.chat.ChatAccess.Account;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -16,10 +16,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ChatMessages {
-    record Message(long id, UUID senderId, UUID recipientId, UUID clientMessageId,
+    public record Message(long id, UUID senderId, UUID recipientId, UUID clientMessageId,
             String body, boolean hasImage, String createdAt) {}
-    record InboxItem(UUID peerId, long lastId, String body, boolean hasImage, Instant createdAt, int unread) {}
-    record Image(String contentType, byte[] contents) {}
+    public record InboxItem(UUID peerId, long lastId, String body, boolean hasImage, Instant createdAt, int unread) {}
+    public record Image(String contentType, byte[] contents) {}
 
     private final JdbcTemplate db;
 
@@ -27,7 +27,7 @@ public class ChatMessages {
         this.db = db;
     }
 
-    List<InboxItem> inbox(Account account) {
+    public List<InboxItem> inbox(Account account) {
         return db.query("""
                 WITH mine AS (
                     SELECT *, CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END AS peer
@@ -49,7 +49,7 @@ public class ChatMessages {
                 account.user(), account.tenant(), account.user(), account.user(), account.user());
     }
 
-    List<Message> history(Account account, UUID peer, long before) {
+    public List<Message> history(Account account, UUID peer, long before) {
         return db.query("""
                 SELECT * FROM chat_messages
                 WHERE tenant_id = ? AND id < ?
@@ -91,7 +91,7 @@ public class ChatMessages {
         return saved;
     }
 
-    void markRead(Account account, UUID peer, long id) {
+    public void markRead(Account account, UUID peer, long id) {
         db.update("""
                 INSERT INTO chat_read_states (tenant_id, user_id, peer_id, last_read_message_id)
                 SELECT tenant_id, recipient_id, sender_id, id FROM chat_messages
@@ -101,7 +101,7 @@ public class ChatMessages {
                 """, id, account.tenant(), account.user(), peer);
     }
 
-    UUID imagePeer(Account account, long id) {
+    public UUID imagePeer(Account account, long id) {
         return db.query("""
                 SELECT CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END
                 FROM chat_messages WHERE id = ? AND tenant_id = ? AND has_image
@@ -111,7 +111,7 @@ public class ChatMessages {
                 .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
-    Image image(long id) {
+    public Image image(long id) {
         return db.query("SELECT content_type, contents FROM chat_images WHERE message_id = ?",
                 (rs, row) -> new Image(rs.getString(1), rs.getBytes(2)), id)
                 .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));

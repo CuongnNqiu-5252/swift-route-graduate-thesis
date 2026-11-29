@@ -10,10 +10,11 @@ import { RoleTemplatesPanel } from '@/components/members/role-templates-panel';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+import { Input } from '@/components/ui/input';
 import { CustomSelect } from '@/components/ui/select';
+import { StatusIndicator, type StatusTone } from '@/components/ui/status-indicator';
 import {
   MEMBER_ROLE_LABEL,
-  MEMBER_STATUS_COLOR,
   MEMBER_STATUS_LABEL,
   PermissionCatalog,
   TenantInvitation,
@@ -31,7 +32,6 @@ import {
   Lock,
   Mail,
   RefreshCw,
-  Shield,
   ShieldCheck,
   SlidersHorizontal,
   Unlock,
@@ -273,115 +273,117 @@ export default function MembersPage() {
 
       {/* Tab Content: Members */}
       {activeTab === 'members' && (
-        <Card>
+        <Card className="overflow-hidden border-slate-200 shadow-none">
           <CardContent className="p-0">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-gray-600">
-                <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold uppercase text-gray-700">
+              <table className="w-full text-left text-sm text-slate-600">
+                <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-medium text-slate-500">
                   <tr>
-                    <th className="px-6 py-4">{t('Nhân sự')}</th>
-                    <th className="px-6 py-4">{t('Vai trò')}</th>
-                    <th className="px-6 py-4">{t('Quyền hiệu lực')}</th>
-                    <th className="px-6 py-4">{t('Trạng thái')}</th>
-                    <th className="px-6 py-4">{t('Ngày gia nhập')}</th>
-                    <th className="px-6 py-4 text-right">{t('Thao tác')}</th>
+                    <th className="px-4 py-3 font-medium">{t('Nhân sự')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Vai trò')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Quyền hiệu lực')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Trạng thái')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Ngày gia nhập')}</th>
+                    <th className="px-4 py-3 text-right font-medium whitespace-nowrap">{t('Thao tác')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-slate-100">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-gray-400">
+                      <td colSpan={6} className="py-12 text-center text-slate-400">
                         {t('Đang tải danh sách nhân sự...')}
                       </td>
                     </tr>
                   ) : members.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-gray-400">
+                      <td colSpan={6} className="py-12 text-center text-slate-400">
                         {t('Chưa có nhân viên nào trong doanh nghiệp.')}
                       </td>
                     </tr>
                   ) : (
                     members.map((member) => {
                       const canManageThis = canModifyTargetMember(member);
+                      const statusTone: StatusTone =
+                        member.status === 'ACTIVE'
+                          ? 'success'
+                          : member.status === 'PENDING'
+                            ? 'warning'
+                            : member.status === 'SUSPENDED'
+                              ? 'danger'
+                              : 'neutral';
                       return (
-                        <tr key={member.membership_id} className="hover:bg-gray-50/70 transition-colors">
-                          <td className="px-6 py-4">
+                        <tr key={member.membership_id} className="transition-colors hover:bg-slate-50/80">
+                          <td className="px-4 py-3">
                             <div>
-                              <div className="font-semibold text-gray-900">
+                              <div className="font-medium text-slate-900">
                                 {member.full_name || t('Chưa đặt tên')}
                               </div>
-                              <div className="text-xs text-gray-500 flex items-center gap-1 mt-0.5">
-                                <Mail className="h-3 w-3 text-gray-400" />
-                                {member.email}
+                              <div className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">
+                                <Mail className="h-3 w-3 shrink-0 text-slate-400" />
+                                <span>{member.email}</span>
                               </div>
                             </div>
                           </td>
 
-                          <td className="px-6 py-4">
-                            <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-800">
-                              <Shield className="h-3 w-3 text-slate-500" />
-                              {t(MEMBER_ROLE_LABEL[member.role] || member.role)}
-                            </span>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-700">
+                            {t(MEMBER_ROLE_LABEL[member.role] || member.role)}
                           </td>
 
-                          <td className="px-6 py-4">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5 text-xs tabular-nums text-slate-700">
+                              <span className="font-medium">
                                 {member.effective_permissions.length}/{totalCatalogCount} {t('quyền')}
                               </span>
                               {member.granted_permissions.length > 0 && (
-                                <span className="inline-flex items-center rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
-                                  +{member.granted_permissions.length}
+                                <span className="text-slate-500">
+                                  (+{member.granted_permissions.length})
                                 </span>
                               )}
                               {member.revoked_permissions.length > 0 && (
-                                <span className="inline-flex items-center rounded-md bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700">
-                                  -{member.revoked_permissions.length}
+                                <span className="text-slate-500">
+                                  (-{member.revoked_permissions.length})
                                 </span>
                               )}
-                              <span className="font-mono text-[11px] text-gray-400">
+                              <span className="font-mono text-[11px] text-slate-400">
                                 v{member.permissions_version}
                               </span>
                             </div>
                           </td>
 
-                          <td className="px-6 py-4">
-                            <span
-                              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium border ${MEMBER_STATUS_COLOR[member.status] || 'bg-gray-100 text-gray-700'
-                                }`}
-                            >
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <StatusIndicator tone={statusTone}>
                               {t(MEMBER_STATUS_LABEL[member.status] || member.status)}
-                            </span>
+                            </StatusIndicator>
                           </td>
 
-                          <td className="px-6 py-4 text-xs text-gray-500">
+                          <td className="px-4 py-3 whitespace-nowrap text-xs tabular-nums text-slate-500">
                             {member.created_at ? new Date(member.created_at).toLocaleDateString(intlLocale) : '—'}
                           </td>
 
-                          <td className="px-6 py-4 text-right">
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
                             {canManageThis && (
-                              <div className="inline-flex items-center justify-end gap-1.5">
+                              <div className="inline-flex items-center justify-end gap-1">
                                 <Button
                                   variant="outline"
                                   size="sm"
                                   onClick={() => setEditingMember(member)}
-                                  className="h-8 gap-1.5 text-xs text-slate-700 hover:text-blue-700"
+                                  className="h-8 cursor-pointer gap-1.5 whitespace-nowrap border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900"
                                 >
-                                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                                  <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500" />
                                   {t('Phân quyền')}
                                 </Button>
                                 <Button
                                   variant="ghost"
                                   size="sm"
                                   onClick={() => setStatusTarget(member)}
-                                  className={`h-8 gap-1.5 text-xs ${member.status === 'ACTIVE'
-                                      ? 'text-rose-600 hover:text-rose-700 hover:bg-rose-50'
-                                      : 'text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50'
+                                  className={`h-8 cursor-pointer gap-1.5 whitespace-nowrap px-2.5 text-xs font-medium ${member.status === 'ACTIVE'
+                                      ? 'text-slate-600 hover:bg-rose-50 hover:text-rose-700'
+                                      : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
                                     }`}
                                 >
                                   {member.status === 'ACTIVE' ? (
                                     <>
-                                      <Lock className="h-3.5 w-3.5" /> {t('Khóa tài khoản')}
+                                      <Lock className="h-3.5 w-3.5" /> {t('Khóa')}
                                     </>
                                   ) : (
                                     <>
@@ -405,74 +407,73 @@ export default function MembersPage() {
 
       {/* Tab Content: Invitations */}
       {activeTab === 'invitations' && (
-        <Card>
+        <Card className="overflow-hidden border-slate-200 shadow-none">
           <CardContent className="p-0">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-gray-600">
-                <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold uppercase text-gray-700">
+              <table className="w-full text-left text-sm text-slate-600">
+                <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-medium text-slate-500">
                   <tr>
-                    <th className="px-6 py-4">{t('Email được mời')}</th>
-                    <th className="px-6 py-4">{t('Vai trò dự kiến')}</th>
-                    <th className="px-6 py-4">{t('Trạng thái')}</th>
-                    <th className="px-6 py-4">{t('Hạn lời mời')}</th>
-                    <th className="px-6 py-4">{t('Thời gian tạo')}</th>
+                    <th className="px-4 py-3 font-medium">{t('Email được mời')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Vai trò dự kiến')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Trạng thái')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Hạn lời mời')}</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Thời gian tạo')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-slate-100">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={5} className="py-12 text-center text-gray-400">
+                      <td colSpan={5} className="py-12 text-center text-slate-400">
                         {t('Đang tải danh sách lời mời...')}
                       </td>
                     </tr>
                   ) : invitations.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-12 text-center text-gray-400">
+                      <td colSpan={5} className="py-12 text-center text-slate-400">
                         {t('Không có lời mời nào.')}
                       </td>
                     </tr>
                   ) : (
-                    invitations.map((inv) => (
-                      <tr key={inv.id} className="hover:bg-gray-50/70 transition-colors">
-                        <td className="px-6 py-4 font-medium text-gray-900">{inv.email}</td>
+                    invitations.map((inv) => {
+                      const invTone: StatusTone =
+                        inv.status === 'PENDING'
+                          ? 'warning'
+                          : inv.status === 'ACCEPTED'
+                            ? 'success'
+                            : 'neutral';
+                      return (
+                        <tr key={inv.id} className="transition-colors hover:bg-slate-50/80">
+                          <td className="px-4 py-3 font-medium text-slate-900">{inv.email}</td>
 
-                        <td className="px-6 py-4">
-                          <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-800">
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-700">
                             {t(MEMBER_ROLE_LABEL[inv.role] || inv.role)}
-                          </span>
-                        </td>
+                          </td>
 
-                        <td className="px-6 py-4">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${inv.status === 'PENDING'
-                                ? 'bg-amber-100 text-amber-800'
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <StatusIndicator tone={invTone}>
+                              {inv.status === 'PENDING'
+                                ? t('Chờ chấp nhận')
                                 : inv.status === 'ACCEPTED'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-gray-100 text-gray-700'
-                              }`}
-                          >
-                            {inv.status === 'PENDING'
-                              ? t('Chờ chấp nhận')
-                              : inv.status === 'ACCEPTED'
-                                ? t('Đã chấp nhận')
-                                : inv.status === 'EXPIRED'
-                                  ? t('Đã hết hạn')
-                                  : t('Đã thu hồi')}
-                          </span>
-                        </td>
+                                  ? t('Đã chấp nhận')
+                                  : inv.status === 'EXPIRED'
+                                    ? t('Đã hết hạn')
+                                    : t('Đã thu hồi')}
+                            </StatusIndicator>
+                          </td>
 
-                        <td className="px-6 py-4 text-xs text-gray-500">
-                          <div className="flex items-center gap-1">
-                            <Clock className="h-3 w-3 text-gray-400" />
-                            {new Date(inv.expires_at).toLocaleString(intlLocale)}
-                          </div>
-                        </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-xs tabular-nums text-slate-500">
+                            <div className="flex items-center gap-1">
+                              <Clock className="h-3 w-3 text-slate-400" />
+                              {new Date(inv.expires_at).toLocaleString(intlLocale)}
+                            </div>
+                          </td>
 
-                        <td className="px-6 py-4 text-xs text-gray-400">
-                          {new Date(inv.created_at).toLocaleString(intlLocale)}
-                        </td>
-                      </tr>
-                    ))
+                          <td className="px-4 py-3 whitespace-nowrap text-xs tabular-nums text-slate-500">
+                            {new Date(inv.created_at).toLocaleString(intlLocale)}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -501,18 +502,16 @@ export default function MembersPage() {
               </button>
             </div>
 
-            <form onSubmit={handleInviteSubmit} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-gray-700">{t('Email nhân viên *')}</label>
-                <input
-                  type="email"
-                  required
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="nhanvien@doanhnghiep.vn"
-                  className="mt-1 w-full rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-                />
-              </div>
+            <form onSubmit={handleInviteSubmit} className="mt-5 space-y-4">
+              <Input
+                type="email"
+                label={t('Email nhân viên')}
+                leadingIcon={<Mail size={16} />}
+                required
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="nhanvien@doanhnghiep.vn"
+              />
 
               <div>
                 <label className="block text-xs font-medium text-gray-700">{t('Vai trò trong doanh nghiệp *')}</label>

@@ -46,6 +46,7 @@ interface OrderTableProps {
   orders: Order[];
   isLoading: boolean;
   onCancelOrder?: (orderId: string, reason?: string) => void | boolean | Promise<void | boolean>;
+  onStopDurationChanged?: () => void;
   onUpdatePriority?: (orderId: string, priority: OrderPriority) => void | Promise<void>;
   planningSelection?: OrderPlanningSelection;
   drivers?: Driver[];
@@ -77,6 +78,7 @@ export function OrderTable({
   isLoading,
   onCancelOrder,
   onUpdatePriority,
+  onStopDurationChanged,
   planningSelection,
   drivers = [],
   selectedId,
@@ -188,7 +190,7 @@ export function OrderTable({
           return (
             <div className="whitespace-nowrap">
               {showOrderDetails ? (
-                <OrderDetailModal orderId={order.id} orderCode={order.order_code} shortCode={shortCode} />
+                <OrderDetailModal orderId={order.id} orderCode={order.order_code} shortCode={shortCode} onStopDurationChanged={onStopDurationChanged} />
               ) : (
                 <div className="font-mono text-sm font-semibold text-slate-900" title={order.order_code}>
                   {shortCode}
@@ -369,6 +371,7 @@ export function OrderTable({
     intlLocale,
     onCancelOrder,
     onUpdatePriority,
+    onStopDurationChanged,
     orders,
     onSortChange,
     onViewRoute,

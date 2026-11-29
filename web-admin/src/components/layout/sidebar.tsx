@@ -1,10 +1,11 @@
 'use client';
 
 import { useAuth } from '@/application/contexts/auth-context';
+import { isSettingsPath, useSettingsGroups } from '@/components/layout/settings-navigation';
 import { useLocale } from '@/i18n/provider';
 
 import { cn } from '@/lib/utils';
-import { AlertTriangle, ChartNoAxesColumnIncreasing, ClipboardCheck, GitBranch, LayoutDashboard, MapPin, Menu, MessageSquare, PanelLeftClose, PanelLeftOpen, Route, Settings, Truck, UserRound, Users, X, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, ChartNoAxesColumnIncreasing, GitBranch, LayoutDashboard, Menu, MessageSquare, PanelLeftClose, PanelLeftOpen, Route, Settings, Truck, X, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
@@ -30,28 +31,6 @@ const navGroups: { label?: string; items: NavItemConfig[] }[] = [
       { href: '/operations', label: 'Sự cố & COD', icon: AlertTriangle, requiredPermissions: ['sla:read', 'order:read'] },
       { href: '/reports', label: 'Báo cáo giao hàng', icon: ChartNoAxesColumnIncreasing, requiredPermissions: ['order:read'], tenantRoles: ['OWNER', 'TENANT_ADMIN', 'OPERATOR'] },
       { href: '/messages', label: 'Tin nhắn', icon: MessageSquare, tenantRoles: ['OWNER', 'TENANT_ADMIN', 'OPERATOR'] },
-    ],
-  },
-  {
-    label: 'Nguồn lực giao hàng',
-    items: [
-      { href: '/drivers', label: 'Tài xế', icon: Users, requiredPermissions: ['driver:read', 'vehicle:read'] },
-      { href: '/locations', label: 'Điểm lấy hàng', icon: MapPin, requiredPermissions: ['hub:read'] },
-    ],
-  },
-  {
-    label: 'Quản trị',
-    items: [
-      { href: '/members', label: 'Nhân sự', icon: Users, requiredPermissions: ['member:read'] },
-      { href: '/organizations', label: 'Tổ chức', icon: Users },
-      { href: '/onboarding', label: 'Thiết lập doanh nghiệp', icon: Settings, requiredPermissions: ['tenant:settings:manage'] },
-      { href: '/settings', label: 'Cài đặt', icon: Settings, requiredPermissions: ['tenant:settings:read'] },
-      { href: '/profile', label: 'Hồ sơ cá nhân', icon: UserRound },
-      {
-        href: '/proof-of-delivery',
-        label: 'Bằng chứng giao nhận',
-        icon: ClipboardCheck,
-      },
     ],
   },
 ];
@@ -86,6 +65,7 @@ export function Sidebar() {
   const { t } = useLocale();
   const { hasPermission, user } = useAuth();
   const pathname = usePathname();
+  const settingsHref = useSettingsGroups()[0]?.items[0]?.href;
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const storedWidth = useSyncExternalStore(subscribeToSidebarWidth, readSidebarWidth, getDefaultSidebarWidth);
@@ -101,17 +81,25 @@ export function Sidebar() {
       && (!item.tenantRoles || item.tenantRoles.includes(user?.tenantRole ?? '')),
     ),
   })).filter(({ items }) => items.length > 0);
-  const items = groups.flatMap((group) => group.items);
-  const mobileItems = items.filter(({ href }) => mobilePrimary.includes(href));
+  const settingsItem = settingsHref ? { href: settingsHref, label: 'Cài đặt', icon: Settings } : null;
+  const mobileItems = groups.flatMap(({ items }) => items).filter(({ href }) => mobilePrimary.includes(href));
+  if (settingsItem) mobileItems.push(settingsItem);
   const moreGroups = groups.map((group) => ({
     ...group, items: group.items.filter(({ href }) => !mobilePrimary.includes(href)),
   })).filter(({ items: links }) => links.length > 0);
 
-  const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/');
+  const isActive = (href: string) => href === settingsHref
+    ? isSettingsPath(pathname)
+    : pathname === href || pathname.startsWith(href + '/');
+  const currentLocation = (href: string) => {
+    if (!isActive(href)) return undefined;
+    return href === settingsHref && pathname !== href ? 'location' : 'page';
+  };
   const moreActive = moreGroups.some((group) => group.items.some(({ href }) => isActive(href)));
   const focusClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-600';
-  const toggleLabel = collapsed ? t('Mở rộng sidebar') : t('Thu gọn sidebar');
-  const resizeLabel = t('Điều chỉnh độ rộng sidebar');
+  const toggleLabel = collapsed ? t('Mở rộng') : t('Thu gọn');
+  const resizeLabel = t('Điều chỉnh độ rộng');
+  const sidebarRow = 'flex min-h-11 items-center gap-2.5 overflow-hidden rounded-sm text-sm font-medium transition-colors';
   const labelMotion = 'truncate motion-safe:transition-[opacity,translate] motion-safe:duration-[280ms] motion-safe:ease-out';
   const collapsedLabel = collapsed && '-translate-x-3 opacity-0';
 
@@ -166,10 +154,10 @@ export function Sidebar() {
           href={href}
           title={t(label)}
           aria-label={t(label)}
-          aria-current={active ? 'page' : undefined}
+          aria-current={currentLocation(href)}
           onClick={() => setMenuOpen(false)}
           className={cn(
-            'flex min-h-11 items-center gap-2.5 overflow-hidden rounded-sm text-sm font-medium transition-colors',
+            sidebarRow,
             focusClass,
             mobile ? 'px-3' : 'px-[19px]',
             active ? 'bg-white font-semibold text-slate-950' : 'text-slate-700 hover:bg-white/70',
@@ -200,40 +188,68 @@ export function Sidebar() {
         }
       }}
     >
-      <div className="hidden h-16 shrink-0 items-center gap-3 overflow-hidden pl-6 pr-3 lg:flex">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-blue-600">
-          <Truck size={18} className="text-white" aria-hidden="true" />
-        </div>
-        <div className={cn(labelMotion, collapsedLabel)} aria-hidden={collapsed}>
-          <p className="truncate text-sm font-bold text-slate-950">SwiftRoute</p>
-          <p className="truncate text-xs text-slate-600">{t('Quản lý doanh nghiệp')}</p>
-        </div>
+      <div
+        className={cn(
+          'hidden h-16 shrink-0 items-center overflow-hidden lg:flex',
+          collapsed ? 'justify-center px-3' : 'justify-between gap-2 pl-6 pr-3',
+        )}
+      >
+        {!collapsed && (
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-blue-600">
+              <Truck size={18} className="text-white" aria-hidden="true" />
+            </div>
+            <div className={cn('min-w-0', labelMotion, collapsedLabel)}>
+              <p className="truncate text-sm font-bold text-slate-950">SwiftRoute</p>
+              <p className="truncate text-xs text-slate-600">{t('Quản lý doanh nghiệp')}</p>
+            </div>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setCollapsed((value) => !value)}
+          aria-label={toggleLabel}
+          aria-expanded={!collapsed}
+          aria-controls="workspace-sidebar-links"
+          title={toggleLabel}
+          className={cn(
+            'flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-white/80 hover:text-slate-950',
+            focusClass,
+          )}
+        >
+          {collapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
+        </button>
       </div>
 
       <nav
-        className="workspace-sidebar-nav hidden min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pb-2 focus-visible:outline-offset-[-2px] lg:block"
+        className="workspace-sidebar-nav hidden min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pb-4 focus-visible:outline-offset-[-2px] lg:block"
         aria-label={t('Điều hướng doanh nghiệp')}
         tabIndex={0}
       >
-        {groups.map(({ label, items }, index) => (
-          <div key={label ?? 'overview'} className={cn(index > 0 && 'mt-2 border-t border-slate-200 pt-2')}>
-            {label && (
-              <div className={cn('grid motion-safe:transition-[grid-template-rows] motion-safe:duration-[280ms] motion-safe:ease-out', collapsed ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]')} aria-hidden={collapsed}>
-                <div className="overflow-hidden">
-                  <p className={cn('px-[19px] pb-1 text-xs font-medium text-slate-600', labelMotion, collapsedLabel)}>{t(label)}</p>
+        <div id="workspace-sidebar-links">
+          {groups.map(({ label, items }, index) => (
+            <div key={label ?? 'overview'} className={cn(index > 0 && 'mt-2 border-t border-slate-200 pt-2')}>
+              {label && (
+                <div className={cn('grid motion-safe:transition-[grid-template-rows] motion-safe:duration-[280ms] motion-safe:ease-out', collapsed ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]')} aria-hidden={collapsed}>
+                  <div className="overflow-hidden">
+                    <p className={cn('px-[19px] pb-1 text-xs font-medium text-slate-600', labelMotion, collapsedLabel)}>{t(label)}</p>
+                  </div>
                 </div>
-              </div>
-            )}
-            <ul aria-label={label ? t(label) : undefined}>{items.map((item) => renderLink(item))}</ul>
-          </div>
-        ))}
+              )}
+              <ul aria-label={label ? t(label) : undefined}>{items.map((item) => renderLink(item))}</ul>
+            </div>
+          ))}
+          {settingsItem && (
+            <ul className="mt-2 border-t border-slate-200 pt-2">{renderLink(settingsItem)}</ul>
+          )}
+        </div>
       </nav>
 
       <nav className="flex min-w-0 flex-1 lg:hidden" aria-label={t('Điều hướng doanh nghiệp')}>
         <ul className="flex min-w-0 flex-1 items-center justify-evenly px-1">
           {mobileItems.map(({ href, label, icon: Icon }) => (
             <li key={href} className="min-w-0 flex-1">
-              <Link href={href} onClick={() => setMenuOpen(false)} aria-current={isActive(href) ? 'page' : undefined}
+              <Link href={href} onClick={() => setMenuOpen(false)} aria-current={currentLocation(href)}
                 className={cn('mx-0.5 flex min-h-12 flex-col items-center justify-center gap-1 rounded-sm px-0.5 text-center text-[11px] leading-tight', focusClass, isActive(href) ? 'bg-slate-100 font-semibold text-slate-950' : 'text-slate-600')}>
                 <Icon size={18} className="shrink-0" aria-hidden="true" />
                 <span>{t(label)}</span>
@@ -265,14 +281,6 @@ export function Sidebar() {
           </div>
         )}
       </nav>
-
-      <div className="hidden py-3 pl-[18px] lg:block">
-        <button type="button" onClick={() => setCollapsed((value) => !value)}
-          aria-label={toggleLabel} title={toggleLabel} aria-expanded={!collapsed}
-          className={cn('grid size-11 cursor-pointer place-items-center rounded-sm text-slate-600 transition-colors hover:bg-white hover:text-slate-950', focusClass)}>
-          {collapsed ? <PanelLeftOpen size={19} aria-hidden="true" /> : <PanelLeftClose size={19} aria-hidden="true" />}
-        </button>
-      </div>
 
       {!collapsed && (
         <div

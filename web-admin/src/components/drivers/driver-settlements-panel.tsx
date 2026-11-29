@@ -29,14 +29,15 @@ type StatusFilter = 'ALL' | SettlementStatus;
 
 function StatusBadge({ status }: { status: SettlementStatus }) {
   const { t } = useLocale();
-  const meta: Record<SettlementStatus, { label: string; className: string }> = {
-    DRAFT: { label: t('Chờ duyệt'), className: 'bg-amber-50 text-amber-800' },
-    APPROVED: { label: t('Đã duyệt'), className: 'bg-blue-50 text-blue-800' },
-    PAID: { label: t('Đã trả'), className: 'bg-emerald-50 text-emerald-800' },
+  const meta: Record<SettlementStatus, { label: string; dot: string }> = {
+    DRAFT: { label: t('Chờ duyệt'), dot: 'bg-amber-500' },
+    APPROVED: { label: t('Đã duyệt'), dot: 'bg-blue-600' },
+    PAID: { label: t('Đã trả'), dot: 'bg-emerald-600' },
   };
   const current = meta[status];
   return (
-    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${current.className}`}>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-slate-700">
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${current.dot}`} aria-hidden="true" />
       {current.label}
     </span>
   );

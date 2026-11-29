@@ -21,7 +21,7 @@ export const PICKUP_LOCATION_STATUS_LABEL: Record<PickupLocationStatus, string> 
 };
 
 export const PICKUP_LOCATION_STATUS_COLOR: Record<PickupLocationStatus, string> = {
-  ACTIVE: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  INACTIVE: 'bg-gray-100 text-gray-700 border-gray-200',
+  ACTIVE: 'bg-slate-100 text-slate-700 border-slate-200',
+  INACTIVE: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 

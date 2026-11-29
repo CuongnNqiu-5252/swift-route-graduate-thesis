@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.service.chat;
 
 import java.time.Instant;
 import java.time.Duration;
@@ -15,13 +15,15 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.swiftroute.notificationservice.security.NotificationAuthorization;
+
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.JwtParser;
 
 @Component
-class ChatAccess {
-    record Account(UUID tenant, UUID user, Instant expiresAt) {}
-    record Member(UUID id, String name, String role) {}
+public class ChatAccess {
+    public record Account(UUID tenant, UUID user, Instant expiresAt) {}
+    public record Member(UUID id, String name, String role) {}
 
     private static final Set<String> OPERATORS = Set.of("OWNER", "TENANT_ADMIN", "OPERATOR");
     private final JwtParser jwt;
@@ -38,7 +40,7 @@ class ChatAccess {
                 .requestFactory(factory).build();
     }
 
-    Account account(String authorization) {
+    public Account account(String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ")) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
@@ -54,7 +56,7 @@ class ChatAccess {
         }
     }
 
-    List<Member> contacts(Account account) {
+    public List<Member> contacts(Account account) {
         if (!account.expiresAt().isAfter(Instant.now())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
@@ -77,7 +79,7 @@ class ChatAccess {
         return active.stream().filter(member -> "DRIVER".equals(member.role())).toList();
     }
 
-    void requirePeer(Account account, UUID peer) {
+    public void requirePeer(Account account, UUID peer) {
         if (peer == null || contacts(account).stream().noneMatch(member -> peer.equals(member.id()))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }

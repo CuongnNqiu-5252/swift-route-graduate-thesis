@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.service.recipient;
 
 import java.util.List;
 import java.util.Map;
@@ -12,18 +12,18 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
-class RecipientDeliveryOutcomes {
+public class RecipientDeliveryOutcomes {
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
 
-    void record(UUID eventId, State state) {
+    public void record(UUID eventId, State state) {
         jdbc.update("""
                 INSERT INTO processed_events(event_id, consumer_name)
                 VALUES (?, ?) ON CONFLICT DO NOTHING
                 """, eventId, "recipient-delivery-outcome-" + state.name());
     }
 
-    Map<UUID, String> read(List<UUID> eventIds) {
+    public Map<UUID, String> read(List<UUID> eventIds) {
         return namedJdbc.query("""
                 SELECT event_id, CASE
                     WHEN bool_or(consumer_name = 'recipient-delivery-outcome-SIMULATED') THEN 'SIMULATED'
@@ -46,5 +46,5 @@ class RecipientDeliveryOutcomes {
         });
     }
 
-    enum State { SIMULATED, SKIPPED, FAILED }
+    public enum State { SIMULATED, SKIPPED, FAILED }
 }

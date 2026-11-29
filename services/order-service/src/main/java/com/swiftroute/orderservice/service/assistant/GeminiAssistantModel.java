@@ -36,7 +36,8 @@ public class GeminiAssistantModel {
 
     GoogleGenAiChatOptions toolSelectionOptions(List<ToolCallback> tools) {
         return defaults.mutate().toolCallbacks(tools)
-                .toolChoice(new ToolChoice(ToolChoice.Mode.AUTO, List.of()))
+                .toolChoice(new ToolChoice(ToolChoice.Mode.ANY, List.of()))
+                .thinkingLevel(GoogleGenAiThinkingLevel.LOW)
                 .maxOutputTokens(512)
                 .build();
     }

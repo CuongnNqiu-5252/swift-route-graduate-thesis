@@ -3,22 +3,23 @@
 import { stripVietnameseDiacritics } from '@/application/vietqr';
 import { driverVehicleLabel, formatDriverShift } from '@/components/drivers/driver-formatters';
 import { Button } from '@/components/ui/button';
+import { StatusIndicator, type StatusTone } from '@/components/ui/status-indicator';
 import type { Driver } from '@/domain/entities/driver.entity';
 import { useLocale } from '@/i18n/provider';
 import { ChevronRight, RefreshCw, Search, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 
-const onboardingCopy: Record<Driver['onboarding_status'], { label: string; className: string }> = {
-  INACTIVE: { label: 'Cần hoàn thiện', className: 'bg-amber-50 text-amber-800' },
-  PENDING_APPROVAL: { label: 'Chờ duyệt', className: 'bg-blue-50 text-blue-800' },
-  ACTIVE: { label: 'Đã duyệt', className: 'bg-emerald-50 text-emerald-800' },
-  SUSPENDED: { label: 'Tạm ngưng', className: 'bg-red-50 text-red-800' },
+const onboardingCopy: Record<Driver['onboarding_status'], { label: string; tone: StatusTone }> = {
+  INACTIVE: { label: 'Cần hoàn thiện', tone: 'warning' },
+  PENDING_APPROVAL: { label: 'Chờ duyệt', tone: 'info' },
+  ACTIVE: { label: 'Đã duyệt', tone: 'success' },
+  SUSPENDED: { label: 'Tạm ngưng', tone: 'danger' },
 };
 
 export function DriverProfileStatus({ driver }: { driver: Driver }) {
   const { t } = useLocale();
   const state = onboardingCopy[driver.onboarding_status] ?? onboardingCopy.INACTIVE;
-  return <span className={`inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium ${state.className}`}>{t(state.label)}</span>;
+  return <StatusIndicator tone={state.tone}>{t(state.label)}</StatusIndicator>;
 }
 
 interface DriverProfilesTableProps {

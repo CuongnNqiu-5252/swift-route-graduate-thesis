@@ -20,6 +20,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.swiftroute.orderservice.client.RoutingEngineClient;
 import com.swiftroute.orderservice.dto.request.ManualAssignmentRequest;
 import com.swiftroute.orderservice.dto.request.MovePlanStopRequest;
@@ -42,6 +43,7 @@ import com.swiftroute.orderservice.entity.enums.DeliveryTaskStatus;
 import com.swiftroute.orderservice.entity.enums.OrderStatus;
 import com.swiftroute.orderservice.entity.enums.PlanStatus;
 import com.swiftroute.orderservice.entity.enums.PlanTriggerType;
+import com.swiftroute.orderservice.entity.enums.TrackingEmailTrigger;
 import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.exception.ErrorCode;
 import com.swiftroute.orderservice.repository.DeliveryTaskRepository;
@@ -51,6 +53,7 @@ import com.swiftroute.orderservice.repository.OutboxEventRepository;
 import com.swiftroute.orderservice.repository.TenantRepository;
 import com.swiftroute.orderservice.service.DeliveryExecutionService;
 import com.swiftroute.orderservice.service.OperationalReadinessService;
+import com.swiftroute.orderservice.service.TrackingEmailService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -76,6 +79,7 @@ import lombok.extern.slf4j.Slf4j;
 public class DispatchOrchestrationService {
 
     private static final int MAX_VEHICLES_PER_BATCH = 50;
+    private static final String OPTIMIZED_STOP_IDS = "optimized_stop_ids";
 
     private final TenantRepository tenantRepository;
     private final OrderRepository orderRepository;
@@ -86,6 +90,7 @@ public class DispatchOrchestrationService {
     private final PlanningEligibilityEvaluator eligibilityEvaluator;
     private final OperationalReadinessService operationalReadinessService;
     private final DeliveryExecutionService deliveryExecutionService;
+    private final TrackingEmailService trackingEmailService;
     private final ObjectMapper objectMapper;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.swiftroute.orderservice.service.OrderStatusHistoryRecorder statusHistory;
@@ -150,7 +155,8 @@ public class DispatchOrchestrationService {
                     .orElseGet(() -> estimateRouteDistanceKm(tenant, driverOrders));
             int durationMin = routeOpt.map(r -> (int) Math.ceil(r.totalDurationMinutes()))
                     .orElseGet(
-                            () -> Math.max(5, (int) Math.ceil((distanceKm / 28.0) * 60.0 + driverOrders.size() * 5.0)));
+                            () -> Math.max(5, (int) Math.ceil((distanceKm / 28.0) * 60.0 + driverOrders.stream()
+                                    .mapToDouble(Order::effectiveServiceDurationMinutes).sum())));
             String waypointsJson = routeOpt.map(r -> serializeStopWaypoints(r.orderedStops()))
                     .orElseGet(() -> serializeOrdersAsWaypoints(tenant, driverOrders, 0.0));
 
@@ -173,21 +179,6 @@ public class DispatchOrchestrationService {
             plan.approve(operatorId);
             dispatchPlan(plan);
         }
-    }
-
-    /**
-     * Executes a multi-route planning cycle for the given tenant:
-     * collect → optimize → persist unassigned DRAFT plans. Drivers are assigned
-     * later in a separate step.
-     *
-     * @param tenantId    UUID of the tenant
-     * @param triggerType reason the planning cycle was triggered
-     * @return the first persisted {@link DispatchPlan}, or empty if planning was
-     *         skipped
-     */
-    @Transactional
-    public Optional<DispatchPlan> executePlanningCycle(UUID tenantId, PlanTriggerType triggerType) {
-        return plan(tenantId, triggerType, null, null).plans().stream().findFirst();
     }
 
     public record CycleResult(String outcome, int eligibleOrders, List<DispatchPlan> plans) {
@@ -223,14 +214,13 @@ public class DispatchOrchestrationService {
 
         int maxOrdersPerDriver = resolveMaxOrdersPerDriver(tenant);
 
-        // When triggered manually ("Chạy lập kế hoạch ngay"), process ALL warehouse
-        // groups in a single run so no depot's pending orders are left behind.
-        // For background triggers (BATCH_SIZE, MAX_WAIT, URGENT), process the
-        // qualifying group.
-        List<List<Order>> warehouseGroups = selectTargetWarehouseGroups(tenant, allEligible, triggerType);
+        Map<String, List<Order>> warehouseGroups = new LinkedHashMap<>();
+        for (Order order : allEligible) {
+            warehouseGroups.computeIfAbsent(pickupOriginKey(order), ignored -> new ArrayList<>()).add(order);
+        }
         List<DispatchPlan> createdPlans = new ArrayList<>();
 
-        for (List<Order> warehouseGroup : warehouseGroups) {
+        for (List<Order> warehouseGroup : warehouseGroups.values()) {
             if (warehouseGroup.isEmpty()) {
                 continue;
             }
@@ -274,7 +264,9 @@ public class DispatchOrchestrationService {
                 createdPlans.add(savedPlan);
             }
         }
-
+        for (Order order : allEligible) {
+            trackingEmailService.prepareEmail(order, TrackingEmailTrigger.ON_DISPATCH);
+        }
         return new CycleResult(createdPlans.isEmpty() ? "NO_ROUTES" : "PLANNED", allEligible.size(), createdPlans);
     }
 
@@ -319,7 +311,8 @@ public class DispatchOrchestrationService {
                 .totalDistanceKm(BigDecimal.valueOf(vRoute.totalDistanceKm()))
                 .estimatedDurationMinutes((int) Math.ceil(vRoute.totalDurationMinutes()))
                 .triggerType(triggerType)
-                .routeWaypoints(serializeStopWaypoints(vRoute.orderedStops()))
+                .routeWaypoints(withOptimizedStopIds(serializeStopWaypoints(vRoute.orderedStops()),
+                        vRoute.orderedStops().stream().map(BatchOptimizationResponse.OrderedStop::stopId).toList()))
                 .build());
 
         List<Order> routeOrders = new ArrayList<>();
@@ -474,11 +467,13 @@ public class DispatchOrchestrationService {
         }
         String sourcePickup = pickupOriginKey(sourceRemaining.getFirst());
         String targetPickup = pickupOriginKey(targetOrdered.getFirst());
-        if (!sourcePickup.equals(targetPickup) || moved.stream().anyMatch(order -> !targetPickup.equals(pickupOriginKey(order)))) {
+        if (!sourcePickup.equals(targetPickup)
+                || moved.stream().anyMatch(order -> !targetPickup.equals(pickupOriginKey(order)))) {
             throw new AppException(ErrorCode.PLAN_PICKUP_MISMATCH);
         }
 
-        int insertAt = Math.min(request.targetIndex(), targetOrdered.size());
+        List<String> sourceOptimizedIds = readOptimizedStopIds(source);
+        List<String> targetOptimizedIds = readOptimizedStopIds(target);
         Order swapped = null;
         if (request.swapOrderId() != null) {
             swapped = targetOrdered.stream().filter(order -> request.swapOrderId().equals(order.getId()))
@@ -496,15 +491,28 @@ public class DispatchOrchestrationService {
                 throw new AppException(ErrorCode.PLAN_MAX_ORDERS_EXCEEDED);
             }
             sourceRemaining.removeAll(moved);
+            int insertAt = targetOrdered.size();
+            if (request.targetIndex() != null) {
+                insertAt = Math.min(request.targetIndex(), insertAt);
+                if (moved.size() == 1) {
+                    insertAt = returningStopIndex(moved.getFirst(), targetOrdered, targetOptimizedIds, insertAt);
+                }
+            }
             targetOrdered.addAll(insertAt, moved);
         }
         if (!sourceRemaining.isEmpty() && !sourcePickup.equals(pickupOriginKey(sourceRemaining.getFirst()))) {
             throw new AppException(ErrorCode.PLAN_PICKUP_MISMATCH);
         }
 
-        // Measure both routes before touching any state so a routing failure changes
-        // nothing.
-        BatchOptimizationResponse targetMeasured = measureDraftRoute(target, targetOrdered);
+        // Get both routing results before changing order membership.
+        Instant targetDeparture = effectiveDraftDeparture(target, Instant.now());
+        if (swapped == null && request.targetIndex() == null) {
+            targetOrdered = optimizeDraftStops(target, targetOrdered, targetDeparture);
+            if (!targetPickup.equals(pickupOriginKey(targetOrdered.getFirst()))) {
+                throw new AppException(ErrorCode.PLAN_PICKUP_MISMATCH);
+            }
+        }
+        BatchOptimizationResponse targetMeasured = measureDraftRoute(target, targetOrdered, targetDeparture);
         BatchOptimizationResponse sourceMeasured = sourceRemaining.isEmpty()
                 ? null
                 : measureDraftRoute(source, sourceRemaining);
@@ -517,19 +525,64 @@ public class DispatchOrchestrationService {
         for (Order order : moved) {
             target.addOrder(order, targetOrdered.indexOf(order) + 1);
         }
-        applyMeasuredRoute(target, targetOrdered, targetMeasured);
-        DispatchPlan savedTarget = dispatchPlanRepository.saveAndFlush(target);
+        applyMeasuredRoute(target, targetOrdered, targetMeasured, targetOptimizedIds);
         if (sourceMeasured == null) {
             discardPlan(source, false);
-            return new MoveStopResult(null, savedTarget);
+        } else {
+            applyMeasuredRoute(source, sourceRemaining, sourceMeasured, sourceOptimizedIds);
         }
-        applyMeasuredRoute(source, sourceRemaining, sourceMeasured);
-        return new MoveStopResult(dispatchPlanRepository.saveAndFlush(source), savedTarget);
+        dispatchPlanRepository.flush();
+        return new MoveStopResult(sourceMeasured == null ? null : source, target);
+    }
+
+    private List<Order> optimizeDraftStops(DispatchPlan plan, List<Order> stops, Instant departure) {
+        Map<String, Order> byId = new LinkedHashMap<>();
+        stops.forEach(order -> byId.put(order.getId().toString(), order));
+        var result = routingEngineClient.optimizeBatch(
+                buildRoutingRequest(plan.getTenant(), stops, 1, stops.size(), departure))
+                .orElseThrow(() -> new AppException(ErrorCode.ROUTE_MEASUREMENT_UNAVAILABLE));
+        List<String> optimizedIds = result.orderedStops() == null ? List.of() : result.orderedStops().stream()
+                .map(BatchOptimizationResponse.OrderedStop::stopId).toList();
+        if (optimizedIds.size() != stops.size() || !new HashSet<>(optimizedIds).equals(byId.keySet())) {
+            throw new AppException(ErrorCode.ROUTE_MEASUREMENT_UNAVAILABLE);
+        }
+        return optimizedIds.stream().map(byId::get).toList();
+    }
+
+    private int returningStopIndex(Order moved, List<Order> current, List<String> optimizedIds, int dropIndex) {
+        int originalIndex = optimizedIds.indexOf(moved.getId().toString());
+        if (originalIndex < 0) {
+            return dropIndex;
+        }
+        List<String> currentIds = current.stream().map(order -> order.getId().toString()).toList();
+        // Anchor to a surviving neighbor without moving any of the current stops.
+        for (int index = originalIndex + 1; index < optimizedIds.size(); index++) {
+            int next = currentIds.indexOf(optimizedIds.get(index));
+            if (next >= 0) {
+                return next;
+            }
+        }
+        for (int index = originalIndex - 1; index >= 0; index--) {
+            int previous = currentIds.indexOf(optimizedIds.get(index));
+            if (previous >= 0) {
+                return previous + 1;
+            }
+        }
+        return dropIndex;
     }
 
     private boolean isEditableDraftStop(Order order) {
         return order.getAssignedDriverId() == null
                 && (order.getStatus() == OrderStatus.PLANNED || order.getStatus() == OrderStatus.READY_FOR_DISPATCH);
+    }
+
+    public void refreshBeforeDispatch(DispatchPlan plan) {
+        if (plan.getPlanStatus() != PlanStatus.DRAFT && plan.getPlanStatus() != PlanStatus.APPROVED) {
+            throw new AppException(ErrorCode.INVALID_PLAN_STATUS);
+        }
+        List<Order> ordered = plan.getOrdersInStopOrder();
+        applyMeasuredRoute(plan, ordered, measureDraftRoute(plan, ordered));
+        dispatchPlanRepository.saveAndFlush(plan);
     }
 
     private BatchOptimizationResponse measureDraftRoute(DispatchPlan plan, List<Order> ordered) {
@@ -561,10 +614,17 @@ public class DispatchOrchestrationService {
     }
 
     private void applyMeasuredRoute(DispatchPlan plan, List<Order> ordered, BatchOptimizationResponse measured) {
+        List<String> optimizedIds = plan.getPlanStatus() == PlanStatus.DRAFT ? readOptimizedStopIds(plan) : List.of();
+        applyMeasuredRoute(plan, ordered, measured, optimizedIds);
+    }
+
+    private void applyMeasuredRoute(DispatchPlan plan, List<Order> ordered, BatchOptimizationResponse measured,
+            List<String> optimizedIds) {
         for (int index = 0; index < ordered.size(); index++) {
             ordered.get(index).setPlanStopIndex(index + 1);
         }
-        plan.setRouteWaypoints(serializeStopWaypoints(measured.orderedStops()));
+        String waypoints = serializeStopWaypoints(measured.orderedStops());
+        plan.setRouteWaypoints(optimizedIds.isEmpty() ? waypoints : withOptimizedStopIds(waypoints, optimizedIds));
         plan.setTotalDistanceKm(BigDecimal.valueOf(measured.totalDistanceKm()));
         plan.setEstimatedDurationMinutes((int) Math.ceil(measured.totalDurationMinutes()));
         plan.setUpdatedAt(Instant.now());
@@ -592,6 +652,7 @@ public class DispatchOrchestrationService {
         } catch (IllegalStateException ex) {
             throw new AppException(ErrorCode.INVALID_PLAN_STATUS);
         }
+        plan.setRouteWaypoints(withOptimizedStopIds(plan.getRouteWaypoints(), List.of()));
         plan = dispatchPlanRepository.save(plan);
         log.info("Plan {} approved by user {}.", planId, approvedByUser);
         return plan;
@@ -664,8 +725,10 @@ public class DispatchOrchestrationService {
             return;
         }
 
-        // Partially completed route: retain DELIVERED/FAILED/RETURNING/RETURNED stops on the plan
-        // and close the plan cleanly instead of deleting it (which would violate fk_orders_current_dispatch_plan).
+        // Partially completed route: retain DELIVERED/FAILED/RETURNING/RETURNED stops
+        // on the plan
+        // and close the plan cleanly instead of deleting it (which would violate
+        // fk_orders_current_dispatch_plan).
         if (plan.getId() != null && !releasedOrderIds.isEmpty()) {
             deliveryTaskRepository.cancelTasksForPlanOrders(plan.getId(), releasedOrderIds);
         }
@@ -677,7 +740,8 @@ public class DispatchOrchestrationService {
         plan.setTotalDistanceKm(BigDecimal.valueOf(retainedDistanceKm));
         plan.setEstimatedDurationMinutes(Math.max(
                 5,
-                (int) Math.ceil((retainedDistanceKm / 28.0) * 60.0 + retainedOrders.size() * 5.0)));
+                (int) Math.ceil((retainedDistanceKm / 28.0) * 60.0
+                        + retainedOrders.stream().mapToDouble(Order::effectiveServiceDurationMinutes).sum())));
         if (plan.getPlanStatus() == PlanStatus.DISPATCHED) {
             plan.complete();
         }
@@ -708,8 +772,10 @@ public class DispatchOrchestrationService {
     }
 
     /**
-     * Detaches a failed or returning order from its dispatch plan and resets its delivery task
-     * so the order can return cleanly to {@code READY_FOR_DISPATCH} for the next route.
+     * Detaches a failed or returning order from its dispatch plan and resets its
+     * delivery task
+     * so the order can return cleanly to {@code READY_FOR_DISPATCH} for the next
+     * route.
      */
     @Transactional
     public void detachOrderForRequeue(Order order) {
@@ -771,6 +837,9 @@ public class DispatchOrchestrationService {
                 for (JsonNode waypoint : waypoints) {
                     String orderId = waypoint.path("stop_id").asText(waypoint.path("stopId").asText());
                     if (currentOrderIds.contains(orderId)) {
+                        if (waypoint instanceof ObjectNode point) {
+                            point.remove("inbound_polyline");
+                        }
                         retained.add(waypoint);
                     }
                 }
@@ -908,6 +977,7 @@ public class DispatchOrchestrationService {
                     order.getWeightKg() != null ? order.getWeightKg() : 0.0,
                     order.getTimeWindowStart() != null ? order.getTimeWindowStart().toInstant().toString() : null,
                     order.getTimeWindowEnd() != null ? order.getTimeWindowEnd().toInstant().toString() : null,
+                    (double) order.effectiveServiceDurationMinutes(),
                     resolveOrderPriority(order));
             double[] weights = optimizationWeights(plan.getTenant());
             Optional<RouteInsertResponse> result = routingEngineClient.optimizeInsert(
@@ -969,11 +1039,15 @@ public class DispatchOrchestrationService {
                 ? computeAnchorOffsetMinutes(plan, now)
                 : 0.0;
         double distanceKm = estimateRouteDistanceKm(plan.getTenant(), remaining);
-        plan.setRouteWaypoints(serializeOrdersAsWaypoints(plan.getTenant(), remaining, anchorOffsetMinutes));
+        String waypoints = serializeOrdersAsWaypoints(plan.getTenant(), remaining, anchorOffsetMinutes);
+        plan.setRouteWaypoints(plan.getPlanStatus() == PlanStatus.DRAFT
+                ? withOptimizedStopIds(waypoints, readOptimizedStopIds(plan))
+                : waypoints);
         plan.setTotalDistanceKm(BigDecimal.valueOf(distanceKm));
         plan.setEstimatedDurationMinutes(Math.max(
                 5,
-                (int) Math.ceil(anchorOffsetMinutes + (distanceKm / 28.0) * 60.0 + remaining.size() * 5.0)));
+                (int) Math.ceil(anchorOffsetMinutes + (distanceKm / 28.0) * 60.0
+                        + remaining.stream().mapToDouble(Order::effectiveServiceDurationMinutes).sum())));
     }
 
     private double[] optimizationWeights(Tenant tenant) {
@@ -1026,6 +1100,7 @@ public class DispatchOrchestrationService {
                 newOrder.getWeightKg() != null ? newOrder.getWeightKg() : 0.0,
                 newOrder.getTimeWindowStart() != null ? newOrder.getTimeWindowStart().toInstant().toString() : null,
                 newOrder.getTimeWindowEnd() != null ? newOrder.getTimeWindowEnd().toInstant().toString() : null,
+                (double) newOrder.effectiveServiceDurationMinutes(),
                 resolveOrderPriority(newOrder));
 
         double timeW = tenant.getOptimizationWeights() != null
@@ -1154,6 +1229,7 @@ public class DispatchOrchestrationService {
                             o.getTimeWindowStart() != null ? o.getTimeWindowStart().toInstant().toString() : null,
                             o.getTimeWindowEnd() != null ? o.getTimeWindowEnd().toInstant().toString() : null,
                             completed,
+                            (double) o.effectiveServiceDurationMinutes(),
                             resolveOrderPriority(o));
                 })
                 .toList();
@@ -1385,62 +1461,6 @@ public class DispatchOrchestrationService {
                 .orElseThrow(() -> new AppException(ErrorCode.PLAN_NOT_FOUND));
     }
 
-    /**
-     * Selects the target warehouse order groups for a planning cycle:
-     * <ul>
-     * <li>When {@code triggerType == MANUAL} ("Chạy lập kế hoạch ngay"), returns
-     * <strong>all</strong> warehouse groups so every depot's pending orders
-     * are planned in a single run.</li>
-     * <li>When triggered automatically in the background, returns the single
-     * qualifying warehouse group via {@link #selectCompatibleWarehouseOrders}.</li>
-     * </ul>
-     */
-    private List<List<Order>> selectTargetWarehouseGroups(
-            Tenant tenant, List<Order> allEligible, PlanTriggerType triggerType) {
-        if (allEligible.isEmpty()) {
-            return List.of();
-        }
-        if (triggerType == PlanTriggerType.MANUAL) {
-            Map<String, List<Order>> groups = new LinkedHashMap<>();
-            for (Order order : allEligible) {
-                groups.computeIfAbsent(pickupOriginKey(order), ignored -> new ArrayList<>()).add(order);
-            }
-            return new ArrayList<>(groups.values());
-        }
-        return List.of(selectCompatibleWarehouseOrders(tenant, allEligible));
-    }
-
-    private List<Order> selectCompatibleWarehouseOrders(Tenant tenant, List<Order> allEligible) {
-        if (allEligible.isEmpty()) {
-            return allEligible;
-        }
-        Map<String, List<Order>> groups = new LinkedHashMap<>();
-        for (Order order : allEligible) {
-            groups.computeIfAbsent(pickupOriginKey(order), ignored -> new ArrayList<>()).add(order);
-        }
-        if (groups.size() == 1) {
-            return allEligible;
-        }
-        // If the lead order is URGENT, always prioritize its warehouse group
-        // immediately
-        List<Order> firstGroup = groups.values().iterator().next();
-        if (firstGroup.get(0).getPriority() == com.swiftroute.orderservice.entity.enums.OrderPriority.URGENT) {
-            return firstGroup;
-        }
-        // Otherwise, if a warehouse group has reached the batch size threshold, select
-        // it
-        int batchThreshold = (tenant.getDispatchConfig() != null
-                && tenant.getDispatchConfig().getBatchSizeThreshold() != null)
-                        ? tenant.getDispatchConfig().getBatchSizeThreshold()
-                        : 5;
-        for (List<Order> group : groups.values()) {
-            if (group.size() >= batchThreshold) {
-                return group;
-            }
-        }
-        return firstGroup;
-    }
-
     private String pickupOriginKey(Order order) {
         if (order.getPickupLocation() != null && order.getPickupLocation().getId() != null) {
             return order.getPickupLocation().getId().toString();
@@ -1514,6 +1534,7 @@ public class DispatchOrchestrationService {
                 o.getWeightKg() != null ? o.getWeightKg() : 0.0,
                 o.getTimeWindowStart() != null ? o.getTimeWindowStart().toInstant().toString() : null,
                 o.getTimeWindowEnd() != null ? o.getTimeWindowEnd().toInstant().toString() : null,
+                (double) o.effectiveServiceDurationMinutes(),
                 resolveOrderPriority(o))).toList();
 
         double timeWeight = 0.5;
@@ -1536,6 +1557,45 @@ public class DispatchOrchestrationService {
                 Math.max(1, vehicleCount),
                 Math.max(1, maxStopsPerVehicle),
                 departure != null ? departure.toString() : null);
+    }
+
+    private List<String> readOptimizedStopIds(DispatchPlan plan) {
+        String waypoints = plan.getRouteWaypoints();
+        if (waypoints != null) {
+            try {
+                JsonNode optimizedIds = objectMapper.readTree(waypoints).path(0).path(OPTIMIZED_STOP_IDS);
+                if (optimizedIds.isArray() && !optimizedIds.isEmpty()) {
+                    List<String> ids = new ArrayList<>(optimizedIds.size());
+                    optimizedIds.forEach(id -> ids.add(id.asText()));
+                    return ids;
+                }
+            } catch (JsonProcessingException ex) {
+                log.warn("Could not read optimized stop order for plan {}", plan.getId());
+            }
+        }
+        return plan.getOrdersInStopOrder().stream().map(order -> order.getId().toString()).toList();
+    }
+
+    private String withOptimizedStopIds(String waypoints, List<String> optimizedIds) {
+        if (waypoints == null) {
+            return null;
+        }
+        try {
+            JsonNode points = objectMapper.readTree(waypoints);
+            if (points.path(0) instanceof ObjectNode first) {
+                // Keep the waypoint array compatible with readers of the current stops and times.
+                if (!optimizedIds.isEmpty()) {
+                    first.set(OPTIMIZED_STOP_IDS, objectMapper.valueToTree(optimizedIds));
+                    return points.toString();
+                }
+                if (first.remove(OPTIMIZED_STOP_IDS) != null) {
+                    return points.toString();
+                }
+            }
+        } catch (JsonProcessingException ex) {
+            log.warn("Could not save optimized stop order: {}", ex.getMessage());
+        }
+        return waypoints;
     }
 
     private String serializeStopWaypoints(List<BatchOptimizationResponse.OrderedStop> stops) {
@@ -1573,7 +1633,7 @@ public class DispatchOrchestrationService {
                 stopNode.put("estimated_arrival_minutes", roundOneDecimal(cumulativeMinutes));
                 stopNode.put("late_by_minutes", 0);
                 stops.add(stopNode);
-                cumulativeMinutes += 5.0;
+                cumulativeMinutes += o.effectiveServiceDurationMinutes();
                 prevLat = curLat;
                 prevLng = curLng;
             }

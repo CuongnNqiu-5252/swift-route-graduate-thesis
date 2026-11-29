@@ -11,11 +11,13 @@ import com.swiftroute.orderservice.entity.enums.OrderStatus;
 import com.swiftroute.orderservice.entity.enums.PackageCategory;
 
 /**
- * DTO trả về thông tin vận đơn giao hàng (Delivery Waybill) cho Frontend/Client.
+ * DTO trả về thông tin vận đơn giao hàng (Delivery Waybill) cho
+ * Frontend/Client.
  */
 public record OrderResponse(
         UUID orderId,
         UUID tenantId,
+        Integer serviceDurationMinutes,
         String tenantName,
         String externalOrderCode,
         String trackingToken,
@@ -23,6 +25,7 @@ public record OrderResponse(
         String senderPhone,
         String recipientName,
         String recipientPhone,
+        String recipientEmail,
         UUID pickupLocationId,
         String pickupLocationName,
         Double pickupLat,
@@ -48,10 +51,12 @@ public record OrderResponse(
         Instant updatedAt) {
 
     public static OrderResponse fromEntity(Order order) {
-        if (order == null) return null;
+        if (order == null)
+            return null;
         return new OrderResponse(
                 order.getId(),
                 order.getTenant() != null ? order.getTenant().getId() : null,
+                order.effectiveServiceDurationMinutes(),
                 order.getTenant() != null ? order.getTenant().getBusinessName() : null,
                 order.getExternalOrderCode(),
                 order.getTrackingToken(),
@@ -59,6 +64,7 @@ public record OrderResponse(
                 order.getSenderPhone(),
                 order.getRecipientName(),
                 order.getRecipientPhone(),
+                order.getRecipientEmail(),
                 order.getPickupLocation() != null ? order.getPickupLocation().getId() : null,
                 order.getPickupLocation() != null ? order.getPickupLocation().getName() : null,
                 order.getPickupLat(),
@@ -81,7 +87,6 @@ public record OrderResponse(
                 order.getTotalAmount(),
                 order.getAssignedDriverId(),
                 order.getCreatedAt(),
-                order.getUpdatedAt()
-        );
+                order.getUpdatedAt());
     }
 }

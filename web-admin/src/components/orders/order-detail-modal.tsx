@@ -14,7 +14,7 @@ import { useLocale } from '@/i18n/provider';
 import { orderRepository } from '@/infrastructure/repositories/order.repository';
 import * as Tabs from '@radix-ui/react-tabs';
 import { Check, Copy, ExternalLink, Link2 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { OrderStatusBadge } from './order-status-badge';
 import { OrderTimelinePanel } from './order-timeline';
@@ -36,15 +36,17 @@ function DetailField({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-function OrderDetail({ orderId }: { orderId: string }) {
+function OrderDetail({ orderId, onStopDurationChanged }: { orderId: string; onStopDurationChanged?: () => void }) {
   const { user, hasPermission } = useAuth();
   const canReadRecipientNotifications = hasPermission('order:read')
     && ['OWNER', 'TENANT_ADMIN', 'OPERATOR'].includes(user?.tenantRole ?? '');
-  const canEditPriority = hasPermission('order:create');
+  const canEditOrder = hasPermission('order:create');
   const { t, intlLocale } = useLocale();
   const [attempt, setAttempt] = useState(0);
   const [timelineAttempt, setTimelineAttempt] = useState(0);
   const [updatingPriority, setUpdatingPriority] = useState(false);
+  const [serviceDuration, setServiceDuration] = useState<string>();
+  const [updatingServiceDuration, setUpdatingServiceDuration] = useState(false);
   const [copiedToken, setCopiedToken] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [result, setResult] = useState<{ order: Order } | { error: true }>();
@@ -127,6 +129,30 @@ function OrderDetail({ orderId }: { orderId: string }) {
       : order.time_window_end
         ? dateTime.format(new Date(order.time_window_end))
         : null;
+
+  const canEdit = canEditOrder && (order.status === 'READY_FOR_DISPATCH' || order.status === 'PLANNED');
+
+  async function saveServiceDuration(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canEdit || updatingServiceDuration || serviceDuration == null || serviceDuration === '') return;
+    const minutes = Number(serviceDuration);
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 2147483647) {
+      toast.error(t('Thời gian dừng phải là số nguyên từ 0 phút.'));
+      return;
+    }
+    setUpdatingServiceDuration(true);
+    try {
+      const updated = await orderRepository.updateOrder(order.id, { serviceDurationMinutes: minutes });
+      setResult({ order: updated });
+      setServiceDuration(undefined);
+      onStopDurationChanged?.();
+      toast.success(t('Đã cập nhật thời gian dừng'));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Không thể cập nhật thời gian dừng'));
+    } finally {
+      setUpdatingServiceDuration(false);
+    }
+  }
 
   async function copyTrackingToken() {
     if (!trackingToken || typeof navigator === 'undefined' || !navigator.clipboard) return;
@@ -251,10 +277,10 @@ function OrderDetail({ orderId }: { orderId: string }) {
               {driverLabel || t('Chưa phân công')}
             </DetailField>
             <DetailField label={t('Mức độ ưu tiên')}>
-              {canEditPriority && (order.status === 'READY_FOR_DISPATCH' || order.status === 'PLANNED') ? (
+              {canEdit ? (
                 <select
                   aria-label={t('Mức độ ưu tiên')}
-                  disabled={updatingPriority}
+                  disabled={updatingPriority || updatingServiceDuration}
                   value={order.priority || 'NORMAL'}
                   onChange={async (event) => {
                     const nextPriority = event.target.value as OrderPriority;
@@ -281,6 +307,24 @@ function OrderDetail({ orderId }: { orderId: string }) {
                 <span className={`inline-block rounded-md px-2 py-0.5 text-xs font-semibold ${ORDER_PRIORITY_BADGE[order.priority || 'NORMAL']}`}>
                   {t(ORDER_PRIORITY_LABEL[order.priority || 'NORMAL'])}
                 </span>
+              )}
+            </DetailField>
+            <DetailField label={t('Thời gian dừng (phút)')}>
+              {canEdit ? (
+                <form onSubmit={saveServiceDuration} className="flex flex-wrap items-center gap-2">
+                  <input type="number" min="0" max="2147483647" step="1" required
+                    aria-label={t('Thời gian dừng (phút)')}
+                    value={serviceDuration ?? String(order.service_duration_minutes)}
+                    onChange={(event) => setServiceDuration(event.target.value)}
+                    disabled={updatingServiceDuration}
+                    className="h-9 w-24 rounded-sm border border-slate-300 bg-white px-2 text-sm tabular-nums" />
+                  <Button type="submit" size="sm" variant="outline" isLoading={updatingServiceDuration}
+                    disabled={updatingPriority || !serviceDuration || Number(serviceDuration) === order.service_duration_minutes}>
+                    {t('Lưu')}
+                  </Button>
+                </form>
+              ) : (
+                String(order.service_duration_minutes)
               )}
             </DetailField>
             {timeWindowText && (
@@ -358,10 +402,11 @@ function OrderDetail({ orderId }: { orderId: string }) {
   );
 }
 
-export function OrderDetailModal({ orderId, orderCode, shortCode }: {
+export function OrderDetailModal({ orderId, orderCode, shortCode, onStopDurationChanged }: {
   orderId: string;
   orderCode: string;
   shortCode: string;
+  onStopDurationChanged?: () => void;
 }) {
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
@@ -384,7 +429,7 @@ export function OrderDetailModal({ orderId, orderCode, shortCode }: {
           </button>
         }
       >
-        {open && <OrderDetail key={orderId} orderId={orderId} />}
+        {open && <OrderDetail key={orderId} orderId={orderId} onStopDurationChanged={onStopDurationChanged} />}
       </Modal>
     </div>
   );

@@ -19,7 +19,7 @@ import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/orders/{orderId}/tracking-link")
+@RequestMapping("/api/orders/{orderId}/tracking-link")
 public class OrderTrackingLinkController {
 
     private final OrderTrackingLinkService service;

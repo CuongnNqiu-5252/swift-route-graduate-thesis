@@ -32,6 +32,7 @@ from api.schemas import (
     VehicleRoute,
 )
 from core.distance import build_multi_objective_matrix
+from core.road_directions import RoadDirectionsError, RoadLeg, measure_road_legs
 from core.road_matrix import build_open_road_matrices, build_road_matrices
 from core.tsp_ortools import ortools_tsp, ortools_vrp
 
@@ -133,10 +134,30 @@ def _build_batch_matrices(
 def measure_ordered_route(request: BatchOptimizationRequest) -> BatchOptimizationResponse:
     """Measure the open route in input order, without invoking a solver."""
     start_ns = time.perf_counter_ns()
-    distances, durations, _ = _build_batch_matrices(request.depot, request.stops)
+    locations = [(stop.location.lat, stop.location.lng) for stop in request.stops]
+    if request.depot is not None:
+        locations.insert(0, (request.depot.lat, request.depot.lng))
+    road_legs = None
+    try:
+        road_legs = measure_road_legs(locations)
+    except RoadDirectionsError as exc:
+        logger.warning("Ordered route geometry unavailable: %s", exc)
+        distances, durations, _ = _build_batch_matrices(request.depot, request.stops)
+    else:
+        if request.depot is None:
+            road_legs.insert(0, RoadLeg(0.0, 0.0, None))
+        size = len(request.stops) + 1
+        distances = [[0.0] * size for _ in range(size)]
+        durations = [[0.0] * size for _ in range(size)]
+        for index, leg in enumerate(road_legs):
+            distances[index][index + 1] = leg.distance_km
+            durations[index][index + 1] = leg.duration_minutes
     stops, distance, duration, _ = _trace_open_route(
         list(range(len(request.stops) + 1)), request.stops, distances, durations, _delivery_windows(request)
     )
+    if road_legs is not None:
+        for stop, leg in zip(stops, road_legs):
+            stop.inbound_polyline = leg.polyline
     return BatchOptimizationResponse(
         job_id=str(uuid.uuid4()),
         total_distance_km=round(distance, 3),

@@ -13,6 +13,7 @@ import type { DispatchMapEditControls, MapStopTarget } from './dispatch-map-edit
 
 export interface RouteMapProps {
   depot: DispatchDepot | null;
+  depots?: DispatchDepot[];
   overviewRoutes?: MapOverviewRoute[];
   selectedOverviewRouteId?: string | null;
   highlightedPlan?: MapPlanHighlight | null;

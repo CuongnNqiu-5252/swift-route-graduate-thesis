@@ -165,7 +165,7 @@ export function OrderImportPanel({
       <div className={inModal ? 'flex flex-wrap items-center justify-end gap-2' : 'flex flex-wrap items-center justify-between gap-2'}>
         {!inModal && (
           <h2 id="order-import-heading" className="font-semibold text-slate-950">
-            {t('Nhập vận đơn từ Excel hoặc CSV')}
+            {t('Nhập đơn từ Excel hoặc CSV')}
           </h2>
         )}
         <div className="flex items-center gap-3">

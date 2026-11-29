@@ -15,7 +15,7 @@ export type RoadRouteState = {
 
 const emptyRoute = { coordinates: [], distanceMeters: 0, durationSeconds: 0, legDurations: [], error: '' };
 
-export function useRoadRoute(points: Array<{ lat: number; lng: number }>): RoadRouteState {
+export function useRoadRoute(points: Array<{ lat: number; lng: number }>, enabled = true): RoadRouteState {
   const pointKey = useMemo(
     () => points.map((point) => `${point.lat.toFixed(5)},${point.lng.toFixed(5)}`).join('|'),
     [points],
@@ -31,6 +31,7 @@ export function useRoadRoute(points: Array<{ lat: number; lng: number }>): RoadR
   });
 
   useEffect(() => {
+    if (!enabled) return;
     const validPoints = pointKey.split('|').filter(Boolean).map((entry) => {
       const [lat, lng] = entry.split(',').map(Number);
       return { lat, lng };
@@ -75,9 +76,9 @@ export function useRoadRoute(points: Array<{ lat: number; lng: number }>): RoadR
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [pointKey]);
+  }, [enabled, pointKey]);
 
-  if (validPointCount < 2) {
+  if (!enabled || validPointCount < 2) {
     return { ...emptyRoute, isLoading: false };
   }
   if (state.resolvedPointKey !== pointKey) {

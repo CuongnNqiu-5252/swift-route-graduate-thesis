@@ -45,6 +45,7 @@ export interface Order {
   delivery_lng: number;
   package_category: PackageCategory;
   priority: OrderPriority;
+  service_duration_minutes: number;
   weight_kg: number;
   status: OrderStatus;
   notes?: string;
@@ -72,14 +73,14 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
 };
 
 export const ORDER_STATUS_COLOR: Record<OrderStatus, string> = {
-  READY_FOR_DISPATCH: 'bg-blue-100 text-blue-800',
-  PLANNED: 'bg-purple-100 text-purple-800',
-  IN_TRANSIT: 'bg-orange-100 text-orange-800',
-  DELIVERED: 'bg-green-100 text-green-800',
-  FAILED: 'bg-rose-100 text-rose-800',
-  RETURNING: 'bg-amber-100 text-amber-800',
-  CANCELLED: 'bg-gray-100 text-gray-800',
-  RETURNED: 'bg-amber-100 text-amber-800',
+  READY_FOR_DISPATCH: 'bg-slate-100 text-slate-700',
+  PLANNED: 'bg-slate-100 text-slate-700',
+  IN_TRANSIT: 'bg-slate-100 text-slate-700',
+  DELIVERED: 'bg-slate-100 text-slate-700',
+  FAILED: 'bg-slate-100 text-slate-700',
+  RETURNING: 'bg-slate-100 text-slate-700',
+  CANCELLED: 'bg-slate-100 text-slate-500',
+  RETURNED: 'bg-slate-100 text-slate-700',
 };
 
 export type OrderTimelineCategory =
@@ -146,6 +147,7 @@ export interface PublicOrderTracking {
   cod_status?: string | null;
   time_window_start?: string | null;
   time_window_end?: string | null;
+  estimated_arrival_at?: string | null;
   latest_proof_url?: string | null;
   created_at: string;
   updated_at: string;

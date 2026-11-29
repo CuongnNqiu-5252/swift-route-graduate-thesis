@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.security;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -112,7 +112,7 @@ public class NotificationAuthorization {
         this.jwtParser = jwtParser;
     }
 
-    static JwtParser buildJwtParser(String jwtSecret) {
+    public static JwtParser buildJwtParser(String jwtSecret) {
         SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
         return Jwts.parser().verifyWith(key).build();
     }

@@ -1,6 +1,7 @@
 'use client';
 
-import { clockMinutes, dispatchDay, formatClockMinute, getPlanStartTime, readPlanStopTimings } from '@/application/dispatch-plan-clock';
+import { clockMinutes, dispatchDay, formatClockMinute, getPlanStartTime } from '@/application/dispatch-plan-clock';
+import { readPlanStopTimings } from '@/application/dispatch-route-snapshot';
 import { useRouteWeather } from '@/application/use-route-weather';
 import { DispatchRouteSequence } from '@/components/dispatch/dispatch-route-sequence';
 import { PlanStatusBadge } from '@/components/dispatch/plan-status-badge';
@@ -104,13 +105,13 @@ export function PlanApprovalPanel({
   const rows = useMemo(() => plans.filter((plan) => matchesFilter(plan, activeFilter))
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
     .map((plan) => {
-      const timings = readPlanStopTimings(plan.route_waypoints);
+      const timings = readPlanStopTimings(plan);
       const startsAt = getPlanStartTime(plan, now);
       const stops = (plan.ordered_stop_ids ?? []).map((id) => {
         const order = ordersById.get(id);
         const timing = timings.get(id);
         const deadline = order?.time_window_end ? Date.parse(order.time_window_end) : NaN;
-        const legacyLateness = Number.isFinite(deadline) && startsAt !== undefined && timing
+        const legacyLateness = Number.isFinite(deadline) && startsAt !== undefined && timing?.eta !== undefined
           ? Math.max(0, Math.ceil((startsAt + timing.eta * 60_000 - deadline) / 60_000)) : undefined;
         const appointment = order && (order.time_window_start && order.time_window_end
           ? `${formatVNDate(order.time_window_start)} – ${formatVNDate(order.time_window_end)}` : null);

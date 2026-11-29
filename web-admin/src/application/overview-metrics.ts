@@ -1,4 +1,5 @@
-import { getPlanStartTime, readPlanStopTimings } from '@/application/dispatch-plan-clock';
+import { getPlanStartTime } from '@/application/dispatch-plan-clock';
+import { readPlanStopTimings } from '@/application/dispatch-route-snapshot';
 import type { Order } from '@/domain/entities/order.entity';
 import type { DispatchPlanRecord } from '@/domain/entities/routing.entity';
 
@@ -25,12 +26,12 @@ export function getAppointmentSlack(orders: readonly Order[], plans: readonly Di
   for (const plan of plans) {
     if (plan.plan_status === 'COMPLETED') continue;
     const start = getPlanStartTime(plan, now);
-    const timings = readPlanStopTimings(plan.route_waypoints);
+    const timings = readPlanStopTimings(plan);
     for (const id of plan.ordered_stop_ids ?? []) {
-      const timing = timings.get(id);
+      const etaMinutes = timings.get(id)?.eta;
       schedule.set(id, {
         planId: plan.plan_id,
-        eta: start === undefined || !timing ? undefined : start + timing.eta * minute,
+        eta: start === undefined || etaMinutes === undefined ? undefined : start + etaMinutes * minute,
       });
     }
   }

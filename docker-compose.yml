@@ -144,6 +144,7 @@ services:
       - CLOUDINARY_API_KEY=${CLOUDINARY_API_KEY:-}
       - CLOUDINARY_API_SECRET=${CLOUDINARY_API_SECRET:-}
       - JWT_SECRET=${JWT_SECRET:-your_super_secret_key_change_in_production}
+      - TRACKING_SECRET=${TRACKING_SECRET:-${JWT_SECRET:-your_super_secret_key_change_in_production}}
     networks:
       - swiftroute-net
     depends_on:

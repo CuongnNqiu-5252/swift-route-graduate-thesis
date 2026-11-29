@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.config;
 
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Binding;

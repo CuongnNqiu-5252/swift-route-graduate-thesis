@@ -95,8 +95,11 @@ public class DelayDetectionService {
 
         for (Order order : remainingOrders) {
             double distKm = haversineKm(prevLat, prevLng, order.getDeliveryLat(), order.getDeliveryLng()) * ROAD_FACTOR;
-            double legMinutes = (distKm / URBAN_SPEED_KMH) * 60.0 + 5.0; // +5 min service time per stop, aligned with RoutingEngine
-            cumulativeMinutes += legMinutes;
+            cumulativeMinutes += (distKm / URBAN_SPEED_KMH) * 60.0;
+            if (order.getTimeWindowStart() != null) {
+                double opensAfterMinutes = (order.getTimeWindowStart().toInstant().toEpochMilli() - now.toEpochMilli()) / 60_000.0;
+                cumulativeMinutes = Math.max(cumulativeMinutes, opensAfterMinutes);
+            }
 
             if (order.getTimeWindowEnd() != null) {
                 Instant projectedArrival = now.plusSeconds((long) (cumulativeMinutes * 60));
@@ -109,6 +112,7 @@ public class DelayDetectionService {
                 }
             }
 
+            cumulativeMinutes += order.effectiveServiceDurationMinutes();
             prevLat = order.getDeliveryLat();
             prevLng = order.getDeliveryLng();
         }

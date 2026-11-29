@@ -6,6 +6,8 @@ import {
   type DispatchMapFilters,
 } from '@/application/dispatch-map-filters';
 import { reportDispatchPlanning } from '@/application/dispatch-planning';
+import { readDispatchMapStops } from '@/application/dispatch-route-snapshot';
+import { previewMapStopDrop } from '@/application/dispatch-stop-order';
 import { useDrivers } from '@/application/hooks/use-drivers';
 import { useFleetLiveTracking } from '@/application/hooks/use-fleet-live-tracking';
 import { useOrders } from '@/application/hooks/use-orders';
@@ -26,7 +28,6 @@ import {
   MapDriverMarker,
   MapOverviewRoute,
   MapPlanHighlight,
-  OptimizationStop,
 } from '@/domain/entities/routing.entity';
 import { useLocale } from '@/i18n/provider';
 import { operationFlowRepository } from '@/infrastructure/repositories/operation-flow.repository';
@@ -49,8 +50,6 @@ type PendingMapEdit = {
   orderIds: string[];
   sourceIds: string[];
   targetIds: string[];
-  targetIndex: number;
-  swapOrderId?: string;
 };
 
 function isEditablePlan(plan: DispatchPlanRecord | undefined): plan is DispatchPlanRecord {
@@ -108,6 +107,8 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
   const [mapDrag, setMapDrag] = useState<MapDraggedOrders | null>(null);
   const [pendingMapEdit, setPendingMapEdit] = useState<PendingMapEdit | null>(null);
   const editingStops = useRef(false);
+  const planRequest = useRef(0);
+  const initializedPlanLink = useRef(false);
   const [orderPageRevision, setOrderPageRevision] = useState(0);
   const isPlansOpen = isPlanningPanelOpen || activeTab === 'orders';
   const [highlightedPlan, setHighlightedPlan] = useState<MapPlanHighlight | null>(null);
@@ -255,18 +256,38 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
   }, [activeDriverPosition, drivers, fleetTracking.positions, selectedDriver, selectedDriverId, t]);
 
   const loadPlans = useCallback(async () => {
+    const request = ++planRequest.current;
     tenantSettingsRepository
       .getSettings()
-      .then((s) => setMaxOrdersPerDriver(s.dispatch_config.max_orders_per_driver))
+      .then((s) => {
+        if (request === planRequest.current) setMaxOrdersPerDriver(s.dispatch_config.max_orders_per_driver);
+      })
       .catch(() => { });
     try {
       const list = await orderRepository.getDispatchPlans();
+      if (request !== planRequest.current) return;
       setPlans(list);
+      setPendingMapEdit((edit) => {
+        if (!edit) return null;
+        const stillCurrent = [edit.sourcePlan, edit.targetPlan].every((original) => list.some((plan) =>
+          plan.plan_id === original.plan_id && plan.version === original.version && isEditablePlan(plan)));
+        return stillCurrent ? edit : null;
+      });
+      if (!initializedPlanLink.current) {
+        initializedPlanLink.current = true;
+        const params = new URLSearchParams(window.location.search);
+        const requested = params.get('plan');
+        if (requested && list.some((plan) => plan.plan_id === requested)) {
+          setLinkedPlanId(requested);
+          if (params.get('tab') !== 'orders') setIsPlanningPanelOpen(true);
+          setSelectedPlanId((current) => current ?? requested);
+        }
+      }
       return list;
     } catch {
       // Keep existing state when endpoint is unreachable
     } finally {
-      setIsLoadingPlans(false);
+      if (request === planRequest.current) setIsLoadingPlans(false);
     }
   }, []);
 
@@ -288,12 +309,6 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
 
   useEffect(() => {
     let active = true;
-    tenantSettingsRepository
-      .getSettings()
-      .then((s) => {
-        if (active) setMaxOrdersPerDriver(s.dispatch_config.max_orders_per_driver);
-      })
-      .catch(() => { });
     pickupLocationRepository
       .getPickupLocations('ACTIVE')
       .then((locations) => {
@@ -302,28 +317,14 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
       .catch(() => {
         if (active) setPickupLocations([]);
       });
-    orderRepository
-      .getDispatchPlans()
-      .then((list) => {
-        if (!active) return;
-        setPlans(list);
-        const requested = new URLSearchParams(window.location.search).get('plan');
-        if (requested && list.some((plan) => plan.plan_id === requested)) {
-          setLinkedPlanId(requested);
-          if (new URLSearchParams(window.location.search).get('tab') !== 'orders') {
-            setIsPlanningPanelOpen(true);
-          }
-          setSelectedPlanId((current) => current ?? requested);
-        }
-      })
-      .catch(() => { })
-      .finally(() => {
-        if (active) setIsLoadingPlans(false);
-      });
+    void Promise.resolve().then(() => {
+      if (active) return loadPlans();
+    });
     return () => {
       active = false;
+      planRequest.current += 1;
     };
-  }, []);
+  }, [loadPlans]);
 
   useEffect(() => {
     if (!linkedPlanId || !isPlansOpen) return;
@@ -402,15 +403,19 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
     setEditingPlanId(plan.plan_id);
     try {
       const updated = await orderRepository.reorderDraftStops(plan.plan_id, plan.version, orderedStopIds);
+      planRequest.current += 1;
       setPlans((current) => current.map((item) => item.plan_id === updated.plan_id
         && (item.version ?? 0) <= (updated.version ?? 0) ? updated : item));
+      setPendingMapEdit(null);
       return updated;
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
+        setPendingMapEdit(null);
         await loadPlans();
         throw new Error(t('Không thể cập nhật điểm giao. Hãy thử tải lại kế hoạch.'));
       }
       if (error instanceof ApiError && (error.status === 409 || error.status === 400)) {
+        setPendingMapEdit(null);
         await loadPlans();
         throw new Error(t(error.message || 'Tuyến đã thay đổi. Hãy kiểm tra lại trước khi di chuyển điểm.'));
       }
@@ -425,20 +430,20 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
     sourcePlan: DispatchPlanRecord,
     targetPlan: DispatchPlanRecord,
     orderIds: string[],
-    targetIndex: number,
-    swapOrderId?: string,
+    targetIndex?: number,
   ) => {
     if (editingStops.current || !isEditablePlan(sourcePlan) || !isEditablePlan(targetPlan)) {
       throw new Error(t('Hãy tải lại tuyến trước khi chỉnh sửa.'));
     }
     const targetStopCount = targetPlan.ordered_stop_ids?.length ?? targetPlan.order_count;
-    if (!swapOrderId && typeof maxOrdersPerDriver === 'number' && targetStopCount + orderIds.length > maxOrdersPerDriver) {
+    if (typeof maxOrdersPerDriver === 'number' && targetStopCount + orderIds.length > maxOrdersPerDriver) {
       throw new Error(t('Tuyến đích đã đạt số đơn gộp tối đa mỗi chuyến.'));
     }
     editingStops.current = true;
     setEditingPlanId(sourcePlan.plan_id);
     try {
-      const result = await orderRepository.moveDraftStops({ sourcePlan, targetPlan, orderIds, targetIndex, swapOrderId });
+      const result = await orderRepository.moveDraftStops({ sourcePlan, targetPlan, orderIds, targetIndex });
+      planRequest.current += 1;
       setPlans((current) => current.flatMap((item) => {
         if (item.plan_id === sourcePlan.plan_id) {
           if (result.source_plan && (item.version ?? 0) > (result.source_plan.version ?? 0)) return [item];
@@ -448,16 +453,20 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
           && (item.version ?? 0) <= (result.target_plan.version ?? 0)) return [result.target_plan];
         return [item];
       }));
+      setPendingMapEdit(null);
+      setHighlightedPlan(null);
       if (selectedPlanId === sourcePlan.plan_id && !result.source_plan) {
         setSelectedPlanId(result.target_plan.plan_id);
       }
       await refetchOrders();
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
+        setPendingMapEdit(null);
         await loadPlans();
         throw new Error(t('Không thể cập nhật điểm giao. Hãy thử tải lại kế hoạch.'));
       }
       if (error instanceof ApiError && (error.status === 409 || error.status === 400)) {
+        setPendingMapEdit(null);
         await loadPlans();
         throw new Error(t(error.message || 'Tuyến đã thay đổi. Hãy kiểm tra lại trước khi di chuyển điểm.'));
       }
@@ -520,59 +529,6 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
       toast.error(err instanceof Error ? err.message : 'Không thể chèn đơn hàng vào lộ trình');
     }
   };
-  function getPlanStops(
-    plan: DispatchPlanRecord,
-    orders: Order[],
-    fallbackLabel: string,
-  ): OptimizationStop[] {
-    if (plan.route_waypoints) {
-      try {
-        const parsed = JSON.parse(plan.route_waypoints) as Array<{
-          stop_id?: string;
-          location?: { lat: number; lng: number; address?: string };
-        }>;
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((wp, idx) => {
-            const matchedOrder = orders.find((o) => o.id === wp.stop_id);
-            return {
-              id: wp.stop_id || `stop-${idx}`,
-              location: {
-                lat: matchedOrder?.delivery_lat ?? wp.location?.lat ?? NaN,
-                lng: matchedOrder?.delivery_lng ?? wp.location?.lng ?? NaN,
-              },
-              order: {
-                id: wp.stop_id || `stop-${idx}`,
-                delivery_address:
-                  wp.location?.address || matchedOrder?.delivery_address || fallbackLabel,
-                order_code:
-                  matchedOrder?.order_code || (wp.stop_id ? wp.stop_id.slice(0, 8) : `#${idx + 1}`),
-              },
-            };
-          }).filter((stop) => Number.isFinite(stop.location.lat) && Number.isFinite(stop.location.lng));
-        }
-      } catch {
-        // Fallback sang ordered_stop_ids bên dưới
-      }
-    }
-
-    if (plan.ordered_stop_ids?.length) {
-      return plan.ordered_stop_ids
-        .map((id) => orders.find((o) => o.id === id))
-        .filter((o): o is NonNullable<typeof o> => Boolean(o))
-        .map((o) => ({
-          id: o.id,
-          location: { lat: o.delivery_lat, lng: o.delivery_lng },
-          order: {
-            id: o.id,
-            delivery_address: o.delivery_address,
-            order_code: o.order_code,
-          },
-        }));
-    }
-
-    return [];
-  }
-
   function getPlanDepot(
     plan: DispatchPlanRecord,
     orders: Order[],
@@ -592,6 +548,20 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
     }
     return fallbackDepot;
   }
+  const allDepots = useMemo<DispatchDepot[]>(
+    () =>
+      pickupLocations
+        .filter((item) => item.status !== 'INACTIVE' && Number.isFinite(item.lat) && Number.isFinite(item.lng))
+        .map((item) => ({
+          lat: item.lat,
+          lng: item.lng,
+          name: item.name,
+          address: item.address,
+          pickup_location_id: item.id,
+        })),
+    [pickupLocations],
+  );
+
   const depotForMap = useMemo<DispatchDepot | null>(
     () => (selectedPlan ? getPlanDepot(selectedPlan, orders, fallbackDepot, t('Điểm lấy hàng')) : fallbackDepot),
     [fallbackDepot, orders, selectedPlan, t],
@@ -604,9 +574,10 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
     ])), [plans]);
 
   const mapRoutes = useMemo<MapOverviewRoute[]>(() => {
+    const ordersById = new Map(orders.map((order) => [order.id, order]));
     return plans
       .map((plan): MapOverviewRoute | null => {
-        const stops = getPlanStops(plan, orders, t('Điểm giao hàng'));
+        const { stops, roadCoordinates } = readDispatchMapStops(plan, ordersById, t('Điểm giao hàng'));
         const planDepot = getPlanDepot(plan, orders, null, t('Điểm lấy hàng'));
         const depot = planDepot ?? fallbackDepot;
         if (!depot || stops.length === 0) return null;
@@ -618,6 +589,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
           color: routeColors.get(plan.plan_id) ?? ROUTE_COLORS[0],
           depot,
           stops,
+          roadCoordinates,
           driverId: driver?.user_id || driver?.id || plan.driver_id || undefined,
           driverName: driver?.name,
           warehouseId: planDepot ? (planDepot.pickup_location_id || `location:${planDepot.lat.toFixed(5)}:${planDepot.lng.toFixed(5)}`) : undefined,
@@ -625,27 +597,29 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
       })
       .filter((item): item is MapOverviewRoute => item !== null);
   }, [drivers, fallbackDepot, orders, plans, routeColors, t]);
+  const previewStopIds = useMemo(() => pendingMapEdit && new Map([
+    [pendingMapEdit.sourcePlan.plan_id, pendingMapEdit.sourceIds],
+    [pendingMapEdit.targetPlan.plan_id, pendingMapEdit.targetIds],
+  ]), [pendingMapEdit]);
   const previewPlans = useMemo(() => {
-    if (!pendingMapEdit) return plans;
+    if (!previewStopIds) return plans;
     return plans.map((plan) => {
-      const ids = plan.plan_id === pendingMapEdit.sourcePlan.plan_id ? pendingMapEdit.sourceIds
-        : plan.plan_id === pendingMapEdit.targetPlan.plan_id ? pendingMapEdit.targetIds : undefined;
+      const ids = previewStopIds.get(plan.plan_id);
       return ids ? {
         ...plan, ordered_stop_ids: ids, order_count: ids.length, route_waypoints: null,
         estimated_duration_minutes: null, total_distance_km: null
       } : plan;
     });
-  }, [pendingMapEdit, plans]);
+  }, [plans, previewStopIds]);
   const overviewRoutes = useMemo(() => {
     const visible = filterDispatchMapRoutes(mapRoutes, mapFilters);
-    if (!pendingMapEdit) return visible;
+    if (!previewStopIds) return visible;
     const stops = new Map(mapRoutes.flatMap((route) => route.stops.map((stop) => [stop.id, stop] as const)));
     return visible.map((route) => {
-      const ids = route.id === pendingMapEdit.sourcePlan.plan_id ? pendingMapEdit.sourceIds
-        : route.id === pendingMapEdit.targetPlan.plan_id ? pendingMapEdit.targetIds : undefined;
-      return ids ? { ...route, stops: ids.flatMap((id) => stops.get(id) ?? []) } : route;
+      const ids = previewStopIds.get(route.id);
+      return ids ? { ...route, stops: ids.flatMap((id) => stops.get(id) ?? []), roadCoordinates: undefined, isPreview: true } : route;
     });
-  }, [mapRoutes, mapFilters, pendingMapEdit]);
+  }, [mapRoutes, mapFilters, previewStopIds]);
   const mapFilterKey = Object.values(mapFilters).some(Boolean) ? JSON.stringify(mapFilters) : '';
   const plansById = useMemo(() => new Map(plans.map((plan) => [plan.plan_id, plan])), [plans]);
   const routesById = useMemo(() => new Map(mapRoutes.map((route) => [route.id, route])), [mapRoutes]);
@@ -677,9 +651,9 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
     if (routesById.get(sourcePlanId)?.warehouseId !== routesById.get(target.planId)?.warehouseId) {
       return t('Chỉ có thể chuyển đơn giữa các tuyến cùng điểm lấy hàng');
     }
-    const swapsStops = orderIds.length === 1 && Boolean(target.stopId);
-    if (!swapsStops && typeof maxOrdersPerDriver === 'number'
-      && (plansById.get(target.planId)?.order_count ?? 0) + orderIds.length > maxOrdersPerDriver) {
+    const targetPlan = plansById.get(target.planId);
+    const targetStopCount = targetPlan?.ordered_stop_ids?.length ?? targetPlan?.order_count ?? 0;
+    if (typeof maxOrdersPerDriver === 'number' && targetStopCount + orderIds.length > maxOrdersPerDriver) {
       return t('Tuyến đích đã đạt số đơn gộp tối đa mỗi chuyến.');
     }
     return null;
@@ -691,23 +665,10 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
     const sourcePlan = plansById.get(drop.sourcePlanId);
     const targetPlan = plansById.get(drop.target.planId);
     if (!sourcePlan || !targetPlan) return;
-    const moving = new Set(drop.orderIds);
-    const sourceIds = [...sourcePlan.ordered_stop_ids];
-    const targetIds = sourcePlan === targetPlan ? sourceIds : [...targetPlan.ordered_stop_ids];
-    const orderIds = sourceIds.filter((id) => moving.has(id));
-    const swapOrderId = orderIds.length === 1 ? drop.target.stopId : undefined;
-    const targetIndex = swapOrderId ? targetIds.indexOf(swapOrderId) : targetIds.length;
-    if (swapOrderId) {
-      sourceIds[sourceIds.indexOf(orderIds[0])] = swapOrderId;
-      targetIds[targetIndex] = orderIds[0];
-    } else {
-      targetIds.push(...orderIds);
-    }
-    setPendingMapEdit({
-      sourcePlan, targetPlan, orderIds,
-      sourceIds: swapOrderId ? sourceIds : sourceIds.filter((id) => !moving.has(id)), targetIds, targetIndex, swapOrderId
-    });
-    setMapStopIds(moving);
+    const edit = previewMapStopDrop(sourcePlan, targetPlan, drop.orderIds, drop.target.stopId);
+    if (!edit) return;
+    setPendingMapEdit({ sourcePlan, targetPlan, ...edit });
+    setMapStopIds(new Set(edit.orderIds));
   }
 
   const selectedMapOrders = selectedMapSource && !drawingPolygon ? { sourcePlanId: selectedMapSource, orderIds: [...selectedMapStops] } : null;
@@ -717,11 +678,10 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
 
   async function saveMapEdit() {
     if (!pendingMapEdit || editingStops.current) return;
-    const { sourcePlan, targetPlan, orderIds, sourceIds, targetIndex, swapOrderId } = pendingMapEdit;
+    const { sourcePlan, targetPlan, orderIds, sourceIds } = pendingMapEdit;
     try {
       if (sourcePlan.plan_id === targetPlan.plan_id) await handleReorderStops(sourcePlan, sourceIds);
-      else await handleMoveStop(sourcePlan, targetPlan, orderIds, targetIndex, swapOrderId);
-      setPendingMapEdit(null);
+      else await handleMoveStop(sourcePlan, targetPlan, orderIds);
       toast.success(t('Đã lưu thay đổi tuyến.'));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Không thể lưu thay đổi tuyến.'));
@@ -927,7 +887,8 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
             <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-sm bg-white px-2.5 py-1 shadow-md ring-1 ring-slate-200">
               <span role="status" className="max-w-full text-xs font-medium text-slate-700">
                 {drawingPolygon ? t('Bấm để vẽ. Bấm lại đỉnh đầu hoặc bấm đúp để hoàn tất. Esc để hủy.')
-                  : pendingMapEdit ? t('Thay đổi tuyến chưa lưu')
+                  : pendingMapEdit ? (pendingMapEdit.sourcePlan.plan_id === pendingMapEdit.targetPlan.plan_id
+                    ? t('Thay đổi tuyến chưa lưu') : t('Lưu thay đổi để tối ưu tuyến đích.'))
                     : `${t('Đã chọn')} ${selectedMapStops.size} ${t('đơn hàng')}`}
               </span>
               {!drawingPolygon && !pendingMapEdit && selectedMapSources.size > 1 && (
@@ -937,7 +898,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
                 <span className="order-last basis-full text-xs text-slate-600 sm:order-none sm:basis-auto">{t('Kéo một điểm đã chọn để chuyển cả nhóm.')}</span>
               )}
               {!drawingPolygon && !pendingMapEdit && selectedMapStops.size === 1 && (
-                <span className="order-last basis-full text-xs text-slate-600 sm:order-none sm:basis-auto">{t('Kéo điểm đã chọn lên một điểm khác để đổi chỗ.')}</span>
+                <span className="order-last basis-full text-xs text-slate-600 sm:order-none sm:basis-auto">{t('Thả sang tuyến khác để chuyển đơn. Thả lên điểm trong cùng tuyến để đổi chỗ.')}</span>
               )}
               {pendingMapEdit ? <>
                 <Button type="button" size="sm" variant="ghost" className="min-h-9 gap-1.5" disabled={editingPlanId !== null}
@@ -953,6 +914,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
         <div className="absolute inset-0">
           <RouteMap
             depot={depotForMap ?? mapRoutes[0]?.depot ?? null}
+            depots={allDepots}
             fleetDrivers={visibleFleetDrivers}
             fleetOrigin={fleetDrivers[0]}
             driver={!mapFilterKey || visibleSelectedPlan ? activeDriverPosition : undefined}
@@ -1062,6 +1024,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
             {canReadOrders && isPlansOpen && (
               <Tabs.Content value="orders" forceMount className="min-h-0 overflow-y-auto overscroll-contain p-2.5 data-[state=inactive]:hidden sm:p-4">
                 <OrdersWorkspace embedded refreshRevision={orderPageRevision} onOrdersChanged={fetchOrdersForMap}
+                  onStopDurationChanged={() => void loadPlans()}
                   headerActions={activeTab === 'orders' ? planningButton : undefined}
                   selection={canExecute ? {
                     ids: selectedOrderIds,

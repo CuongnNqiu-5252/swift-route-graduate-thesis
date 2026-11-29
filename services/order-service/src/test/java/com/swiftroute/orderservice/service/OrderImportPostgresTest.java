@@ -8,7 +8,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.swiftroute.orderservice.dto.request.CreateOrderRequest;
 import com.swiftroute.orderservice.dto.response.OrderResponse;
+import com.swiftroute.orderservice.entity.enums.OrderPriority;
 import com.swiftroute.orderservice.service.OrderImportService.Address;
 import com.swiftroute.orderservice.service.OrderImportService.Row;
 import jakarta.validation.Validation;
@@ -21,6 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -43,11 +46,11 @@ class OrderImportPostgresTest {
         String directCode = code + "-direct";
         var start = OffsetDateTime.parse("2026-11-16T08:00:00+07:00");
         var pending = new Row(2, code, "Nguyễn Văn A", "0900000000", "225 đường 3/2", null, null,
-                start, start.plusHours(2), 1.5, BigDecimal.ZERO, "");
+                start, start.plusHours(2), 1.5, BigDecimal.ZERO, "", OrderPriority.NORMAL, 12);
         var invalid = new Row(3, code + "-invalid", "", "0900000000", null, null, null,
                 start, start.plusHours(2), 1.5, BigDecimal.ZERO, "");
         var direct = new Row(4, directCode, "Nguyễn Văn A", "0900000000", "225 đường 3/2", 10.77, 106.67,
-                start, start.plusHours(2), 1.5, BigDecimal.ZERO, "");
+                start, start.plusHours(2), 1.5, BigDecimal.ZERO, "", OrderPriority.NORMAL, 0);
         try (var validator = Validation.buildDefaultValidatorFactory();
              var pool = Executors.newFixedThreadPool(2)) {
             var service = new OrderImportService(jdbc, validator.getValidator(), orders,
@@ -77,7 +80,10 @@ class OrderImportPostgresTest {
             assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo(orderId);
             assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo(orderId);
             assertThat(service.cancel(tenant, code)).isFalse();
-            verify(orders, times(2)).createOrder(any(), eq(user), eq(tenant), eq("OWNER"));
+            var requests = ArgumentCaptor.forClass(CreateOrderRequest.class);
+            verify(orders, times(2)).createOrder(requests.capture(), eq(user), eq(tenant), eq("OWNER"));
+            assertThat(requests.getAllValues()).extracting(CreateOrderRequest::serviceDurationMinutes)
+                    .containsExactly(0, 12);
             assertThat(jdbc.queryForObject(
                     "SELECT recipient_phone FROM order_import_rows WHERE tenant_id = ? AND source_code = ?",
                     String.class, tenant, code)).isNull();

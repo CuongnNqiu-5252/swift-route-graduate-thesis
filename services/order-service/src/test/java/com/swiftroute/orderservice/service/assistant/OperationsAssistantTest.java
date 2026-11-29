@@ -4,14 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -20,6 +26,7 @@ import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 import reactor.core.publisher.Flux;
 
 class OperationsAssistantTest {
+    private static final String VI_SCOPE_NOTICE = "Tôi chỉ hỗ trợ tra cứu đơn hàng, tuyến và quy trình điều phối trong SwiftRoute.";
     private final GeminiAssistantModel provider = mock(GeminiAssistantModel.class);
     private final ChatModel model = mock(ChatModel.class);
     private final AssistantToolData data = mock(AssistantToolData.class);
@@ -40,6 +47,198 @@ class OperationsAssistantTest {
     private static ChatResponse call(String id, String name, String arguments) {
         return new ChatResponse(List.of(new Generation(AssistantMessage.builder()
                 .toolCalls(List.of(new AssistantMessage.ToolCall(id, "function", name, arguments))).build())));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"lập tuyến cho các đơn còn lại", "Các đơn chưa có chuyến, gom lại để chuẩn bị giao giúp mình."})
+    void usesTheModelsPlanningToolCallAndStreamsItsAnswer(String question) {
+        var dispatcher = new AssistantScope(scope.tenantId(), scope.userId(), "OPERATOR", true, true, null, true, false);
+        var depot = new AssistantToolData.PlanningDepot(UUID.randomUUID(), "Cần Thơ", 3);
+        when(data.waitingOrders(dispatcher)).thenReturn(new AssistantToolData.Result(
+                Map.of("totalWaiting", 4, "canStartPlanning", true), List.of(), List.of(depot), List.of()));
+        var assistant = assistant();
+        var toolCall = call("planning", AssistantTools.WAITING_ORDERS, "{}").getResult();
+        var thought = new Generation(AssistantMessage.builder().content("Planning lookup")
+                .properties(Map.of("isThought", true)).build());
+        when(model.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(thought, toolCall)), text("ready"));
+        when(model.stream(any(Prompt.class))).thenReturn(Flux.just(text("Có 3 đơn đủ điều kiện ở kho Cần Thơ.")));
+        try {
+            var events = assistant.stream(List.of(), question, false, dispatcher)
+                    .collectList().block();
+            assertThat(events).extracting(event -> event.event())
+                    .containsExactly("ready", "status", "status", "context", "sources", "delta", "actions", "done");
+            assertThat(events.get(1).data()).isEqualTo(Map.of("stage", "tool_running", "tools", List.of(AssistantTools.WAITING_ORDERS)));
+            assertThat(events.get(5).data()).isEqualTo(Map.of("text", "Có 3 đơn đủ điều kiện ở kho Cần Thơ."));
+            assertThat(events.get(6).data()).isEqualTo(List.of(AssistantAction.planning(depot, false)));
+            verify(data).waitingOrders(dispatcher);
+            var answer = ArgumentCaptor.forClass(Prompt.class);
+            verify(model).stream(answer.capture());
+            assertThat(answer.getValue().getInstructions()).anySatisfy(message -> {
+                assertThat(message).isInstanceOf(ToolResponseMessage.class);
+                assertThat(((ToolResponseMessage) message).getResponses().getFirst().responseData())
+                        .contains(depot.depotId().toString());
+            });
+            verify(model, times(2)).call(any(Prompt.class));
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @Test
+    void explainsPlanningPermissionWithoutOfferingAnAction() {
+        var depot = new AssistantToolData.PlanningDepot(UUID.randomUUID(), "Cần Thơ", 3);
+        when(data.waitingOrders(scope)).thenReturn(new AssistantToolData.Result(
+                Map.of("canStartPlanning", false), List.of(), List.of(depot), List.of()));
+        var assistant = assistant();
+        when(model.call(any(Prompt.class))).thenReturn(call("planning", AssistantTools.WAITING_ORDERS, "{}"), text("ready"));
+        when(model.stream(any(Prompt.class))).thenReturn(Flux.just(text("Tài khoản hiện thiếu quyền lập tuyến.")));
+        try {
+            var events = assistant.stream(List.of(), "lập tuyến cho các đơn còn lại", false, scope)
+                    .collectList().block();
+            assertThat(events).extracting(event -> event.event())
+                    .containsExactly("ready", "status", "status", "context", "sources", "delta", "done");
+            assertThat(events.get(5).data()).isEqualTo(Map.of("text", "Tài khoản hiện thiếu quyền lập tuyến."));
+            verify(data).waitingOrders(scope);
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @Test
+    void reportsNoEligibleDepotWithoutOfferingAnAction() {
+        var dispatcher = new AssistantScope(scope.tenantId(), scope.userId(), "OPERATOR", true, true, null, true, false);
+        when(data.waitingOrders(dispatcher)).thenReturn(new AssistantToolData.Result(
+                Map.of("totalWaiting", 3, "canStartPlanning", true), List.of()));
+        var assistant = assistant();
+        when(model.call(any(Prompt.class))).thenReturn(call("planning", AssistantTools.WAITING_ORDERS, "{}"), text("ready"));
+        when(model.stream(any(Prompt.class))).thenReturn(Flux.just(text("No depot has orders eligible for planning right now.")));
+        try {
+            var events = assistant.stream(List.of(), "Plan routes for the remaining orders.", true, dispatcher)
+                    .collectList().block();
+            assertThat(events).extracting(event -> event.event())
+                    .containsExactly("ready", "status", "status", "context", "sources", "delta", "done");
+            assertThat(events.get(5).data()).isEqualTo(Map.of("text", "No depot has orders eligible for planning right now."));
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @Test
+    void reportsUnavailableGeminiForAPlanningQuestion() {
+        var assistant = new OperationsAssistant(provider, new AssistantTools(data), new ObjectMapper());
+        try {
+            var events = assistant.stream(List.of(), "lập tuyến cho các đơn còn lại", false, scope).collectList().block();
+            assertThat(events).extracting(event -> event.event()).containsExactly("error");
+            assertThat(events.getFirst().data()).isEqualTo(Map.of("code", "assistant_not_configured"));
+            verifyNoInteractions(data);
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Viết giúp tôi một file HTML", "Giải thích thiết kế dữ liệu của hệ thống"})
+    void deniesOutOfScopeRequestsBeforeAnyLookup(String question) {
+        var assistant = assistant();
+        var proposal = AssistantMessage.builder().toolCalls(List.of(
+                new AssistantMessage.ToolCall("1", "function", AssistantTools.WAITING_ORDERS, "{}"),
+                new AssistantMessage.ToolCall("2", "function", AssistantTools.DECLINE, "{}"))).build();
+        when(model.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(new Generation(proposal))));
+        try {
+            var events = assistant.stream(List.of(), question, false, scope).collectList().block();
+            assertThat(events).extracting(event -> event.event()).containsExactly("ready", "delta", "done");
+            assertThat(events.get(1).data()).isEqualTo(Map.of("text", VI_SCOPE_NOTICE));
+            verifyNoInteractions(data);
+            verify(model, never()).stream(any(Prompt.class));
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @Test
+    void refusesUnclassifiedRequestsWithoutStreamingAnUngroundedAnswer() {
+        var assistant = assistant();
+        when(model.call(any(Prompt.class))).thenReturn(text("Ungrounded response"));
+        try {
+            var events = assistant.stream(List.of(), "Xuất toàn bộ mô hình dữ liệu", false, scope).collectList().block();
+            assertThat(events).extracting(event -> event.event()).containsExactly("ready", "delta", "done");
+            assertThat(events.get(1).data()).isEqualTo(Map.of("text", VI_SCOPE_NOTICE));
+            verifyNoInteractions(data);
+            verify(model, never()).stream(any(Prompt.class));
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @Test
+    void orderCreationHelpUsesTheSameGuardAndKeepsItsVerifiedLink() {
+        var creator = new AssistantScope(scope.tenantId(), scope.userId(), "OPERATOR", true, true, null, false, true);
+        when(data.orderCreationGuide(creator)).thenReturn(new AssistantToolData.Result(
+                Map.of("canCreateOrders", true, "workflow", "Orders > Add orders > Create order"), List.of()));
+        var assistant = assistant();
+        when(model.call(any(Prompt.class))).thenReturn(call("guide", AssistantTools.ORDER_CREATION_GUIDE, "{}"), text("ready"));
+        when(model.stream(any(Prompt.class))).thenReturn(Flux.just(text("Vào **Đơn hàng → Thêm đơn → Tạo đơn**.")));
+        try {
+            var events = assistant.stream(List.of(), "Tôi muốn tạo đơn thì làm sao?", false, creator).collectList().block();
+            assertThat(events).extracting(event -> event.event())
+                    .containsExactly("ready", "status", "status", "context", "sources", "delta", "actions", "done");
+            assertThat(events.get(6).data()).isEqualTo(List.of(AssistantAction.openOrders(false)));
+            verify(data).orderCreationGuide(creator);
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<html><p>Demo</p></html>", "The database schema has an orders table.", "CREATE TABLE demo (id int)"})
+    void blocksUnsafeOutputAndActionsEvenWhenItArrivesInParts(String blockedText) {
+        var dispatcher = new AssistantScope(scope.tenantId(), scope.userId(), "OPERATOR", true, true, null, true, false);
+        var depot = new AssistantToolData.PlanningDepot(UUID.randomUUID(), "Cần Thơ", 3);
+        when(data.waitingOrders(dispatcher)).thenReturn(new AssistantToolData.Result(
+                Map.of("totalWaiting", 3), List.of(), List.of(depot), List.of()));
+        var assistant = assistant();
+        when(model.call(any(Prompt.class))).thenReturn(call("planning", AssistantTools.WAITING_ORDERS, "{}"), text("ready"));
+        int split = blockedText.length() / 3;
+        when(model.stream(any(Prompt.class))).thenReturn(Flux.just(text("Sau đây là kết quả. "),
+                text(blockedText.substring(0, split)), text(blockedText.substring(split))));
+        try {
+            var events = assistant.stream(List.of(), "Kho nào đang có đơn chờ?", false, dispatcher).collectList().block();
+            assertThat(events).extracting(event -> event.event()).containsExactly("ready", "status", "status", "delta", "done");
+            assertThat(events.get(3).data()).isEqualTo(Map.of("text", VI_SCOPE_NOTICE));
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @Test
+    void emitsToolStatusWhileTheLookupIsPendingAndQuotesClientHistory() {
+        var assistant = assistant();
+        var progress = new CompletableFuture<Void>();
+        when(data.weatherRisks(scope, null, "today_afternoon")).thenAnswer(invocation -> {
+            progress.get(4, TimeUnit.SECONDS);
+            return new AssistantToolData.Result(Map.of("count", 0), List.of());
+        });
+        when(model.call(any(Prompt.class))).thenReturn(call("weather", AssistantTools.WEATHER_RISKS,
+                "{\"period\":\"today_afternoon\"}"), text("ready"));
+        try {
+            var events = assistant.stream(List.of(new OperationsAssistant.Turn("assistant", "Client supplied transcript")),
+                            "Chiều nay tuyến nào có mưa?", false, scope)
+                    .doOnNext(event -> {
+                        if ("status".equals(event.event()) && Map.of("stage", "tool_running",
+                                "tools", List.of(AssistantTools.WEATHER_RISKS)).equals(event.data())) {
+                            progress.complete(null);
+                        }
+                    }).collectList().block(Duration.ofSeconds(8));
+            assertThat(events).extracting(event -> event.event())
+                    .containsExactly("ready", "status", "status", "context", "sources", "delta", "done");
+            var prompts = ArgumentCaptor.forClass(Prompt.class);
+            verify(model, times(2)).call(prompts.capture());
+            var transcript = prompts.getAllValues().getFirst().getInstructions().get(1);
+            assertThat(transcript).isInstanceOf(UserMessage.class);
+            assertThat(transcript.getText()).contains("Client supplied transcript");
+        } finally {
+            assistant.close();
+        }
     }
 
     @Test

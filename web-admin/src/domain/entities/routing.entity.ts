@@ -15,6 +15,8 @@ export interface MapOverviewRoute {
   color: string;
   depot: DispatchDepot;
   stops: OptimizationStop[];
+  roadCoordinates?: [number, number][];
+  isPreview?: boolean;
   driverId?: string;
   driverName?: string;
   warehouseId?: string;

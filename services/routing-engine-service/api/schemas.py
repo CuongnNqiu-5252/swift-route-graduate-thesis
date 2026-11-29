@@ -75,6 +75,7 @@ class OrderedStop(BaseModel):
     cumulative_distance_km: float
     estimated_arrival_minutes: float
     late_by_minutes: int = 0
+    inbound_polyline: Optional[str] = None
 
 
 class VehicleRoute(BaseModel):

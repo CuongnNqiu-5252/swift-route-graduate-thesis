@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.controller;
 
 import java.time.Instant;
 import java.util.List;
@@ -13,6 +13,10 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import com.swiftroute.notificationservice.consumer.OperationalAlertConsumer;
+import com.swiftroute.notificationservice.security.NotificationAuthorization;
+import com.swiftroute.notificationservice.service.NotificationSseService;
 
 import lombok.RequiredArgsConstructor;
 

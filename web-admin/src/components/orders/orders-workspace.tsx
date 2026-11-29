@@ -63,10 +63,11 @@ interface OrdersWorkspaceProps {
   refreshRevision?: number;
   selection?: OrderPlanningSelection;
   onOrdersChanged?: () => void;
+  onStopDurationChanged?: () => void;
   headerActions?: ReactNode;
 }
 
-export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selection, onOrdersChanged, headerActions }: OrdersWorkspaceProps) {
+export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selection, onOrdersChanged, onStopDurationChanged, headerActions }: OrdersWorkspaceProps) {
   const { t } = useLocale();
   const { hasPermission } = useAuth();
   const searchParams = useSearchParams();
@@ -214,7 +215,7 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
                   <DropdownMenu.Item onSelect={() => setEntryPanel('import')}
                     className="flex min-h-11 cursor-pointer items-center gap-2 rounded px-3 outline-none data-highlighted:bg-slate-100 sm:min-h-9">
                     <FileSpreadsheet size={16} aria-hidden="true" />
-                    {t('Nhập vận đơn từ Excel hoặc CSV')}
+                    {t('Nhập đơn từ Excel hoặc CSV')}
                   </DropdownMenu.Item>
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
@@ -247,7 +248,7 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
       <Modal
         open={entryPanel === 'import' && canAddOrder}
         onOpenChange={(open) => { if (!open) setEntryPanel(null); }}
-        title={t('Nhập vận đơn từ Excel hoặc CSV')}
+        title={t('Nhập đơn từ Excel hoặc CSV')}
         className="max-w-4xl"
         bodyClassName="p-5 sm:p-6"
       >
@@ -449,6 +450,11 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
                     selectedId={selected?.id}
                     onCancelOrder={hasPermission('order:cancel') ? handleCancelOrder : undefined}
                     onUpdatePriority={canAddOrder ? handleUpdatePriority : undefined}
+                    onStopDurationChanged={() => {
+                      void refetch();
+                      onOrdersChanged?.();
+                      onStopDurationChanged?.();
+                    }}
                     sortBy={sortBy}
                     sortDir={sortDir}
                     onSortChange={(nextField, nextDir) => {

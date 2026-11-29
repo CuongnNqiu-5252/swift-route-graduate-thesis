@@ -9,6 +9,8 @@ def goong_stub(monkeypatch):
     real_client = httpx.Client
 
     def handler(request):
+        if request.url.path == "/Direction":
+            return httpx.Response(503)
         origins = request.url.params["origins"].split("|")
         destinations = request.url.params["destinations"].split("|")
         return httpx.Response(200, json={"rows": [{"elements": [

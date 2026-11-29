@@ -7,6 +7,7 @@ import { AccessDeniedNotice, PermissionGuard } from '@/components/auth/permissio
 import DeliveryZoneSection from '@/components/settings/delivery-zone-section';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import type { TenantSettings } from '@/domain/entities/tenant-settings.entity';
 import { tenantSettingsRepository } from '@/infrastructure/repositories/tenant-settings.repository';
 import * as Tabs from '@radix-ui/react-tabs';
@@ -14,10 +15,12 @@ import {
   Clock,
   Gauge,
   MapPin,
+  Package,
   RotateCcw,
   Save,
   Sliders,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -34,8 +37,6 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<TenantSettings | null>(null);
   const [timeWeight, setTimeWeight] = useState(0.5);
   const [maxOrders, setMaxOrders] = useState(5);
-  const [maxWaitMinutes, setMaxWaitMinutes] = useState(5);
-  const [autoDispatchEnabled, setAutoDispatchEnabled] = useState(true);
 
   const [activeTab, setActiveTab] = useState<'general' | 'delivery-zone'>('general');
   const [isLoading, setIsLoading] = useState(true);
@@ -45,8 +46,6 @@ export default function SettingsPage() {
     setSettings(data);
     setTimeWeight(data.optimization_weights.time_weight);
     setMaxOrders(data.dispatch_config.max_orders_per_driver);
-    setMaxWaitMinutes(data.dispatch_config.max_wait_time_seconds / 60);
-    setAutoDispatchEnabled(data.dispatch_config.auto_dispatch_enabled);
   }, []);
 
   const reloadSettings = useCallback(async () => {
@@ -93,9 +92,7 @@ export default function SettingsPage() {
         },
         dispatch_config: {
           ...settings.dispatch_config,
-          auto_dispatch_enabled: autoDispatchEnabled,
           max_orders_per_driver: maxOrders,
-          max_wait_time_seconds: Math.round(maxWaitMinutes * 60),
         },
       });
       toast.success(t("Đã lưu cấu hình doanh nghiệp thành công!"));
@@ -248,66 +245,35 @@ export default function SettingsPage() {
                   <Gauge size={18} className="text-blue-600" />
                   {t("Quy tắc điều phối")}
                 </h2>
-                <p className="text-xs text-gray-500">
-                  {t("Kiểm soát số lượng kiện hàng trên mỗi chuyến xe và quy chế phân công tài xế")}
-                </p>
               </div>
 
-              <fieldset disabled={!canEdit || isSaving} className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+              <fieldset disabled={!canEdit || isSaving} className="max-w-sm pt-1">
                 <div>
-                  <label htmlFor="max-orders" className="text-xs font-semibold text-gray-700 block mb-1">
-                    {t("Số đơn gộp tối đa mỗi tài xế / chuyến")}
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="number"
-                      id="max-orders"
-                      min="1"
-                      max="20"
-                      value={maxOrders}
-                      onChange={(e) => setMaxOrders(parseInt(e.target.value) || 1)}
-                      className="w-24 rounded-sm border border-gray-300 px-3 py-2 text-sm text-gray-900 font-semibold"
-                    />
-                    <span className="text-xs text-gray-500">{t("đơn hàng / chuyến xe (Khuyến nghị 2 - 10)")}</span>
-                  </div>
+                  <Input
+                    id="max-orders"
+                    type="number"
+                    label={t("Số đơn gộp tối đa mỗi tài xế / chuyến")}
+                    leadingIcon={<Package size={16} />}
+                    min="1"
+                    max="20"
+                    disabled={!canEdit || isSaving}
+                    value={maxOrders}
+                    onChange={(e) => setMaxOrders(parseInt(e.target.value) || 1)}
+                    className="font-medium tabular-nums"
+                  />
+                  <p className="mt-1.5 px-1 text-xs text-slate-500">
+                    {t("đơn hàng / chuyến xe (Khuyến nghị 2 - 10)")}
+                  </p>
                 </div>
 
-                <div>
-                  <label htmlFor="max-batch-wait" className="text-xs font-semibold text-gray-700 block mb-1">
-                    {t("Thời gian chờ gom đơn tối đa trước khi xuất bến")}
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="number"
-                      id="max-batch-wait"
-                      min="0.5"
-                      max="60"
-                      step="any"
-                      value={maxWaitMinutes}
-                      onChange={(e) => setMaxWaitMinutes(e.target.valueAsNumber || 0.5)}
-                      className="w-24 rounded-sm border border-gray-300 px-3 py-2 text-sm text-gray-900 font-semibold"
-                    />
-                    <span className="text-xs text-gray-500">{t("phút (Kích hoạt điều phối ngay cả khi chưa đủ số đơn)")}</span>
-                  </div>
-                </div>
-
-                <div className="border-t border-gray-100 pt-3 sm:col-span-2">
-                  <label className="flex items-center gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={autoDispatchEnabled}
-                      onChange={(e) => setAutoDispatchEnabled(e.target.checked)}
-                      className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                    />
-                    <div>
-                      <span className="text-sm font-medium text-gray-900">{t("Tự động gom đơn và điều phối")}</span>
-                      <p className="text-xs text-gray-600">
-                        {t("Chạy theo số đơn, thời gian chờ hoặc mức ưu tiên. Lịch cố định được quản lý trong Operation Flow.")}
-                      </p>
-                    </div>
-                  </label>
-                </div>
               </fieldset>
+              <PermissionGuard permission="dispatch:execute">
+                <p className="border-t border-gray-100 pt-3 text-sm">
+                  <Link href="/operation-flow?flow=planning" className="font-medium text-blue-700 underline underline-offset-4 hover:text-blue-900">
+                    {t("Đặt lịch tự động trong Luồng vận hành")}
+                  </Link>
+                </p>
+              </PermissionGuard>
             </CardContent>
           </Card>
         </Tabs.Content>

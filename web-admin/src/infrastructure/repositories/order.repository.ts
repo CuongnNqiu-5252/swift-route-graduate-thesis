@@ -63,6 +63,7 @@ export interface CreateOrderPayload {
   recipientName:string; recipientPhone:string; pickupLocationId:string; pickupLat:number; pickupLng:number; pickupAddress:string;
   deliveryLat:number; deliveryLng:number; deliveryAddress:string; timeWindowStart:string | null; timeWindowEnd:string | null; weightKg:number;
   packageCategory:string; priority:string; codAmount:number;
+  serviceDurationMinutes?: number;
 }
 
 export interface UpdateOrderPayload {
@@ -72,6 +73,7 @@ export interface UpdateOrderPayload {
   timeWindowStart?: string | null;
   timeWindowEnd?: string | null;
   weightKg?: number;
+  serviceDurationMinutes?: number;
   packageDescription?: string | null;
   notes?: string | null;
   priority?: OrderPriority;
@@ -90,6 +92,7 @@ interface CreateOrderRequest {
   time_window_start: string | null;
   time_window_end: string | null;
   weight_kg: number;
+  service_duration_minutes?: number;
   package_category: string;
   priority: string;
   cod_amount: number;
@@ -109,6 +112,7 @@ export function toCreateOrderRequest(payload: CreateOrderPayload): CreateOrderRe
     time_window_start: payload.timeWindowStart,
     time_window_end: payload.timeWindowEnd,
     weight_kg: payload.weightKg,
+    service_duration_minutes: payload.serviceDurationMinutes,
     package_category: payload.packageCategory,
     priority: payload.priority,
     cod_amount: payload.codAmount,
@@ -140,6 +144,7 @@ function mapOrder(raw: any): Order {
     package_category: raw.packageCategory || raw.package_category || 'PARCEL',
     priority: ((raw.priority || 'NORMAL').toString().toUpperCase() as OrderPriority),
     weight_kg: raw.weightKg ?? raw.weight_kg ?? 0,
+    service_duration_minutes: raw.serviceDurationMinutes ?? raw.service_duration_minutes ?? 5,
     status: raw.status as OrderStatus,
     notes: raw.notes || raw.note || undefined,
     time_window_start: raw.timeWindowStart || raw.time_window_start,
@@ -228,6 +233,7 @@ function mapPublicTracking(raw: any): PublicOrderTracking {
     cod_status: raw?.codStatus ?? raw?.cod_status ?? null,
     time_window_start: raw?.timeWindowStart ?? raw?.time_window_start ?? null,
     time_window_end: raw?.timeWindowEnd ?? raw?.time_window_end ?? null,
+    estimated_arrival_at: raw?.estimatedArrivalAt ?? raw?.estimated_arrival_at ?? null,
     latest_proof_url: raw?.latestProofUrl ?? raw?.latest_proof_url ?? null,
     created_at: String(raw?.createdAt ?? raw?.created_at ?? ''),
     updated_at: String(raw?.updatedAt ?? raw?.updated_at ?? ''),
@@ -347,6 +353,7 @@ export const orderRepository = {
     if (payload.timeWindowStart !== undefined) body.time_window_start = payload.timeWindowStart;
     if (payload.timeWindowEnd !== undefined) body.time_window_end = payload.timeWindowEnd;
     if (payload.weightKg !== undefined) body.weight_kg = payload.weightKg;
+    if (payload.serviceDurationMinutes !== undefined) body.service_duration_minutes = payload.serviceDurationMinutes;
     if (payload.packageDescription !== undefined) body.package_description = payload.packageDescription;
     if (payload.notes !== undefined) body.notes = payload.notes;
     if (payload.priority !== undefined) body.priority = payload.priority;
@@ -421,8 +428,7 @@ export const orderRepository = {
     sourcePlan: DispatchPlanRecord;
     targetPlan: DispatchPlanRecord;
     orderIds: string[];
-    targetIndex: number;
-    swapOrderId?: string;
+    targetIndex?: number;
   }): Promise<{ source_plan: DispatchPlanRecord | null; target_plan: DispatchPlanRecord }> {
     const response = await api.post<{ source_plan: DispatchPlanRecord | null; target_plan: DispatchPlanRecord }>(
       '/orders/dispatch/plans/move-stop',
@@ -431,7 +437,6 @@ export const orderRepository = {
         target_plan_id: input.targetPlan.plan_id,
         ...(input.orderIds.length === 1 ? { order_id: input.orderIds[0] } : { order_ids: input.orderIds }),
         target_index: input.targetIndex,
-        swap_order_id: input.swapOrderId,
         expected_source_version: input.sourcePlan.version,
         expected_target_version: input.targetPlan.version,
       },

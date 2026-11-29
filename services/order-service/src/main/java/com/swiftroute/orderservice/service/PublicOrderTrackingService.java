@@ -7,17 +7,22 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.swiftroute.orderservice.dto.response.LocationResponse;
 import com.swiftroute.orderservice.dto.response.PublicOrderTrackingResponse;
 import com.swiftroute.orderservice.dto.response.PublicTrackingMilestoneResponse;
+import com.swiftroute.orderservice.dto.response.TenantTrackingConfigResponse;
 import com.swiftroute.orderservice.entity.DeliveryAttempt;
 import com.swiftroute.orderservice.entity.Order;
 import com.swiftroute.orderservice.entity.OrderStatusHistory;
+import com.swiftroute.orderservice.entity.OrderTrackingLink;
 import com.swiftroute.orderservice.entity.enums.OrderStatus;
+import com.swiftroute.orderservice.entity.enums.PlanStatus;
 import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.exception.ErrorCode;
 import com.swiftroute.orderservice.repository.DeliveryAttemptRepository;
@@ -27,75 +32,134 @@ import com.swiftroute.orderservice.repository.OrderStatusHistoryRepository;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Builds PII-masked, customer-safe order tracking responses for unauthenticated recipients.
+ * Builds PII-masked, customer-safe order tracking responses for unauthenticated
+ * recipients.
  */
 @Service
 @RequiredArgsConstructor
 public class PublicOrderTrackingService {
 
     static final Duration TERMINAL_TTL = Duration.ofDays(60);
-    private static final Pattern TOKEN_PATTERN = Pattern.compile("^[A-Z0-9_-]{6,64}$");
 
     private final OrderRepository orderRepository;
     private final OrderStatusHistoryRepository statusHistoryRepository;
     private final DeliveryAttemptRepository deliveryAttemptRepository;
+    private final OrderTrackingLinkService orderTrackingLinkService;
+
+    private final TenantTrackingConfigService tenantTrackingConfigService;
+    private final ObjectMapper objectMapper;
 
     /**
      * Resolves an order by public tracking token, enforces terminal TTL, masks PII,
-     * and excludes internal operator notes, handovers, and return discrepancy records.
+     * and excludes internal operator notes, handovers, and return discrepancy
+     * records.
      */
     @Transactional(readOnly = true)
     public PublicOrderTrackingResponse getByTrackingToken(String rawToken) {
-        String normalizedToken = normalizeToken(rawToken);
-        if (normalizedToken == null) {
-            throw new AppException(ErrorCode.ORDER_NOT_FOUND);
-        }
+        OrderTrackingLink link = orderTrackingLinkService.validateToken(rawToken);
 
-        Order order = orderRepository.findByTrackingToken(normalizedToken)
+        Order order = orderRepository
+                .findById(link.getOrderId())
                 .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
 
         if (isExpiredTerminalOrder(order)) {
             throw new AppException(ErrorCode.ORDER_NOT_FOUND);
         }
 
+        TenantTrackingConfigResponse config = tenantTrackingConfigService.getConfig(
+                order.getTenant().getId());
+
         List<PublicTrackingMilestoneResponse> milestones = new ArrayList<>();
+
         addStatusMilestones(order, milestones);
+
         String latestProofUrl = addDeliveryAttemptMilestones(order, milestones);
 
         milestones.sort(Comparator
-                .comparing(PublicTrackingMilestoneResponse::occurredAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .comparing(
+                        PublicTrackingMilestoneResponse::occurredAt,
+                        Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(PublicTrackingMilestoneResponse::id));
 
-        String carrierName = order.getTenant() != null && isNonBlank(order.getTenant().getBusinessName())
-                ? order.getTenant().getBusinessName().trim()
-                : "SwiftRoute Express";
+        String carrierName = order.getTenant() != null
+                && isNonBlank(order.getTenant().getBusinessName())
+                        ? order.getTenant().getBusinessName().trim()
+                        : "SwiftRoute Express";
 
         String orderCode = isNonBlank(order.getExternalOrderCode())
                 ? order.getExternalOrderCode().trim()
-                : "#" + order.getId().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+                : "#" + order.getId().toString()
+                        .substring(0, 8).toUpperCase(Locale.ROOT);
 
-        return new PublicOrderTrackingResponse(
-                order.getTrackingToken(),
-                orderCode,
-                carrierName,
-                order.getStatus(),
-                progressStep(order.getStatus()),
-                maskName(order.getSenderName()),
-                maskAddressArea(order.getPickupAddress()),
-                maskName(order.getRecipientName()),
-                maskPhone(order.getRecipientPhone()),
-                maskAddressArea(order.getDeliveryAddress()),
-                order.getPackageCategory(),
-                trimToNull(order.getPackageDescription()),
-                order.getWeightKg(),
-                order.getCodAmount(),
-                order.getCodStatus(),
-                order.getTimeWindowStart(),
-                order.getTimeWindowEnd(),
-                latestProofUrl,
-                order.getCreatedAt(),
-                order.getUpdatedAt(),
-                List.copyOf(milestones));
+        // Tracking information
+        Instant estimatedArrivalAt = config.isDiscloseEta()
+                ? resolveEstimatedArrivalAt(order)
+                : null;
+
+        LocationResponse stopPosition = null;
+
+        stopPosition = new LocationResponse(
+                order.getDeliveryLat(),
+                order.getDeliveryLng());
+
+        return PublicOrderTrackingResponse.builder()
+                .trackingToken(rawToken)
+                .orderCode(orderCode)
+                .carrierName(carrierName)
+                .status(order.getStatus())
+                .progressStep(progressStep(order.getStatus()))
+                .maskedSenderName(maskName(order.getSenderName()))
+                .maskedPickupArea(maskAddressArea(order.getPickupAddress()))
+                .maskedRecipientName(maskName(order.getRecipientName()))
+                .maskedRecipientPhone(maskPhone(order.getRecipientPhone()))
+                .maskedDeliveryArea(maskAddressArea(order.getDeliveryAddress()))
+                .packageCategory(order.getPackageCategory())
+                .packageDescription(trimToNull(order.getPackageDescription()))
+                .weightKg(order.getWeightKg())
+                .codAmount(order.getCodAmount())
+                .codStatus(order.getCodStatus())
+                .timeWindowStart(order.getTimeWindowStart())
+                .timeWindowEnd(order.getTimeWindowEnd())
+                .latestProofUrl(latestProofUrl)
+                .createdAt(order.getCreatedAt())
+                .estimatedArrivalAt(estimatedArrivalAt)
+                .stopPosition(stopPosition)
+                .updatedAt(order.getUpdatedAt())
+                .milestones(List.copyOf(milestones))
+                .build();
+    }
+
+    private Instant resolveEstimatedArrivalAt(Order order) {
+        if (order.getStatus() != OrderStatus.IN_TRANSIT) {
+            return null;
+        }
+        var plan = order.getDispatchPlan();
+        if (plan == null || plan.getPlanStatus() != PlanStatus.DISPATCHED
+                || !order.getTenant().getId().equals(plan.getTenant().getId())
+                || plan.getDispatchedAt() == null || plan.getRouteWaypoints() == null) {
+            return null;
+        }
+
+        try {
+            var points = objectMapper.readTree(plan.getRouteWaypoints());
+            if (!points.isArray()) {
+                return null;
+            }
+            for (var point : points) {
+                if (!order.getId().toString().equals(point.path("stop_id").asText())) {
+                    continue;
+                }
+                double minutes = point.path("estimated_arrival_minutes").asDouble(Double.NaN);
+                if (!point.path("estimated_arrival_minutes").isNumber()
+                        || !Double.isFinite(minutes) || minutes < 0 || minutes > 7 * 1440) {
+                    return null;
+                }
+                return plan.getDispatchedAt().plusMillis(Math.round(minutes * 60_000));
+            }
+        } catch (JsonProcessingException ignored) {
+            // Older route snapshots can lack a readable stop ETA.
+        }
+        return null;
     }
 
     private void addStatusMilestones(Order order, List<PublicTrackingMilestoneResponse> milestones) {
@@ -136,7 +200,8 @@ public class PublicOrderTrackingService {
     }
 
     private String addDeliveryAttemptMilestones(Order order, List<PublicTrackingMilestoneResponse> milestones) {
-        List<DeliveryAttempt> attempts = deliveryAttemptRepository.findAllByOrder_IdOrderByCompletedAtDesc(order.getId());
+        List<DeliveryAttempt> attempts = deliveryAttemptRepository
+                .findAllByOrder_IdOrderByCompletedAtDesc(order.getId());
         String latestProofUrl = null;
         for (DeliveryAttempt attempt : attempts) {
             String proofUrl = trimToNull(attempt.getProofUrl());
@@ -169,14 +234,6 @@ public class PublicOrderTrackingService {
         }
         Instant referenceTime = order.getUpdatedAt() != null ? order.getUpdatedAt() : order.getCreatedAt();
         return referenceTime != null && referenceTime.isBefore(Instant.now().minus(TERMINAL_TTL));
-    }
-
-    private static String normalizeToken(String rawToken) {
-        if (!isNonBlank(rawToken)) {
-            return null;
-        }
-        String normalized = rawToken.trim().toUpperCase(Locale.ROOT);
-        return TOKEN_PATTERN.matcher(normalized).matches() ? normalized : null;
     }
 
     static int progressStep(OrderStatus status) {

@@ -1,6 +1,7 @@
 'use client';
 
 import { getPlanStartTime } from '@/application/dispatch-plan-clock';
+import { readPlanStopTimings } from '@/application/dispatch-route-snapshot';
 import { PlanStatusBadge } from '@/components/dispatch/plan-status-badge';
 import { Button } from '@/components/ui/button';
 import { Driver } from '@/domain/entities/driver.entity';
@@ -26,12 +27,6 @@ interface DispatchStopTimelineProps {
   onClose: () => void;
 }
 
-interface WaypointTiming {
-  cumulativeDistanceKm?: number;
-  estimatedArrivalMinutes?: number;
-  lateBy?: number;
-}
-
 const ORDER_STATUS_STYLES: Record<OrderStatus, string> = {
   READY_FOR_DISPATCH: 'bg-slate-100 text-slate-700',
   PLANNED: 'bg-sky-50 text-sky-800',
@@ -42,38 +37,6 @@ const ORDER_STATUS_STYLES: Record<OrderStatus, string> = {
   CANCELLED: 'bg-neutral-100 text-neutral-600',
   RETURNED: 'bg-purple-50 text-purple-800',
 };
-
-function parseWaypointTimings(raw?: string | null): Map<string, WaypointTiming> {
-  const map = new Map<string, WaypointTiming>();
-  if (!raw) return map;
-  try {
-    const parsed = JSON.parse(raw) as Array<{
-      stop_id?: string;
-      cumulative_distance_km?: number;
-      estimated_arrival_minutes?: number;
-      late_by_minutes?: number;
-    }>;
-    if (!Array.isArray(parsed)) return map;
-    parsed.forEach((wp, index) => {
-      const timing: WaypointTiming = {
-        cumulativeDistanceKm:
-          typeof wp.cumulative_distance_km === 'number' && Number.isFinite(wp.cumulative_distance_km)
-            ? wp.cumulative_distance_km
-            : undefined,
-        estimatedArrivalMinutes:
-          typeof wp.estimated_arrival_minutes === 'number' && Number.isFinite(wp.estimated_arrival_minutes)
-            ? wp.estimated_arrival_minutes
-            : undefined,
-        lateBy: wp.late_by_minutes,
-      };
-      if (wp.stop_id) map.set(wp.stop_id, timing);
-      map.set(`idx:${index}`, timing);
-    });
-  } catch {
-    // Ignore malformed snapshot JSON
-  }
-  return map;
-}
 
 export function DispatchStopTimeline({
   plan,
@@ -98,7 +61,7 @@ export function DispatchStopTimeline({
   }, [plan.dispatched_at]);
 
   const ordersById = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders]);
-  const waypointTimings = useMemo(() => parseWaypointTimings(plan.route_waypoints), [plan.route_waypoints]);
+  const waypointTimings = useMemo(() => readPlanStopTimings(plan), [plan]);
 
   const departureMs = getPlanStartTime(plan, now) ?? null;
 
@@ -199,8 +162,8 @@ export function DispatchStopTimeline({
 
           {stops.map((stop, index) => {
             const matchedOrder = ordersById.get(stop.id);
-            const timing = waypointTimings.get(stop.id) ?? waypointTimings.get(`idx:${index}`);
-            const etaMinutes = timing?.estimatedArrivalMinutes;
+            const timing = waypointTimings.get(stop.id);
+            const etaMinutes = timing?.eta;
             const etaClock =
               departureMs !== null && etaMinutes !== undefined
                 ? formatTime(departureMs + Math.round(etaMinutes) * 60_000)
@@ -278,6 +241,11 @@ export function DispatchStopTimeline({
                         <Route size={11} aria-hidden="true" />
                         {timing.cumulativeDistanceKm.toFixed(1)} km
                       </span>
+                    )}
+                    {matchedOrder && (
+                      <p className="mt-1 text-xs text-slate-600">
+                        {t('Thời gian dừng')} · {matchedOrder.service_duration_minutes} {t('phút')}
+                      </p>
                     )}
                     {matchedOrder?.time_window_start && matchedOrder?.time_window_end && (
                       <span className="tabular-nums text-slate-600">

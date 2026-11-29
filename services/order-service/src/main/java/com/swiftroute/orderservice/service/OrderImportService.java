@@ -20,15 +20,15 @@ import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.server.ResponseStatusException;
 
+import tools.jackson.databind.annotation.JsonDeserialize;
 import com.swiftroute.orderservice.dto.request.CreateOrderRequest;
+import com.swiftroute.orderservice.dto.request.ServiceDurationDeserializer;
 import com.swiftroute.orderservice.entity.enums.OrderPriority;
 import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.exception.ErrorCode;
@@ -44,7 +44,8 @@ public class OrderImportService {
     public record Row(int line, String externalOrderCode, String recipientName, String recipientPhone,
             String deliveryAddress, Double deliveryLat, Double deliveryLng,
             OffsetDateTime timeWindowStart, OffsetDateTime timeWindowEnd, Double weightKg,
-            BigDecimal codAmount, String notes, OrderPriority priority) {
+            BigDecimal codAmount, String notes, OrderPriority priority,
+            @JsonDeserialize(using = ServiceDurationDeserializer.class) Integer serviceDurationMinutes) {
         public Row {
             if (priority == null) {
                 priority = OrderPriority.NORMAL;
@@ -57,11 +58,11 @@ public class OrderImportService {
                 BigDecimal codAmount, String notes) {
             this(line, externalOrderCode, recipientName, recipientPhone, deliveryAddress,
                     deliveryLat, deliveryLng, timeWindowStart, timeWindowEnd, weightKg,
-                    codAmount, notes, OrderPriority.NORMAL);
+                    codAmount, notes, OrderPriority.NORMAL, null);
         }
 
         CreateOrderRequest withAddress(String address, Double lat, Double lng) {
-            return new CreateOrderRequest(externalOrderCode.trim(), null, null, recipientName, recipientPhone,
+            return new CreateOrderRequest(externalOrderCode.trim(), serviceDurationMinutes, null, null, recipientName, recipientPhone, null,
                     null, null, null, null, lat, lng, address, timeWindowStart, timeWindowEnd,
                     weightKg, null, null, notes, priority, codAmount);
         }
@@ -142,7 +143,8 @@ public class OrderImportService {
                 }
                 dataRowCount++;
                 if (dataRowCount > 200) {
-                    throw new AppException(ErrorCode.VALIDATION_ERROR, "Mỗi file chỉ được chứa tối đa 200 dòng vận đơn.");
+                    throw new AppException(ErrorCode.VALIDATION_ERROR,
+                            "Mỗi file chỉ được chứa tối đa 200 dòng vận đơn.");
                 }
 
                 int line = i + 1;
@@ -200,11 +202,11 @@ public class OrderImportService {
         if (pending) {
             int inserted = jdbc.update("""
                     INSERT INTO order_import_rows (tenant_id, source_code, recipient_name, recipient_phone,
-                        original_address, window_start, window_end, weight_kg, cod_amount, notes, priority)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+                        original_address, window_start, window_end, weight_kg, cod_amount, notes, priority, service_duration_minutes)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
                     """, tenant, request.externalOrderCode(), row.recipientName(), row.recipientPhone(),
                     row.deliveryAddress(), row.timeWindowStart(), row.timeWindowEnd(), row.weightKg(),
-                    request.codAmount(), row.notes(), request.priority().name());
+                    request.codAmount(), row.notes(), request.priority().name(), request.serviceDurationMinutes());
             if (inserted == 0)
                 return DUPLICATE;
             if (!orderExists(tenant, request.externalOrderCode()))
@@ -243,7 +245,8 @@ public class OrderImportService {
                     rs.getObject("window_start", OffsetDateTime.class),
                     rs.getObject("window_end", OffsetDateTime.class), rs.getObject("weight_kg", Double.class),
                     rs.getBigDecimal("cod_amount"), rs.getString("notes"),
-                    parsePriority(rs.getString("priority"))), tenant, code);
+                    parsePriority(rs.getString("priority")), rs.getObject("service_duration_minutes", Integer.class)),
+                    tenant, code);
             if (rows.isEmpty())
                 throw new AppException(ErrorCode.ORDER_NOT_FOUND);
             UUID existing = jdbc.queryForObject("""
@@ -278,7 +281,8 @@ public class OrderImportService {
         jdbc.update("""
                 UPDATE order_import_rows SET order_id = ?, recipient_name = NULL, recipient_phone = NULL,
                     original_address = NULL, window_start = NULL, window_end = NULL, weight_kg = NULL,
-                    cod_amount = NULL, notes = NULL, priority = NULL WHERE tenant_id = ? AND source_code = ?
+                    cod_amount = NULL, notes = NULL, priority = NULL, service_duration_minutes = NULL
+                WHERE tenant_id = ? AND source_code = ?
                 """, orderId, tenant, request.externalOrderCode());
         return orderId;
     }
@@ -373,7 +377,24 @@ public class OrderImportService {
                 weightKg,
                 codAmount,
                 notes,
-                priority);
+                priority,
+                parseServiceDuration(readCell(excelRow, columns, "serviceDurationMinutes", formatter)));
+    }
+
+    private Integer parseServiceDuration(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            int minutes = new BigDecimal(raw).intValueExact();
+            if (minutes >= 0) {
+                return minutes;
+            }
+        } catch (NumberFormatException | ArithmeticException ignored) {
+            // Report a row-level validation error below.
+        }
+        throw new AppException(ErrorCode.VALIDATION_ERROR,
+                "serviceDurationMinutes phải là số nguyên không âm");
     }
 
     private OrderPriority parsePriority(String value) {
@@ -529,7 +550,8 @@ public class OrderImportService {
     }
 
     private static String toCamelCase(String s) {
-        if (s == null || s.isBlank()) return "";
+        if (s == null || s.isBlank())
+            return "";
         StringBuilder sb = new StringBuilder();
         boolean nextUpper = false;
         for (char c : s.toCharArray()) {

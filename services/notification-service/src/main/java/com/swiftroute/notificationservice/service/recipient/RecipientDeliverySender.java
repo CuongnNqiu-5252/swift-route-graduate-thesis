@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.service.recipient;
 
 import java.util.UUID;
 
@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 import lombok.extern.slf4j.Slf4j;
 
-interface RecipientDeliverySender {
+public interface RecipientDeliverySender {
     void send(UUID eventId, String phone, String message);
 }
 

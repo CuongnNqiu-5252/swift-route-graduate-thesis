@@ -1,10 +1,12 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.consumer;
 
 import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.swiftroute.notificationservice.config.TenantNotificationConfig;
+import com.swiftroute.notificationservice.service.NotificationSseService;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.Queue;

@@ -174,7 +174,8 @@ function OverviewRoadLine({
     [route.depot, route.stops],
   );
 
-  const road = useRoadRoute(points);
+  const measuredCoordinates = route.roadCoordinates;
+  const road = useRoadRoute(points, !measuredCoordinates && !route.isPreview);
 
   const sourceId = `overview-source-${route.id}`;
   const glowLayerId = `overview-glow-${route.id}`;
@@ -454,10 +455,8 @@ function OverviewRoadLine({
     const source = map.getSource(sourceId) as GeoJSONSource | undefined;
     if (!source) return;
 
-    const hasStreetRoute = !road.error && road.coordinates.length > 1;
-    const coordinates: [number, number][] = hasStreetRoute
-      ? road.coordinates
-      : points.map((point) => [point.lng, point.lat]);
+    const streetCoordinates = measuredCoordinates ?? (!road.error && road.coordinates.length > 1 ? road.coordinates : undefined);
+    const coordinates: [number, number][] = streetCoordinates ?? points.map((point) => [point.lng, point.lat]);
 
     const geojson = {
       type: 'FeatureCollection' as const,
@@ -477,14 +476,15 @@ function OverviewRoadLine({
 
     source.setData(geojson);
     if (map.getLayer(layerId)) {
-      map.setPaintProperty(layerId, 'line-dasharray', hasStreetRoute ? [1, 0] : [2, 2]);
+      map.setPaintProperty(layerId, 'line-dasharray', streetCoordinates ? [1, 0] : [2, 2]);
     }
-  }, [map, styleVersion, sourceId, layerId, route.id, points, road.coordinates, road.error]);
+  }, [map, styleVersion, sourceId, layerId, route.id, measuredCoordinates, points, road.coordinates, road.error]);
 
   return null;
 }
 export default function RouteMapInner({
   depot,
+  depots,
   overviewRoutes = EMPTY_OVERVIEW_ROUTES,
   showPlanDetails = false,
   isPlansOpen = false,
@@ -641,6 +641,14 @@ export default function RouteMapInner({
           for (const stop of item.stops) bounds.extend([stop.location.lng, stop.location.lat]);
         }
       }
+      if (!filterKey && depots && depots.length > 0) {
+        for (const extraDepot of depots) {
+          const depotKey = `${extraDepot.lat.toFixed(5)}:${extraDepot.lng.toFixed(5)}`;
+          if (!uniqueDepots.has(depotKey)) {
+            uniqueDepots.set(depotKey, extraDepot);
+          }
+        }
+      }
 
       const depotMarkers: Marker[] = [];
       for (const uniqueDepot of uniqueDepots.values()) {
@@ -683,24 +691,44 @@ export default function RouteMapInner({
       return;
     }
 
-    // No plan to show yet: only mark the default depot.
-    if (!depot) return;
-    markersRef.current = [
+    // No plan to show yet: render all active tenant depots (falling back to single default depot).
+    const idleDepots = new Map<string, DispatchDepot>();
+    if (depots && depots.length > 0) {
+      for (const d of depots) {
+        idleDepots.set(`${d.lat.toFixed(5)}:${d.lng.toFixed(5)}`, d);
+      }
+    } else if (depot) {
+      idleDepots.set(`${depot.lat.toFixed(5)}:${depot.lng.toFixed(5)}`, depot);
+    }
+    if (idleDepots.size === 0) return;
+
+    const depotList = Array.from(idleDepots.values());
+    markersRef.current = depotList.map((d) =>
       new Marker({ element: markerElement('K', 'depot') })
-        .setLngLat([depot.lng, depot.lat])
-        .setPopup(new Popup({ offset: 22, closeButton: false }).setDOMContent(popupContent(depot.name, depot.address, t('Kho xuất phát')))
+        .setLngLat([d.lng, d.lat])
+        .setPopup(
+          new Popup({ offset: 22, closeButton: false }).setDOMContent(
+            popupContent(d.name, d.address, t('Kho xuất phát')),
+          ),
         )
         .addTo(map),
-    ];
-    const view = JSON.stringify([depot.lng, depot.lat]);
+    );
+
+    const view = JSON.stringify(depotList.map((d) => [d.lng, d.lat]));
     const frame = () => {
       if (framedViewRef.current === view) return;
       framedViewRef.current = view;
-      map.easeTo({ center: [depot.lng, depot.lat], zoom: 15, duration: 450 });
+      if (depotList.length === 1) {
+        map.easeTo({ center: [depotList[0].lng, depotList[0].lat], zoom: 15, duration: 450 });
+      } else {
+        const bounds = new LngLatBounds();
+        for (const d of depotList) bounds.extend([d.lng, d.lat]);
+        map.fitBounds(bounds, { padding: { top: 64, left: 64, bottom: 64, right: 64 }, maxZoom: 15, duration: 450 });
+      }
     };
     if (styleReadyRef.current || map.loaded()) frame(); else map.once('load', frame);
     return () => { map.off('load', frame); };
-  }, [depot, filterKey, overviewRoutes, selectedOverviewRouteId, showPlanDetails, t]);
+  }, [depot, depots, filterKey, overviewRoutes, selectedOverviewRouteId, showPlanDetails, t]);
 
   // Smooth real-time driver marker update (runs every second on SSE location_update)
   useEffect(() => {

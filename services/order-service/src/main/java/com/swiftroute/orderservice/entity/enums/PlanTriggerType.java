@@ -4,13 +4,13 @@ package com.swiftroute.orderservice.entity.enums;
  * Reason a planning cycle was triggered.
  */
 public enum PlanTriggerType {
-    /** Pending order count reached the configured batch_size_threshold. */
+    /** Legacy plan created when the queue reached the batch threshold. */
     BATCH_SIZE,
-    /** Oldest pending order waited longer than max_wait_time_seconds. */
+    /** Legacy plan created when the oldest order reached the queue wait threshold. */
     MAX_WAIT,
-    /** Scheduled dispatch window (cron-based trigger). */
+    /** A published Operation Flow schedule was due. */
     SCHEDULED,
-    /** An URGENT-priority order arrived and triggered immediate planning. */
+    /** Legacy plan created for an urgent order. */
     URGENT,
     /** Operator pressed the manual "Trigger planning now" button in Web Admin. */
     MANUAL

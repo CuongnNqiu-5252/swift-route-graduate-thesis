@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { EarningPolicy } from '@/domain/entities/earning.entity';
 import { useLocale } from '@/i18n/provider';
 import { earningRepository } from '@/infrastructure/repositories/earning.repository';
@@ -216,35 +217,22 @@ function PolicyEditor({
   }) {
     const id = `policy-${key}`;
     return (
-      <div className="space-y-1.5">
-        <div className="flex items-baseline justify-between gap-2">
-          <label htmlFor={id} className="text-sm font-medium text-slate-700">
-            {label}
-          </label>
-          {formattedHint && (
-            <span className="text-xs tabular-nums text-slate-500">{formattedHint}</span>
-          )}
-        </div>
-        <div
-          className={`flex overflow-hidden rounded-sm border bg-white focus-within:ring-2 ${errorText
-              ? 'border-red-400 focus-within:border-red-500 focus-within:ring-red-500/20'
-              : 'border-slate-300 focus-within:border-blue-500 focus-within:ring-blue-500/20'
-            }`}
-        >
-          <input
-            id={id}
-            type="number"
-            min={min}
-            step={step}
-            value={draft[key]}
-            onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))}
-            className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm tabular-nums text-slate-950 outline-none"
-          />
-          <span className="border-l border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
-            {suffix}
-          </span>
-        </div>
-        {errorText && <p className="text-xs text-red-600">{errorText}</p>}
+      <div className="space-y-1">
+        <Input
+          id={id}
+          type="number"
+          label={label}
+          min={min}
+          step={step}
+          value={draft[key]}
+          error={errorText}
+          onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))}
+          trailingIcon={<span className="text-xs font-medium text-slate-500">{suffix}</span>}
+          className="pr-16 tabular-nums"
+        />
+        {formattedHint && !errorText && (
+          <p className="px-1 text-right text-xs tabular-nums text-slate-500">{formattedHint}</p>
+        )}
       </div>
     );
   }

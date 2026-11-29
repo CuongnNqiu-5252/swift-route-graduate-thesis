@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.consumer;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -16,6 +16,10 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.swiftroute.notificationservice.config.TenantNotificationConfig;
+import com.swiftroute.notificationservice.security.NotificationAuthorization;
+import com.swiftroute.notificationservice.service.EmailNotificationSender;
+import com.swiftroute.notificationservice.service.NotificationSseService;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -26,7 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 @Slf4j
 public class TenantNotificationConsumer {
-    static final String IMPORT_COMPLETED = "tenant.operation_flow_import_completed.v1";
+    public static final String IMPORT_COMPLETED = "tenant.operation_flow_import_completed.v1";
     private static final Set<String> SENSITIVE_AUTH_EVENTS = Set.of(
             "user.email_verification.v1",
             "user.password_reset_requested.v1",

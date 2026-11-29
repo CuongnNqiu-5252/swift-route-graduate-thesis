@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.config;
 
 import java.time.Duration;
 import java.util.UUID;
@@ -18,14 +18,16 @@ import org.springframework.boot.amqp.autoconfigure.SimpleRabbitListenerContainer
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.swiftroute.notificationservice.service.recipient.RecipientDeliveryOutcomes;
+
 @Configuration(proxyBeanMethods = false)
-class RecipientDeliveryQueueConfig {
-    static final String DELIVERY_STARTED = "order.delivery_started.v1";
-    static final String DELIVERY_FAILED = "order.recipient_delivery_failed.v1";
-    static final String DELIVERY_COMPLETED = "order.recipient_delivery_completed.v1";
-    static final String QUEUE = "notification.recipient-delivery-started";
-    static final String FAILED_QUEUE = QUEUE + ".failed";
-    static final String DEAD_LETTER_EXCHANGE = "swiftroute.recipient-delivery-started.dlx";
+public class RecipientDeliveryQueueConfig {
+    public static final String DELIVERY_STARTED = "order.delivery_started.v1";
+    public static final String DELIVERY_FAILED = "order.recipient_delivery_failed.v1";
+    public static final String DELIVERY_COMPLETED = "order.recipient_delivery_completed.v1";
+    public static final String QUEUE = "notification.recipient-delivery-started";
+    public static final String FAILED_QUEUE = QUEUE + ".failed";
+    public static final String DEAD_LETTER_EXCHANGE = "swiftroute.recipient-delivery-started.dlx";
 
     @Bean
     Declarables recipientDeliveryTopology() {

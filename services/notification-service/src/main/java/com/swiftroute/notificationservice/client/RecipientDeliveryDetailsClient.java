@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.client;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -16,7 +16,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 @Component
 @ConditionalOnProperty(name = "recipient-notifications.delivery-started.enabled", havingValue = "true")
-class RecipientDeliveryDetailsClient {
+public class RecipientDeliveryDetailsClient {
     private final RestClient orders;
 
     RecipientDeliveryDetailsClient(@Value("${ORDER_SERVICE_URL:http://localhost:8082}") String orderUrl,
@@ -31,7 +31,7 @@ class RecipientDeliveryDetailsClient {
                 .requestFactory(factory).build();
     }
 
-    Optional<Details> findCurrent(UUID tenantId, UUID eventId) {
+    public Optional<Details> findCurrent(UUID tenantId, UUID eventId) {
         try {
             var response = orders.get()
                     .uri("/internal/tenants/{tenantId}/recipient-delivery-starts/{eventId}", tenantId, eventId)
@@ -48,7 +48,7 @@ class RecipientDeliveryDetailsClient {
         }
     }
 
-    record Details(
+    public record Details(
             @JsonProperty("recipient_phone") String recipientPhone,
             @JsonProperty("tracking_token") String trackingToken,
             @JsonProperty("order_code") String orderCode,

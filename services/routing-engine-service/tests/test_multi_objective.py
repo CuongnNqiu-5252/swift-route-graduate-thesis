@@ -111,6 +111,7 @@ def test_measure_ordered_route_keeps_input_order_and_sums_open_path(monkeypatch)
     )
     result = optimizer_service.measure_ordered_route(request)
     assert [stop.stop_id for stop in result.ordered_stops] == ["B", "A"]
+    assert all(stop.inbound_polyline is None for stop in result.ordered_stops)
     assert [stop.estimated_arrival_minutes for stop in result.ordered_stops] == [5, 18]
     assert result.total_distance_km == 6
     assert result.total_duration_minutes == 23

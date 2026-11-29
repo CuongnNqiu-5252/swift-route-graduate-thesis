@@ -2,10 +2,11 @@ package com.swiftroute.orderservice.dto.routing;
 
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * Response body received from the routing engine POST /optimize/batch endpoint.
+ * Response body for batched optimization and ordered route measurement.
  * Fields must match the Python BatchOptimizationResponse schema exactly.
  */
 public record BatchOptimizationResponse(
@@ -43,8 +44,14 @@ public record BatchOptimizationResponse(
             @JsonProperty("location") LocationPoint location,
             @JsonProperty("cumulative_distance_km") double cumulativeDistanceKm,
             @JsonProperty("estimated_arrival_minutes") double estimatedArrivalMinutes,
-            @JsonProperty("late_by_minutes") int lateByMinutes
+            @JsonProperty("late_by_minutes") int lateByMinutes,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("inbound_polyline") String inboundPolyline
     ) {
+        public OrderedStop(int stopIndex, String stopId, LocationPoint location,
+                double cumulativeDistanceKm, double estimatedArrivalMinutes, int lateByMinutes) {
+            this(stopIndex, stopId, location, cumulativeDistanceKm, estimatedArrivalMinutes, lateByMinutes, null);
+        }
+
         public OrderedStop(int stopIndex, String stopId, LocationPoint location,
                 double cumulativeDistanceKm, double estimatedArrivalMinutes) {
             this(stopIndex, stopId, location, cumulativeDistanceKm, estimatedArrivalMinutes, 0);

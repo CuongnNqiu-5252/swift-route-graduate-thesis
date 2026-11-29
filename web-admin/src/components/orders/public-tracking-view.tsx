@@ -110,6 +110,7 @@ export function PublicTrackingView({ token }: { token: string }) {
 
   const tracking = state.tracking;
   const banner = tracking ? exceptionBannerKey(tracking.status) : null;
+  const eta = tracking?.estimated_arrival_at ? Date.parse(tracking.estimated_arrival_at) : NaN;
   const windowLabel = tracking?.time_window_start && tracking?.time_window_end
     ? `${dateTime.format(new Date(tracking.time_window_start))} — ${dateTime.format(new Date(tracking.time_window_end))}`
     : tracking?.time_window_start
@@ -272,10 +273,21 @@ export function PublicTrackingView({ token }: { token: string }) {
                 </ol>
               </div>
 
-              <div className="mt-5 flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2.5 text-sm text-slate-700">
-                <Clock className="h-4 w-4 shrink-0 text-[#17766c]" aria-hidden="true" />
-                <span className="font-medium">{t('Khung giờ giao dự kiến')}:</span>
-                <span className="tabular-nums font-semibold text-slate-900">{windowLabel}</span>
+              <div className="mt-5 flex items-start gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2.5 text-sm text-slate-700">
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#17766c]" aria-hidden="true" />
+                <div className="space-y-1">
+                  {Number.isFinite(eta) && (
+                    <p>
+                      {t('Dự kiến giao lúc')}{' '}
+                      <time dateTime={new Date(eta).toISOString()} className="tabular-nums font-semibold text-slate-900">
+                        {dateTime.format(eta)}
+                      </time>
+                    </p>
+                  )}
+                  {(!Number.isFinite(eta) || tracking.time_window_start || tracking.time_window_end) && (
+                    <p>{t('Khung giờ giao dự kiến')}: <span className="tabular-nums font-semibold text-slate-900">{windowLabel}</span></p>
+                  )}
+                </div>
               </div>
             </section>
 

@@ -63,6 +63,7 @@ class OrderImportHttpTest {
                 .andExpect(jsonPath("$.data.rows[0].line").value(2))
                 .andExpect(jsonPath("$.data.rows[0].external_order_code").value("XLS-01"))
                 .andExpect(jsonPath("$.data.rows[0].recipient_phone").value("0900000000"))
+                .andExpect(jsonPath("$.data.rows[0].service_duration_minutes").value(8))
                 .andExpect(jsonPath("$.data.errors[0].line").value(3));
         mvc.perform(multipart("/api/orders/import/file/preview").file(excel)
                 .header("Authorization", "Bearer reader"))
@@ -73,6 +74,7 @@ class OrderImportHttpTest {
             List<OrderImportService.Row> rows = call.getArgument(0);
             var row = rows.getFirst();
             assertThat(row.recipientPhone()).isEqualTo("0900000000");
+            assertThat(row.serviceDurationMinutes()).isZero();
             assertThat(row.codAmount()).isEqualByComparingTo(new BigDecimal("125000"));
             assertThat(row.timeWindowStart().toInstant().toString()).isEqualTo("2026-11-16T01:00:00Z");
             return List.of(new OrderImportService.Result(row.line(), row.externalOrderCode(), "NEEDS_ADDRESS", null, null));
@@ -86,11 +88,14 @@ class OrderImportHttpTest {
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         [{"line":2,"external_order_code":"CSV-01","recipient_name":"Nguyễn Văn A",
                           "recipient_phone":"0900000000","time_window_start":"2026-11-16T08:00:00+07:00",
-                          "time_window_end":"2026-11-16T12:00:00+07:00","weight_kg":1.5,"cod_amount":"125000"}]
+                          "time_window_end":"2026-11-16T12:00:00+07:00","weight_kg":1.5,"cod_amount":"125000","service_duration_minutes":0}]
                         """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].external_order_code").value("CSV-01"))
                 .andExpect(jsonPath("$.data[0].status").value("NEEDS_ADDRESS"));
+        mvc.perform(post("/api/orders/import").header("Authorization", "Bearer creator")
+                .contentType(MediaType.APPLICATION_JSON).content("[{\"service_duration_minutes\":2.5}]"))
+                .andExpect(status().isBadRequest());
         mvc.perform(get("/api/orders/import/pending").header("Authorization", "Bearer creator"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].recipient_name").value("Nguyễn Văn A"));
@@ -121,7 +126,8 @@ class OrderImportHttpTest {
         try (var workbook = new XSSFWorkbook(); var bytes = new ByteArrayOutputStream()) {
             var sheet = workbook.createSheet("Orders");
             var headers = sheet.createRow(0);
-            var fields = List.of("externalOrderCode", "recipientName", "recipientPhone", "weightKg", "deliveryAddress");
+            var fields = List.of("externalOrderCode", "recipientName", "recipientPhone", "weightKg", "deliveryAddress",
+                    "serviceDurationMinutes");
             for (int i = 0; i < fields.size(); i++) {
                 headers.createCell(i).setCellValue(fields.get(i));
             }
@@ -131,6 +137,7 @@ class OrderImportHttpTest {
             order.createCell(2).setCellValue("0900000000");
             order.createCell(3).setCellValue(1.5);
             order.createCell(4).setCellValue("225 đường 3/2");
+            order.createCell(5).setCellValue(8);
             var invalid = sheet.createRow(2);
             invalid.createCell(1).setCellValue("Thiếu mã");
             workbook.write(bytes);

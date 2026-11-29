@@ -9,6 +9,7 @@ import {
   type AssistantAction,
   type AssistantIntent,
   type AssistantRouteReference,
+  type AssistantStatus,
   type AssistantTurn,
 } from '@/infrastructure/repositories/assistant.repository';
 import { orderRepository } from '@/infrastructure/repositories/order.repository';
@@ -24,17 +25,27 @@ type Message = AssistantTurn & {
   routes?: AssistantRouteReference[];
   error?: string;
   sources?: string[];
+  status?: AssistantStatus;
 };
 type PlanningAction = Extract<AssistantAction, { type: 'TRIGGER_PLANNING' }>;
 
 const defaultSuggestions = ['Tuyến nào có thể gặp mưa chiều nay?', 'Đơn nào có nguy cơ trễ?', 'Kho nào có đơn chờ lâu nhất?', 'Tuyến nào đang chờ xác nhận?'];
 
 const sourceLabels: Record<string, string> = {
-  workspace_get_capabilities: 'Hướng dẫn SwiftRoute', orders_search: 'Đơn hàng',
+  workspace_get_capabilities: 'Hướng dẫn SwiftRoute', workspace_get_order_creation_guide: 'Hướng dẫn SwiftRoute', orders_search: 'Đơn hàng',
   dispatch_list_routes: 'Kế hoạch giao hàng', dispatch_get_route: 'Chi tiết tuyến', dispatch_get_selected_route: 'Chi tiết tuyến',
   dispatch_get_weather_risks: 'Dự báo thời tiết theo ETA', dispatch_list_waiting_orders_by_depot: 'Đơn chờ theo kho',
   dispatch_list_appointment_risks: 'Rủi ro giờ hẹn', dispatch_list_route_handoffs: 'Bàn giao tuyến',
 };
+
+function assistantStatusLabel(status?: AssistantStatus) {
+  if (status?.stage === 'answering') return 'Đang tổng hợp câu trả lời…';
+  if (status?.stage === 'tool_running') {
+    return status.tools.length === 1 && status.tools[0] === 'dispatch_get_weather_risks'
+      ? 'Đang kiểm tra dự báo mưa…' : 'Đang tra cứu dữ liệu…';
+  }
+  return 'Đang phân tích…';
+}
 
 function AssistantMessageActions({ message, planningId, onPlanning, onOpen }: {
   message: Message;
@@ -199,6 +210,8 @@ function WorkspaceAssistantSession({ tenantId }: { tenantId: string }) {
             update((message) => ({ ...message, sources: tools.flatMap((name) => sourceLabels[name] ? [sourceLabels[name]] : []) }));
           } else if (event === 'actions') {
             update((message) => ({ ...message, actions: payload as AssistantAction[] }));
+          } else if (event === 'status') {
+            update((message) => ({ ...message, status: payload as AssistantStatus }));
           } else if (event === 'error') {
             const { code } = payload as { code: string };
             update((message) => ({
@@ -275,10 +288,11 @@ function WorkspaceAssistantSession({ tenantId }: { tenantId: string }) {
             )}
             {messages.map((message, index) => (
               <div key={index} className={message.role === 'user' ? 'ml-6 rounded-xl bg-slate-100 px-3 py-2' : 'pr-2'}>
-                <p className="wrap-break-word whitespace-pre-wrap text-sm leading-relaxed text-slate-900">
+                <p role={message.role === 'assistant' && !message.text && !message.error ? 'status' : undefined}
+                  className="wrap-break-word whitespace-pre-wrap text-sm leading-relaxed text-slate-900">
                   {message.role === 'assistant' && message.text
                     ? renderAssistantText(message.text)
-                    : message.text || (!message.error ? t('Đang phân tích…') : '')}
+                    : message.text || (!message.error ? t(assistantStatusLabel(message.status)) : '')}
                 </p>
                 {message.error && <p role="alert" className="mt-1 text-sm text-rose-800">{t(message.error)}</p>}
                 {!!message.sources?.length && <p className="mt-2 text-xs leading-5 text-slate-600">{t('Đã tra cứu:')} {[...new Set(message.sources)].map((source) => t(source)).join(' · ')}</p>}

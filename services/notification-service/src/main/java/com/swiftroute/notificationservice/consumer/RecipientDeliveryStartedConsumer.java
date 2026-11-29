@@ -1,4 +1,4 @@
-package com.swiftroute.notificationservice;
+package com.swiftroute.notificationservice.consumer;
 
 import java.io.IOException;
 import java.net.URI;
@@ -18,10 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.swiftroute.notificationservice.client.RecipientDeliveryDetailsClient;
+import com.swiftroute.notificationservice.config.RecipientDeliveryQueueConfig;
+import com.swiftroute.notificationservice.service.recipient.RecipientDeliveryOutcomes;
+import com.swiftroute.notificationservice.service.recipient.RecipientDeliverySender;
 
 @Component
 @ConditionalOnProperty(name = "recipient-notifications.delivery-started.enabled", havingValue = "true")
-class RecipientDeliveryStartedConsumer {
+public class RecipientDeliveryStartedConsumer {
     private static final DateTimeFormatter WINDOW_FORMAT =
             DateTimeFormatter.ofPattern("HH:mm dd/MM", Locale.of("vi", "VN")).withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
 

@@ -9,8 +9,9 @@ import PickupLocationsMap from '@/components/locations/pickup-locations-map';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+import { Input } from '@/components/ui/input';
+import { StatusIndicator } from '@/components/ui/status-indicator';
 import {
-  PICKUP_LOCATION_STATUS_COLOR,
   PICKUP_LOCATION_STATUS_LABEL,
   PickupLocation,
   PickupLocationStatus,
@@ -273,91 +274,87 @@ export default function PickupLocationsPage() {
       )}
 
       {/* Locations Table */}
-      <Card>
+      <Card className="overflow-hidden border-slate-200 shadow-none">
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-gray-600">
-              <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold uppercase text-gray-700">
+            <table className="w-full text-left text-sm text-slate-600">
+              <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-medium text-slate-500">
                 <tr>
-                  <th className="px-6 py-4">{t("Tên điểm lấy hàng")}</th>
-                  <th className="px-6 py-4">{t("Địa chỉ & Tọa độ")}</th>
-                  <th className="px-6 py-4">{t("Người liên hệ")}</th>
-                  <th className="px-6 py-4">{t("Trạng thái")}</th>
-                  <th className="px-6 py-4 text-right">{t("Thao tác")}</th>
+                  <th className="px-4 py-3 font-medium">{t("Tên điểm lấy hàng")}</th>
+                  <th className="px-4 py-3 font-medium">{t("Địa chỉ & Tọa độ")}</th>
+                  <th className="px-4 py-3 font-medium">{t("Người liên hệ")}</th>
+                  <th className="px-4 py-3 font-medium whitespace-nowrap">{t("Trạng thái")}</th>
+                  <th className="px-4 py-3 text-right font-medium whitespace-nowrap">{t("Thao tác")}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-slate-100">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-gray-400">
+                    <td colSpan={5} className="py-12 text-center text-slate-400">
                       {t("Đang tải danh sách điểm lấy hàng...")}
                     </td>
                   </tr>
                 ) : locations.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-gray-400">
+                    <td colSpan={5} className="py-12 text-center text-slate-400">
                       {t("Chưa có điểm lấy hàng nào. Bấm &quot;Thêm điểm lấy hàng&quot; để tạo điểm đầu tiên.")}
                     </td>
                   </tr>
                 ) : (
                   locations.map((loc) => (
-                    <tr key={loc.id} className="hover:bg-gray-50/70 transition-colors">
-                      <td className="px-6 py-4">
+                    <tr key={loc.id} className="transition-colors hover:bg-slate-50/80">
+                      <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <Building2 className="h-5 w-5 text-gray-400 flex-shrink-0" />
+                          <Building2 className="h-4 w-4 shrink-0 text-slate-400" />
                           <div>
-                            <div className="font-semibold text-gray-900 flex items-center gap-2">
-                              {loc.name}
+                            <div className="flex items-center gap-2 font-medium text-slate-900">
+                              <span>{loc.name}</span>
                               {loc.is_default && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 border border-amber-200">
-                                  <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                                <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
                                   {t("Mặc định")}
                                 </span>
                               )}
                             </div>
-                            <span className="text-xs text-gray-400 font-mono">ID: {loc.id.substring(0, 8)}</span>
+                            <span className="font-mono text-xs text-slate-400">ID: {loc.id.substring(0, 8)}</span>
                           </div>
                         </div>
                       </td>
 
-                      <td className="px-6 py-4">
+                      <td className="px-4 py-3">
                         <div className="max-w-md">
-                          <p className="font-medium text-gray-800 line-clamp-1">{loc.address}</p>
-                          <p className="text-xs text-gray-400 font-mono mt-0.5">
+                          <p className="line-clamp-1 font-medium text-slate-800">{loc.address}</p>
+                          <p className="mt-0.5 font-mono text-xs tabular-nums text-slate-400">
                             {loc.lat.toFixed(6)}, {loc.lng.toFixed(6)}
                           </p>
                         </div>
                       </td>
 
-                      <td className="px-6 py-4">
+                      <td className="px-4 py-3">
                         <div className="text-sm">
                           {loc.contact_name ? (
-                            <div className="flex items-center gap-1.5 text-gray-800">
-                              <User className="h-3.5 w-3.5 text-gray-400" />
+                            <div className="flex items-center gap-1.5 text-slate-800">
+                              <User className="h-3.5 w-3.5 text-slate-400" />
                               <span>{loc.contact_name}</span>
                             </div>
                           ) : (
-                            <span className="text-xs text-gray-400 italic">{t("Chưa khai báo")}</span>
+                            <span className="text-xs italic text-slate-400">{t("Chưa khai báo")}</span>
                           )}
                           {loc.contact_phone && (
-                            <div className="flex items-center gap-1.5 text-gray-500 text-xs mt-0.5">
-                              <Phone className="h-3 w-3 text-gray-400" />
+                            <div className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-slate-500">
+                              <Phone className="h-3 w-3 text-slate-400" />
                               <span>{loc.contact_phone}</span>
                             </div>
                           )}
                         </div>
                       </td>
 
-                      <td className="px-6 py-4">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium border ${PICKUP_LOCATION_STATUS_COLOR[loc.status]
-                            }`}
-                        >
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <StatusIndicator tone={loc.status === 'ACTIVE' ? 'success' : 'neutral'}>
                           {t(PICKUP_LOCATION_STATUS_LABEL[loc.status])}
-                        </span>
+                        </StatusIndicator>
                       </td>
 
-                      <td className="px-6 py-4 text-right">
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
                         {canManageLocations && (
                           <div className="flex items-center justify-end gap-2">
                             {!loc.is_default && loc.status === 'ACTIVE' && (
@@ -418,29 +415,25 @@ export default function PickupLocationsPage() {
 
             <form onSubmit={handleSubmit} className="mt-4 grid gap-6 lg:grid-cols-[1fr_1.15fr]">
               <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-medium text-gray-700">{t("Tên điểm lấy hàng / kho *")}</label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={t("Ví dụ: Kho Tổng Cần Thơ, Chi nhánh Ninh Kiều")}
-                    className="mt-1 w-full rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
+                <Input
+                  type="text"
+                  label={t("Tên điểm lấy hàng / kho")}
+                  leadingIcon={<Building2 size={16} />}
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={t("Ví dụ: Kho Tổng Cần Thơ, Chi nhánh Ninh Kiều")}
+                />
 
-                <div>
-                  <label className="block text-xs font-medium text-gray-700">{t("Địa chỉ chi tiết *")}</label>
-                  <input
-                    type="text"
-                    required
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder={t("Ví dụ: 123 Đường 3/2, P. Xuân Khánh, Q. Ninh Kiều, Cần Thơ")}
-                    className="mt-1 w-full rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
+                <Input
+                  type="text"
+                  label={t("Địa chỉ chi tiết")}
+                  leadingIcon={<MapPin size={16} />}
+                  required
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder={t("Ví dụ: 123 Đường 3/2, P. Xuân Khánh, Q. Ninh Kiều, Cần Thơ")}
+                />
 
                 <div className="overflow-hidden rounded-xl border border-slate-200">
                   <LocationMapPicker
@@ -462,51 +455,43 @@ export default function PickupLocationsPage() {
                 </button>
 
                 {showCoordinates && <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700">{t("Vĩ độ (Latitude) *")}</label>
-                    <input
-                      type="number"
-                      step="0.000001"
-                      required
-                      value={lat}
-                      onChange={(e) => setLat(e.target.value)}
-                      className="mt-1 w-full rounded-sm border border-gray-300 px-3 py-2 text-sm font-mono focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700">{t("Kinh độ (Longitude) *")}</label>
-                    <input
-                      type="number"
-                      step="0.000001"
-                      required
-                      value={lng}
-                      onChange={(e) => setLng(e.target.value)}
-                      className="mt-1 w-full rounded-sm border border-gray-300 px-3 py-2 text-sm font-mono focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
+                  <Input
+                    type="number"
+                    label={t("Vĩ độ (Latitude)")}
+                    step="0.000001"
+                    required
+                    value={lat}
+                    onChange={(e) => setLat(e.target.value)}
+                    className="font-mono tabular-nums"
+                  />
+                  <Input
+                    type="number"
+                    label={t("Kinh độ (Longitude)")}
+                    step="0.000001"
+                    required
+                    value={lng}
+                    onChange={(e) => setLng(e.target.value)}
+                    className="font-mono tabular-nums"
+                  />
                 </div>}
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700">{t("Người liên hệ")}</label>
-                    <input
-                      type="text"
-                      value={contactName}
-                      onChange={(e) => setContactName(e.target.value)}
-                      placeholder={t("Mặc định theo tên doanh nghiệp")}
-                      className="mt-1 w-full rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700">{t("Số điện thoại liên hệ")}</label>
-                    <input
-                      type="text"
-                      value={contactPhone}
-                      onChange={(e) => setContactPhone(e.target.value)}
-                      placeholder={t("Mặc định theo SĐT doanh nghiệp")}
-                      className="mt-1 w-full rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
+                  <Input
+                    type="text"
+                    label={t("Người liên hệ")}
+                    leadingIcon={<User size={16} />}
+                    value={contactName}
+                    onChange={(e) => setContactName(e.target.value)}
+                    placeholder={t("Mặc định theo tên doanh nghiệp")}
+                  />
+                  <Input
+                    type="tel"
+                    label={t("Số điện thoại liên hệ")}
+                    leadingIcon={<Phone size={16} />}
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder={t("Mặc định theo SĐT doanh nghiệp")}
+                  />
                 </div>
 
                 <div className="flex items-center gap-2 pt-2">

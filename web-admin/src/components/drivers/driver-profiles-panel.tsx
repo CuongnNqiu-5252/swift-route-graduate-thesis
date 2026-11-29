@@ -15,7 +15,7 @@ import {
 import { useLocale } from '@/i18n/provider';
 import { driverRepository } from '@/infrastructure/repositories/driver.repository';
 import { getCurrentTenantId } from '@/infrastructure/repositories/member.repository';
-import { KeyRound, MessageSquare, ShieldCheck } from 'lucide-react';
+import { Car, KeyRound, Mail, MessageSquare, Package, Phone, ShieldCheck, User } from 'lucide-react';
 import Link from 'next/link';
 import { FormEvent, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -320,21 +320,33 @@ export function DriverProfilesPanel({
           )}
 
           <form onSubmit={(event) => void createManual(event)} className="space-y-4">
-            <div className="space-y-2.5">
-              <label className={fieldRow}>
-                <span>{t('Họ và tên')}</span>
-                <Input name="fullName" required minLength={2} placeholder={t('VD: Nguyễn Văn Tài')} />
-              </label>
-              <label className={fieldRow}>
-                <span>{t('Số điện thoại')}</span>
-                <Input name="phone" type="tel" required pattern="\+?[0-9]{9,15}" placeholder={t('VD: 0901234567')} />
-              </label>
-              <label className={fieldRow}>
-                <span>{t('Email liên hệ')}</span>
-                <Input name="email" type="email" placeholder={t('Tùy chọn — dùng gửi mã kích hoạt')} />
-              </label>
+            <div className="space-y-3.5 pt-1">
+              <Input
+                name="fullName"
+                label={t('Họ và tên')}
+                leadingIcon={<User size={16} />}
+                required
+                minLength={2}
+                placeholder={t('VD: Nguyễn Văn Tài')}
+              />
+              <Input
+                name="phone"
+                type="tel"
+                label={t('Số điện thoại')}
+                leadingIcon={<Phone size={16} />}
+                required
+                pattern="\+?[0-9]{9,15}"
+                placeholder={t('VD: 0901234567')}
+              />
+              <Input
+                name="email"
+                type="email"
+                label={t('Email liên hệ')}
+                leadingIcon={<Mail size={16} />}
+                placeholder={t('Tùy chọn — dùng gửi mã kích hoạt')}
+              />
             </div>
-            <div className="space-y-2.5 border-t border-slate-200 pt-4">
+            <div className="space-y-3.5 border-t border-slate-200 pt-4">
               <label className={fieldRow}>
                 <span>{t('Loại phương tiện')}</span>
                 <CustomSelect
@@ -348,14 +360,23 @@ export function DriverProfilesPanel({
                   ]}
                 />
               </label>
-              <label className={fieldRow}>
-                <span>{t('Biển số xe')}</span>
-                <Input name="licensePlate" required placeholder={t('VD: 65-B1 123.45')} />
-              </label>
-              <label className={fieldRow}>
-                <span>{t('Sức chứa (đơn)')}</span>
-                <Input name="capacity" type="number" min={1} required defaultValue={20} />
-              </label>
+              <Input
+                name="licensePlate"
+                label={t('Biển số xe')}
+                leadingIcon={<Car size={16} />}
+                required
+                placeholder={t('VD: 65-B1 123.45')}
+              />
+              <Input
+                name="capacity"
+                type="number"
+                label={t('Sức chứa (đơn)')}
+                leadingIcon={<Package size={16} />}
+                min={1}
+                required
+                defaultValue={20}
+                className="tabular-nums"
+              />
             </div>
             <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
               <Button type="button" variant="outline" className="cursor-pointer" disabled={busy} onClick={resetComposer}>
