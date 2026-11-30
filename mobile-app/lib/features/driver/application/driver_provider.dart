@@ -7,9 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swiftroute_app/core/offline/offline_action.dart';
 import 'package:swiftroute_app/features/driver/data/datasources/driver_remote_data_source.dart';
 import 'package:swiftroute_app/features/driver/data/models/delivery_proof_config_model.dart';
+import 'package:swiftroute_app/features/driver/data/models/delivery_confirmation_evidence.dart';
 import 'package:swiftroute_app/features/driver/data/models/driver_model.dart';
 import 'package:swiftroute_app/features/driver/data/models/dispatch_plan_model.dart';
-import 'package:swiftroute_app/features/driver/data/models/driver_cod_collection_model.dart';
 import 'package:swiftroute_app/features/driver/data/models/driver_earning_model.dart';
 import 'package:swiftroute_app/features/driver/data/models/driver_notification_model.dart';
 import 'package:swiftroute_app/features/order/data/datasources/order_remote_data_source.dart';
@@ -139,7 +139,7 @@ class DriverOrdersNotifier extends AsyncNotifier<List<OrderModel>> {
 
   /// Refresh assigned route stops from backend
   Future<void> refreshOrders() async {
-    state = const AsyncLoading();
+    state = const AsyncLoading<List<OrderModel>>().copyWithPrevious(state);
     state = await AsyncValue.guard(
       () => ref.read(orderRemoteDataSourceProvider).getAssignedDriverOrders(),
     );
@@ -191,16 +191,13 @@ class DriverOrdersNotifier extends AsyncNotifier<List<OrderModel>> {
     );
   }
 
-  /// Completes the delivery first, then records COD as a separate, explicit ledger event.
-  /// A COD failure never rewinds the already-completed delivery task.
+  /// Completes the delivery task with proof of delivery and refreshes assigned orders.
   Future<void> completeDelivery({
     required String orderId,
     required String taskId,
     String? notes,
     String? proofUrl,
-    double? codAmount,
-    String? codOutcome,
-    String? codReason,
+    required DeliveryConfirmationEvidence deliveryProof,
   }) async {
     await ref
         .read(orderRemoteDataSourceProvider)
@@ -209,25 +206,9 @@ class DriverOrdersNotifier extends AsyncNotifier<List<OrderModel>> {
           status: DeliveryTaskStatus.completed,
           notes: notes,
           proofUrl: proofUrl,
+          deliveryProof: deliveryProof,
         );
-    try {
-      if (codAmount != null && codOutcome != null) {
-        await ref
-            .read(orderRemoteDataSourceProvider)
-            .collectCod(
-              orderId: orderId,
-              amount: codAmount,
-              outcome: codOutcome,
-              reason: codReason,
-              evidenceUrl: proofUrl,
-            );
-      }
-    } finally {
-      if (codAmount != null && codOutcome != null) {
-        ref.invalidate(driverCodHandoverProvider);
-      }
-      await refreshOrders();
-    }
+    await refreshOrders();
   }
 }
 
@@ -235,37 +216,6 @@ class DriverOrdersNotifier extends AsyncNotifier<List<OrderModel>> {
 final driverOrdersProvider =
     AsyncNotifierProvider<DriverOrdersNotifier, List<OrderModel>>(
       DriverOrdersNotifier.new,
-    );
-
-class DriverCodHandoverNotifier extends AsyncNotifier<DriverCodCustodyModel> {
-  @override
-  Future<DriverCodCustodyModel> build() =>
-      ref.read(orderRemoteDataSourceProvider).getCodCustody();
-  Future<void> refresh() async {
-    state = await AsyncValue.guard(
-      () => ref.read(orderRemoteDataSourceProvider).getCodCustody(),
-    );
-  }
-
-  Future<void> submit({
-    required List<DriverCodCollectionModel> collections,
-    required double declaredTotal,
-    String? notes,
-  }) async {
-    await ref
-        .read(orderRemoteDataSourceProvider)
-        .submitCodHandover(
-          collectionIds: collections.map((item) => item.id).toList(),
-          declaredTotal: declaredTotal,
-          notes: notes,
-        );
-    await refresh();
-  }
-}
-
-final driverCodHandoverProvider =
-    AsyncNotifierProvider<DriverCodHandoverNotifier, DriverCodCustodyModel>(
-      DriverCodHandoverNotifier.new,
     );
 
 class DriverEarningsNotifier extends AsyncNotifier<DriverEarningsBundle> {
@@ -293,7 +243,9 @@ class DriverDispatchPlansNotifier
       ref.read(orderRemoteDataSourceProvider).getDriverDispatchPlans();
 
   Future<void> refresh() async {
-    state = const AsyncLoading();
+    state = const AsyncLoading<List<DispatchPlanModel>>().copyWithPrevious(
+      state,
+    );
     state = await AsyncValue.guard(
       () => ref.read(orderRemoteDataSourceProvider).getDriverDispatchPlans(),
     );
@@ -339,24 +291,9 @@ final driverReadNotificationIdsProvider =
       DriverReadNotificationsNotifier.new,
     );
 
-class DeliveryProofConfigNotifier
-    extends AsyncNotifier<DeliveryProofConfigModel> {
-  @override
-  Future<DeliveryProofConfigModel> build() =>
-      ref.read(orderRemoteDataSourceProvider).getDeliveryProofConfig();
-
-  Future<void> refresh() async {
-    final result = await AsyncValue.guard(
-      () => ref.read(orderRemoteDataSourceProvider).getDeliveryProofConfig(),
+final deliveryProofConfigProvider = FutureProvider.autoDispose
+    .family<DeliveryProofConfigModel, String>(
+      (ref, tenantId) => ref
+          .read(orderRemoteDataSourceProvider)
+          .getDeliveryProofConfig(tenantId),
     );
-    if (result.valueOrNull != null || !state.hasValue) {
-      state = result;
-    }
-  }
-}
-
-final deliveryProofConfigProvider =
-    AsyncNotifierProvider<
-      DeliveryProofConfigNotifier,
-      DeliveryProofConfigModel
-    >(DeliveryProofConfigNotifier.new);

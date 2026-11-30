@@ -19,5 +19,6 @@ public record OrderTimelineResponse(
         String latestProofUrl,
         Instant createdAt,
         Instant updatedAt,
-        List<OrderTimelineEventResponse> events) {
+        List<OrderTimelineEventResponse> events,
+        List<DeliveryProofResponse> deliveryProofs) {
 }

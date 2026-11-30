@@ -11,17 +11,11 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
-import com.swiftroute.orderservice.dto.request.CodHandoverRequest;
-import com.swiftroute.orderservice.dto.request.CollectCodRequest;
 import com.swiftroute.orderservice.dto.request.CreateIncidentRequest;
-import com.swiftroute.orderservice.dto.request.RecordCodCollectionRequest;
 import com.swiftroute.orderservice.dto.request.ResolveIncidentRequest;
-import com.swiftroute.orderservice.dto.request.SubmitCodHandoverRequest;
-import com.swiftroute.orderservice.dto.response.CodCollectionResponse;
-import com.swiftroute.orderservice.dto.response.CodHandoverResponse;
 import com.swiftroute.orderservice.dto.response.DeliveryIncidentResponse;
-import com.swiftroute.orderservice.dto.response.DriverCodCollectionResponse;
 import com.swiftroute.orderservice.dto.response.OperationsReviewResponse;
 import com.swiftroute.orderservice.dto.response.PageRequests;
 import com.swiftroute.orderservice.dto.response.PageResponse;
@@ -64,8 +58,8 @@ public class ExceptionOperationsService {
     private final DispatchPlanRepository dispatchPlans;
     private final DeliveryAttemptRepository deliveryAttempts;
     private final OutboxEventRepository outboxEvents;
-    private final CodLedgerService codLedger;
     private final RecipientDeliveryEvents recipientDeliveryEvents;
+    private final DeliveryProofService proof;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private OrderStatusHistoryRecorder statusHistory;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -80,7 +74,8 @@ public class ExceptionOperationsService {
             CreateIncidentRequest request,
             UUID tenantId,
             UUID reporterId,
-            String role) {
+            String role,
+            MultipartFile signature) {
 
         boolean isDriver = "DRIVER".equalsIgnoreCase(role);
         boolean isOperator = isOperator(role);
@@ -94,7 +89,8 @@ public class ExceptionOperationsService {
         UUID driverId = null;
 
         if (request.orderId() != null) {
-            order = owned(request.orderId(), tenantId);
+            order = orders.findByIdAndTenantIdForUpdate(request.orderId(), tenantId)
+                    .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
             driverId = order.getAssignedDriverId();
             if (isDriver && (driverId == null || !driverId.equals(reporterId))) {
                 throw new AppException(ErrorCode.ACCESS_DENIED);
@@ -128,22 +124,31 @@ public class ExceptionOperationsService {
 
         if (!auditOnlyIncident && order != null
                 && incidents.existsByOrder_IdAndStatusIn(order.getId(), UNFINISHED_INCIDENT_STATUSES)) {
-            var existingList = incidents.findAllByOrder_IdOrderByCreatedAtDesc(order.getId());
-            if (!existingList.isEmpty()) {
-                DeliveryIncident existing = existingList.get(0);
+            var unfinished = incidents.findAllByOrder_IdOrderByCreatedAtDesc(order.getId()).stream()
+                    .filter(incident -> UNFINISHED_INCIDENT_STATUSES.contains(incident.getStatus()))
+                    .findFirst();
+            if (unfinished.isPresent()) {
+                DeliveryIncident existing = unfinished.get();
                 log.info("Unfinished incident already exists for order {}, returning existing incident {}",
                         order.getId(), existing.getId());
                 return DeliveryIncidentResponse.from(existing);
             }
         }
 
+        String notes = request.notes();
+        List<String> photos = request.evidenceUrls();
         if (order != null && !auditOnlyIncident) {
-            String photoProof = (request.evidenceUrls() != null && !request.evidenceUrls().isEmpty())
-                    ? request.evidenceUrls().get(0)
-                    : null;
+            if (order.getStatus() == OrderStatus.DELIVERED || order.getStatus() == OrderStatus.CANCELLED
+                    || order.getStatus() == OrderStatus.RETURNED || (isDriver && order.getStatus() == OrderStatus.FAILED)) {
+                throw new AppException(ErrorCode.INVALID_ORDER_STATUS);
+            }
 
-            DeliveryTask failedTask = execution.markDeliveryTaskFailed(order, driverId);
             int nextAttemptNumber = deliveryAttempts.maxAttemptNumber(order.getId()) + 1;
+            var evidence = proof.store(order, nextAttemptNumber, false, notes, photos,
+                    request.deliveryProof(), signature);
+            notes = evidence.notes();
+            photos = evidence.photos();
+            DeliveryTask failedTask = execution.markDeliveryTaskFailed(order, driverId);
 
             DeliveryAttempt attempt = DeliveryAttempt.builder()
                     .order(order)
@@ -152,8 +157,12 @@ public class ExceptionOperationsService {
                     .attemptNumber(nextAttemptNumber)
                     .outcome("FAILED")
                     .failureReason(normalizedType)
-                    .notes(request.notes())
-                    .proofUrl(photoProof)
+                    .notes(notes)
+                    .proofUrl(evidence.firstPhoto())
+                    .signaturePublicId(evidence.signatureId())
+                    .actualRecipientName(evidence.recipient())
+                    .lat(evidence.lat())
+                    .lng(evidence.lng())
                     .completedBy(reporterId)
                     .build();
             deliveryAttempts.save(attempt);
@@ -162,15 +171,15 @@ public class ExceptionOperationsService {
                 OrderStatus previous = order.getStatus();
                 order.setStatus(OrderStatus.FAILED);
                 recordStatusChange(order, previous, OrderStatus.FAILED, reporterId, role,
-                        joinReason(normalizedType, request.notes()));
+                        joinReason(normalizedType, notes));
                 recipientDeliveryEvents.recordResult(attempt);
             }
             order.setUpdatedAt(Instant.now());
             execution.completeDeliveryPlanIfFinished(order);
         }
 
-        String evidenceUrlsStr = (request.evidenceUrls() != null && !request.evidenceUrls().isEmpty())
-                ? String.join(",", request.evidenceUrls())
+        String evidenceUrlsStr = (photos != null && !photos.isEmpty())
+                ? String.join(",", photos)
                 : null;
 
         DeliveryIncident incident = DeliveryIncident.builder()
@@ -180,7 +189,7 @@ public class ExceptionOperationsService {
                 .reportedBy(reporterId)
                 .driverId(driverId)
                 .incidentType(normalizedType)
-                .notes(request.notes())
+                .notes(notes)
                 .evidenceUrls(evidenceUrlsStr)
                 .status("OPEN")
                 .build();
@@ -499,70 +508,6 @@ public class ExceptionOperationsService {
         }
     }
 
-    // =========================================================================
-    // 3. COD COLLECTIONS & VERIFICATION
-    // =========================================================================
-
-    @Transactional
-    public CodCollectionResponse collect(
-            UUID orderId,
-            UUID tenantId,
-            UUID driverId,
-            String role,
-            CollectCodRequest request) {
-        String outcome = request.amount().signum() == 0 ? "NOT_COLLECTED" : "FULL";
-        return codLedger.recordCollection(orderId, tenantId, driverId, role,
-                new RecordCodCollectionRequest(
-                        UUID.randomUUID(), request.amount(), outcome, request.notes(), null, Instant.now()));
-    }
-
-    @Transactional
-    public CodHandoverResponse declare(
-            UUID id,
-            UUID tenantId,
-            UUID driverId,
-            String role,
-            CodHandoverRequest request) {
-        return codLedger.submitHandover(tenantId, driverId, role,
-                new SubmitCodHandoverRequest(UUID.randomUUID(), List.of(id), request.amount(), request.notes()));
-    }
-
-    @Transactional(readOnly = true)
-    public List<DriverCodCollectionResponse> pendingHandover(UUID tenantId, UUID driverId, String role) {
-        return codLedger.driverCustody(tenantId, driverId, role).eligibleCollections().stream()
-                .map(collection -> new DriverCodCollectionResponse(
-                        collection.id(),
-                        collection.orderId(),
-                        collection.orderCode(),
-                        collection.amount(),
-                        collection.reason(),
-                        collection.occurredAt()))
-                .toList();
-    }
-
-    @Transactional
-    public CodHandoverResponse verify(UUID id, UUID tenantId, UUID actor, String role, String notes) {
-        requireOperator(role);
-        var batchOpt = codLedger.handoverQueue(tenantId, role, "SUBMITTED").stream()
-                .filter(b -> b.id().equals(id))
-                .findFirst();
-        if (batchOpt.isPresent()) {
-            return codLedger.verifyHandover(id, tenantId, actor, role,
-                    new com.swiftroute.orderservice.dto.request.VerifyCodHandoverRequest(
-                            UUID.randomUUID(), batchOpt.get().declaredTotal(), null, notes));
-        }
-        Order order = orders.findById(id).orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
-        if (order.getCodHandoverBatchId() != null) {
-            return codLedger.verifyHandover(order.getCodHandoverBatchId(), tenantId, actor, role,
-                    new com.swiftroute.orderservice.dto.request.VerifyCodHandoverRequest(
-                            UUID.randomUUID(), order.getCodAmount(), null, notes));
-        }
-        order.setCodStatus("HANDED_OVER");
-        order.setUpdatedAt(Instant.now());
-        orders.save(order);
-        return null;
-    }
-
     @Transactional(readOnly = true)
     public OperationsReviewResponse review(UUID tenantId, String role) {
         requireOperator(role);
@@ -593,22 +538,7 @@ public class ExceptionOperationsService {
                         o.getUpdatedAt()))
                 .toList();
 
-        var submittedBatches = codLedger.handoverQueue(tenantId, role, "SUBMITTED");
-        List<OperationsReviewResponse.CodItem> codList = submittedBatches.stream()
-                .map(batch -> new OperationsReviewResponse.CodItem(
-                        batch.id(),
-                        batch.driverId(),
-                        batch.ledgerTotal(),
-                        batch.declaredTotal(),
-                        batch.lines().size(),
-                        batch.lines().stream()
-                                .map(line -> line.orderCode() != null ? line.orderCode() : line.orderId().toString())
-                                .toList(),
-                        batch.notes(),
-                        batch.submittedAt()))
-                .toList();
-
-        return new OperationsReviewResponse(incList, retList, codList);
+        return new OperationsReviewResponse(incList, retList);
     }
 
     // =========================================================================

@@ -65,7 +65,10 @@ class _ApiLogInterceptor extends LogInterceptor {
       );
 
   bool _shouldSkipBodyLogging(RequestOptions options) =>
-      options.path.startsWith('/chat/') || options.path.contains('/auth/');
+      options.path.startsWith('/chat/') ||
+      options.path.contains('/auth/') ||
+      options.path.startsWith('/delivery-tasks/') ||
+      options.path == '/operations/incidents';
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {

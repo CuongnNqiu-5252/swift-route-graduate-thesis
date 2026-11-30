@@ -4,7 +4,7 @@ import 'package:swiftroute_app/core/theme/app_colors.dart';
 import 'package:swiftroute_app/core/utils/formatters.dart';
 import 'package:swiftroute_app/core/widgets/field_ops_widgets.dart';
 import 'package:swiftroute_app/features/driver/application/driver_provider.dart';
-import 'package:swiftroute_app/features/driver/presentation/screens/route_assignment_screen.dart';
+import 'package:swiftroute_app/features/driver/application/driver_route_work.dart';
 import 'package:swiftroute_app/features/driver/presentation/widgets/driver_stop_detail_sheet.dart';
 import 'package:swiftroute_app/features/order/data/models/order_model.dart';
 
@@ -20,9 +20,9 @@ class DriverRouteTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final plans = ref.watch(driverDispatchPlansProvider).valueOrNull ?? [];
+    final work = ref.watch(driverRouteWorkProvider);
     final ranks = <String, int>{
-      for (final plan in plans)
+      for (final plan in work.plans)
         for (final (index, id) in plan.orderedStopIds.indexed) id: index,
     };
 
@@ -44,6 +44,7 @@ class DriverRouteTab extends ConsumerWidget {
               ),
             ]),
             data: (all) {
+              final active = work.activeStop;
               final visible = completed
                   ? all
                         .where(
@@ -52,22 +53,15 @@ class DriverRouteTab extends ConsumerWidget {
                               DeliveryTaskStatus.completed,
                         )
                         .toList()
-                  : all
+                  : work.orderedOrders
                         .where(
                           (order) =>
                               order.deliveryTaskStatus ==
-                              DeliveryTaskStatus.outForDelivery,
+                                  DeliveryTaskStatus.outForDelivery &&
+                              (order.isReturnTask || order.id != active?.id),
                         )
                         .toList();
-              if (!completed) {
-                visible.sort((a, b) {
-                  final rank = (ranks[a.id] ?? visible.length).compareTo(
-                    ranks[b.id] ?? visible.length,
-                  );
-                  return rank == 0 ? a.id.compareTo(b.id) : rank;
-                });
-              }
-              if (visible.isEmpty) {
+              if (visible.isEmpty && (completed || active == null)) {
                 return _list([
                   EmptyStateCard(
                     icon: completed ? Icons.task_alt : Icons.route_outlined,
@@ -85,32 +79,14 @@ class DriverRouteTab extends ConsumerWidget {
                   _heading(context, 'Đã giao hôm nay', visible.length),
                   _orderList(context, visible, ranks),
                 ] else ...[
-                  _heading(context, 'Điểm dừng tiếp theo'),
-                  _orderList(context, [visible.first], ranks),
-                  if (plans
-                          .where(
-                            (plan) =>
-                                plan.orderedStopIds.contains(visible.first.id),
-                          )
-                          .firstOrNull
-                      case final plan?)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                RouteAssignmentScreen(plan: plan, orders: all),
-                          ),
-                        ),
-                        icon: const Icon(Icons.route_outlined),
-                        label: const Text('Xem chi tiết tuyến'),
-                      ),
-                    ),
-                  if (visible.length > 1) ...[
-                    const SizedBox(height: 24),
-                    _heading(context, 'Lịch trình', visible.length - 1),
-                    _orderList(context, visible.skip(1), ranks),
+                  if (active != null) ...[
+                    _heading(context, 'Đang giao'),
+                    _orderList(context, [active], ranks, active: true),
+                    if (visible.isNotEmpty) const SizedBox(height: 20),
+                  ],
+                  if (visible.isNotEmpty) ...[
+                    _heading(context, 'Lịch trình', visible.length),
+                    _orderList(context, visible, ranks),
                   ],
                 ],
               ]);
@@ -145,14 +121,12 @@ class DriverRouteTab extends ConsumerWidget {
   Widget _orderList(
     BuildContext context,
     Iterable<OrderModel> orders,
-    Map<String, int> ranks,
-  ) {
+    Map<String, int> ranks, {
+    bool active = false,
+  }) {
     return Material(
       color: AppColors.card,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppColors.divider),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
@@ -166,8 +140,14 @@ class DriverRouteTab extends ConsumerWidget {
               leading: Icon(
                 completed
                     ? Icons.check_circle_outline
+                    : order.isReturnTask
+                    ? Icons.assignment_return_outlined
                     : Icons.local_shipping_outlined,
-                color: completed ? AppColors.success : AppColors.primaryDark,
+                color: completed
+                    ? AppColors.success
+                    : active
+                    ? AppColors.primary
+                    : AppColors.textSecondary,
               ),
               title: Text(
                 order.recipientName?.trim().isNotEmpty == true
@@ -183,7 +163,9 @@ class DriverRouteTab extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      order.deliveryAddress,
+                      order.isReturnTask
+                          ? order.pickupAddress
+                          : order.deliveryAddress,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -191,8 +173,9 @@ class DriverRouteTab extends ConsumerWidget {
                     Text(
                       [
                         order.displayCode,
-                        if (ranks[order.id] case final rank?)
-                          'Điểm ${rank + 1}',
+                        if (!order.isReturnTask)
+                          if (ranks[order.id] case final rank?)
+                            'Điểm ${rank + 1}',
                         if (!completed &&
                             order.timeWindowStart != null &&
                             order.timeWindowEnd != null)
@@ -206,12 +189,16 @@ class DriverRouteTab extends ConsumerWidget {
                 ),
               ),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => DriverStopDetailSheet.show(
-                context,
-                order: order,
-                sequenceNumber: ranks[order.id] == null
-                    ? null
-                    : ranks[order.id]! + 1,
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => DriverStopDetailsScreen(
+                    order: order,
+                    sequenceNumber:
+                        order.isReturnTask || ranks[order.id] == null
+                        ? null
+                        : ranks[order.id]! + 1,
+                  ),
+                ),
               ),
             ),
           ],

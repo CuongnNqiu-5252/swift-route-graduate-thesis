@@ -26,5 +26,6 @@ public record UpdateOrderRequest(
                 @Positive(message = "Khối lượng phải lớn hơn 0") Double weightKg,
                 @Size(max = 500) String packageDescription,
                 @Size(max = 500) String notes,
-                OrderPriority priority) {
+                OrderPriority priority,
+                Boolean clearTimeWindow) {
 }

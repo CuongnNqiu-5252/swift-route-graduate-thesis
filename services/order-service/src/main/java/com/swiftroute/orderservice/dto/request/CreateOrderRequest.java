@@ -1,6 +1,5 @@
 package com.swiftroute.orderservice.dto.request;
 
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -22,8 +21,7 @@ import jakarta.validation.constraints.Size;
  *
  * For SaaS Delivery Operations, no product catalog SKU or customer account is
  * required.
- * An order directly captures sender, recipient, parcel specs, time window, and
- * COD amount.
+ * An order directly captures sender, recipient, parcel specs, and time window.
  */
 public record CreateOrderRequest(
 
@@ -61,9 +59,7 @@ public record CreateOrderRequest(
         PackageCategory packageCategory,
         @Size(max = 500) String packageDescription,
         @Size(max = 500) String notes,
-        OrderPriority priority,
-        // Financial & COD fields
-        @DecimalMin("0.0") BigDecimal codAmount) {
+        OrderPriority priority) {
 
     public boolean hasValidTimeWindow() {
         if (timeWindowStart == null || timeWindowEnd == null) {
@@ -78,9 +74,6 @@ public record CreateOrderRequest(
         }
         if (packageCategory == null) {
             packageCategory = PackageCategory.PARCEL;
-        }
-        if (codAmount == null) {
-            codAmount = BigDecimal.ZERO;
         }
     }
 }

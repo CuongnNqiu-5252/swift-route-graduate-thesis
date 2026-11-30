@@ -16,7 +16,7 @@ export interface DispatchAlertDto {
 export interface InboxNotificationDto {
   id: string;
   template_code: string;
-  category: 'INCIDENT' | 'DELIVERY' | 'DISPATCH' | 'COD' | 'EARNINGS' | 'WORKSPACE' | 'SYSTEM';
+  category: 'INCIDENT' | 'DELIVERY' | 'DISPATCH' | 'EARNINGS' | 'WORKSPACE' | 'SYSTEM';
   severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
   title: string;
   body: string;

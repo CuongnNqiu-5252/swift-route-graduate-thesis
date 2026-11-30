@@ -176,10 +176,6 @@ public class OrderService {
                     : "";
         }
 
-        // Tính toán số tiền cần thu (COD)
-        BigDecimal codAmount = request.codAmount() != null ? request.codAmount() : BigDecimal.ZERO;
-        BigDecimal totalAmount = codAmount;
-
         // Sinh mã tra cứu công khai URL-safe (24 ký tự)
         String trackingToken = UUID.randomUUID().toString().replace("-", "").substring(0, 24).toUpperCase(Locale.ROOT);
 
@@ -210,16 +206,14 @@ public class OrderService {
                 .packageCategory(request.packageCategory() != null ? request.packageCategory() : PackageCategory.PARCEL)
                 .packageDescription(request.packageDescription())
                 .notes(request.notes())
-                .codAmount(codAmount)
-                .totalAmount(totalAmount)
+                .totalAmount(BigDecimal.ZERO)
                 .status(OrderStatus.READY_FOR_DISPATCH) // Sẵn sàng để điều phối lộ trình
-                .codStatus(codAmount.compareTo(BigDecimal.ZERO) > 0 ? "COD_PENDING" : "NOT_APPLICABLE")
                 .build();
 
         Order saved = orderRepository.saveAndFlush(order);
         recordStatusChange(saved, null, OrderStatus.READY_FOR_DISPATCH, creatorUserId, creatorRole, "Tạo vận đơn mới");
-        log.info("Waybill created: orderId={}, tenantId={}, trackingToken={}, recipient={}, codAmount={}",
-                saved.getId(), tenantIdFromHeader, trackingToken, request.recipientName(), codAmount);
+        log.info("Waybill created: orderId={}, tenantId={}, trackingToken={}, recipient={}",
+                saved.getId(), tenantIdFromHeader, trackingToken, request.recipientName());
 
         return OrderResponse.fromEntity(saved);
     }
@@ -519,13 +513,23 @@ public class OrderService {
         if (request.priority() != null) {
             order.setPriority(request.priority());
         }
-        if (request.timeWindowStart() != null || request.timeWindowEnd() != null) {
+        boolean timeWindowChanged = false;
+        if (Boolean.TRUE.equals(request.clearTimeWindow())) {
+            if (request.timeWindowStart() != null || request.timeWindowEnd() != null) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR);
+            }
+            timeWindowChanged = order.getTimeWindowStart() != null || order.getTimeWindowEnd() != null;
+            order.setTimeWindowStart(null);
+            order.setTimeWindowEnd(null);
+        } else if (request.timeWindowStart() != null || request.timeWindowEnd() != null) {
             var nextStart = request.timeWindowStart() != null ? request.timeWindowStart() : order.getTimeWindowStart();
             var nextEnd = request.timeWindowEnd() != null ? request.timeWindowEnd() : order.getTimeWindowEnd();
             if (nextStart == null || nextEnd == null || !nextEnd.isAfter(nextStart)) {
                 throw new AppException(ErrorCode.VALIDATION_ERROR,
                         "Khung giờ hẹn cần đủ hai mốc và giờ kết thúc phải sau giờ bắt đầu");
             }
+            timeWindowChanged = !Objects.equals(order.getTimeWindowStart(), nextStart)
+                    || !Objects.equals(order.getTimeWindowEnd(), nextEnd);
             order.setTimeWindowStart(nextStart);
             order.setTimeWindowEnd(nextEnd);
         }
@@ -541,7 +545,7 @@ public class OrderService {
 
         order.setUpdatedAt(Instant.now());
         Order saved = orderRepository.save(order);
-        if (durationChanged && saved.getDispatchPlan() != null) {
+        if ((durationChanged || timeWindowChanged) && saved.getDispatchPlan() != null) {
             dispatchOrchestration.refreshBeforeDispatch(saved.getDispatchPlan());
         }
         log.info("Order updated: orderId={}, priority={}, actor={}", orderId, saved.getPriority(), requesterId);

@@ -7,6 +7,7 @@ import {
 } from '@/application/dispatch-map-filters';
 import { PLAN_STATUS_META } from '@/components/dispatch/plan-status-badge';
 import { Button } from '@/components/ui/button';
+import { CustomSelect } from '@/components/ui/select';
 import { useLocale } from '@/i18n/provider';
 
 interface RouteMapFiltersProps {
@@ -19,8 +20,6 @@ interface RouteMapFiltersProps {
   onChange: (filters: DispatchMapFilters) => void;
   onShowDeliveryStopsChange: (value: boolean) => void;
 }
-
-const selectStyle = 'mt-1 h-10 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-700';
 
 export function RouteMapFilters({
   filters, drivers, warehouses, showDeliveryStops, visibleCount, totalCount, onChange, onShowDeliveryStopsChange,
@@ -38,6 +37,7 @@ export function RouteMapFilters({
     if (!open) return;
     const dismiss = (event: PointerEvent) => {
       const target = event.target;
+      if (target instanceof Element && target.closest('[data-radix-popper-content-wrapper]')) return;
       if (target instanceof Node && !panel.current?.contains(target) && !trigger.current?.contains(target)) setOpen(false);
     };
     document.addEventListener('pointerdown', dismiss);
@@ -72,29 +72,45 @@ export function RouteMapFilters({
               {t('Xóa bộ lọc')}
             </button>
           </div>
-          <label className="block text-xs font-medium text-slate-700">
-            {t('Tài xế')}
-            <select value={filters.driver} onChange={(event) => onChange({ ...filters, driver: event.target.value })} className={selectStyle}>
-              <option value="">{t('Tất cả tài xế')}</option>
-              {[...drivers].sort(byName).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-          <label className="block text-xs font-medium text-slate-700">
-            {t('Kho xuất phát')}
-            <select value={filters.warehouse} onChange={(event) => onChange({ ...filters, warehouse: event.target.value })} className={selectStyle}>
-              <option value="">{t('Tất cả kho')}</option>
-              {[...warehouses].sort(byName).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-          <label className="block text-xs font-medium text-slate-700">
-            {t('Trạng thái tuyến')}
-            <select value={filters.status}
-              onChange={(event) => onChange({ ...filters, status: event.target.value as DispatchMapFilters['status'] })}
-              className={selectStyle}>
-              <option value="">{t('Tất cả trạng thái')}</option>
-              {DISPATCH_MAP_STATUSES.map((status) => <option key={status} value={status}>{t(PLAN_STATUS_META[status].label)}</option>)}
-            </select>
-          </label>
+          <div className="space-y-1 text-xs font-medium text-slate-700">
+            <span>{t('Tài xế')}</span>
+            <CustomSelect
+              aria-label={t('Tài xế')}
+              value={filters.driver}
+              onValueChange={(value) => onChange({ ...filters, driver: value })}
+              options={[
+                { value: '', label: t('Tất cả tài xế') },
+                ...[...drivers].sort(byName).map(([value, label]) => ({ value, label })),
+              ]}
+              className="rounded-md"
+            />
+          </div>
+          <div className="space-y-1 text-xs font-medium text-slate-700">
+            <span>{t('Kho xuất phát')}</span>
+            <CustomSelect
+              aria-label={t('Kho xuất phát')}
+              value={filters.warehouse}
+              onValueChange={(value) => onChange({ ...filters, warehouse: value })}
+              options={[
+                { value: '', label: t('Tất cả kho') },
+                ...[...warehouses].sort(byName).map(([value, label]) => ({ value, label })),
+              ]}
+              className="rounded-md"
+            />
+          </div>
+          <div className="space-y-1 text-xs font-medium text-slate-700">
+            <span>{t('Trạng thái tuyến')}</span>
+            <CustomSelect
+              aria-label={t('Trạng thái tuyến')}
+              value={filters.status}
+              onValueChange={(value) => onChange({ ...filters, status: value as DispatchMapFilters['status'] })}
+              options={[
+                { value: '', label: t('Tất cả trạng thái') },
+                ...DISPATCH_MAP_STATUSES.map((status) => ({ value: status, label: t(PLAN_STATUS_META[status].label) })),
+              ]}
+              className="rounded-md"
+            />
+          </div>
           <label className="flex min-h-10 cursor-pointer items-center justify-between gap-3 border-t border-slate-100 pt-1 text-sm font-medium">
             {t('Hiện điểm giao')}
             <input type="checkbox" role="switch" checked={showDeliveryStops} onChange={(event) => onShowDeliveryStopsChange(event.target.checked)}

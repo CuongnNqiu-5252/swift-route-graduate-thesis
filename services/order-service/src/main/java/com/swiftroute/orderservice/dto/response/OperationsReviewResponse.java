@@ -1,6 +1,5 @@
 package com.swiftroute.orderservice.dto.response;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -8,8 +7,7 @@ import java.util.UUID;
 /** Tenant-scoped work awaiting an operations decision. */
 public record OperationsReviewResponse(
         List<IncidentItem> incidents,
-        List<ReturnItem> returns,
-        List<CodItem> codCollections) {
+        List<ReturnItem> returns) {
 
     public record IncidentItem(
             UUID id,
@@ -35,14 +33,4 @@ public record OperationsReviewResponse(
             String status,
             UUID driverId,
             Instant requestedAt) {}
-
-    public record CodItem(
-            UUID id,
-            UUID driverId,
-            BigDecimal ledgerTotal,
-            BigDecimal declaredAmount,
-            int orderCount,
-            List<String> orderCodes,
-            String notes,
-            Instant declaredAt) {}
 }

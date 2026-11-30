@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -13,7 +14,9 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.swiftroute.orderservice.dto.request.CreateIncidentRequest;
 import com.swiftroute.orderservice.dto.request.OrderReturnActionRequest;
@@ -35,7 +38,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/api/operations")
 @RequiredArgsConstructor
-@Tag(name = "Operations & Exceptions", description = "Delivery Incident Management, Warehouse Return Check-in, and COD Reconciliation")
+@Tag(name = "Operations & Exceptions", description = "Delivery Incident Management and Warehouse Return Check-in")
 public class ExceptionOperationsController {
 
     private final ExceptionOperationsService service;
@@ -45,14 +48,25 @@ public class ExceptionOperationsController {
     // =========================================================================
 
     @Operation(summary = "Report an operational delivery incident")
-    @PostMapping("/incidents")
+    @PostMapping(value = "/incidents", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<DeliveryIncidentResponse>> reportIncident(
             @Valid @RequestBody CreateIncidentRequest body,
             @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenant,
             @RequestAttribute("authorizedUserId") UUID user,
             @RequestAttribute("effectiveRole") String role) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(service.reportIncident(body, requireTenantId(tenant), user, role)));
+                .body(ApiResponse.success(service.reportIncident(body, requireTenantId(tenant), user, role, null)));
+    }
+
+    @PostMapping(value = "/incidents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<DeliveryIncidentResponse>> reportIncidentWithSignature(
+            @Valid @RequestPart("request") CreateIncidentRequest body,
+            @RequestPart(value = "signature", required = false) MultipartFile signature,
+            @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenant,
+            @RequestAttribute("authorizedUserId") UUID user,
+            @RequestAttribute("effectiveRole") String role) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(service.reportIncident(body, requireTenantId(tenant), user, role, signature)));
     }
 
     @Operation(summary = "List delivery incidents with optional filters")
@@ -142,7 +156,7 @@ public class ExceptionOperationsController {
     // 3. OPERATIONS REVIEW QUEUE
     // =========================================================================
 
-    @Operation(summary = "Get summary of open incidents, returning orders, and pending COD batches")
+    @Operation(summary = "Get summary of open incidents and returning orders")
     @GetMapping("/review")
     public ResponseEntity<ApiResponse<OperationsReviewResponse>> review(
             @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenant,

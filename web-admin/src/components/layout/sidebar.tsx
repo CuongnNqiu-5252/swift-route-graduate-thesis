@@ -28,7 +28,7 @@ const navGroups: { label?: string; items: NavItemConfig[] }[] = [
     items: [
       { href: '/dispatch', label: 'Điều phối', icon: Route, requiredPermissions: ['dispatch:read', 'dispatch:execute', 'order:read'] },
       { href: '/operation-flow', label: 'Luồng vận hành', icon: GitBranch, requiredPermissions: ['order:create', 'dispatch:execute'] },
-      { href: '/operations', label: 'Sự cố & COD', icon: AlertTriangle, requiredPermissions: ['sla:read', 'order:read'] },
+      { href: '/operations', label: 'Sự cố & Hoàn hàng', icon: AlertTriangle, requiredPermissions: ['sla:read', 'order:read'] },
       { href: '/reports', label: 'Báo cáo giao hàng', icon: ChartNoAxesColumnIncreasing, requiredPermissions: ['order:read'], tenantRoles: ['OWNER', 'TENANT_ADMIN', 'OPERATOR'] },
       { href: '/messages', label: 'Tin nhắn', icon: MessageSquare, tenantRoles: ['OWNER', 'TENANT_ADMIN', 'OPERATOR'] },
     ],

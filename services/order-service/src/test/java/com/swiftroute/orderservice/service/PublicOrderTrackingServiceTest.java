@@ -23,6 +23,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import com.swiftroute.orderservice.dto.response.PublicOrderTrackingResponse;
 import com.swiftroute.orderservice.entity.DeliveryAttempt;
 import com.swiftroute.orderservice.entity.Order;
+import com.swiftroute.orderservice.entity.OrderTrackingLink;
 import com.swiftroute.orderservice.entity.OrderStatusHistory;
 import com.swiftroute.orderservice.entity.Tenant;
 import com.swiftroute.orderservice.entity.enums.OrderStatus;
@@ -41,6 +42,8 @@ class PublicOrderTrackingServiceTest {
     @Mock private OrderRepository orderRepository;
     @Mock private OrderStatusHistoryRepository statusHistoryRepository;
     @Mock private DeliveryAttemptRepository deliveryAttemptRepository;
+    @Mock private OrderTrackingLinkService orderTrackingLinkService;
+    @Mock private TenantTrackingConfigService tenantTrackingConfigService;
 
     @InjectMocks private PublicOrderTrackingService service;
 
@@ -71,7 +74,10 @@ class PublicOrderTrackingServiceTest {
                 .updatedAt(Instant.now().minus(1, ChronoUnit.HOURS))
                 .build();
 
-        when(orderRepository.findByTrackingToken("TRK123456789")).thenReturn(Optional.of(order));
+        String signedToken = "tracking-id.signature";
+        when(orderTrackingLinkService.validateToken(signedToken))
+                .thenReturn(OrderTrackingLink.builder().orderId(orderId).build());
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
         when(statusHistoryRepository.findAllByOrder_IdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(
                 OrderStatusHistory.builder()
                         .id(UUID.randomUUID())
@@ -102,9 +108,9 @@ class PublicOrderTrackingServiceTest {
                         .completedAt(Instant.now().minus(4, ChronoUnit.HOURS))
                         .build()));
 
-        PublicOrderTrackingResponse response = service.getByTrackingToken(" trk123456789 ");
+        PublicOrderTrackingResponse response = service.getByTrackingToken(signedToken);
 
-        assertThat(response.trackingToken()).isEqualTo("TRK123456789");
+        assertThat(response.trackingToken()).isEqualTo(signedToken);
         assertThat(response.orderCode()).isEqualTo("ORD-888");
         assertThat(response.carrierName()).isEqualTo("Cửa hàng Hoa Tươi");
         assertThat(response.progressStep()).isEqualTo(4);
@@ -135,9 +141,12 @@ class PublicOrderTrackingServiceTest {
                 .updatedAt(Instant.now().minus(65, ChronoUnit.DAYS))
                 .build();
 
-        when(orderRepository.findByTrackingToken("EXPIRED123456")).thenReturn(Optional.of(expired));
+        String signedToken = "expired-tracking-id.signature";
+        when(orderTrackingLinkService.validateToken(signedToken))
+                .thenReturn(OrderTrackingLink.builder().orderId(expired.getId()).build());
+        when(orderRepository.findById(expired.getId())).thenReturn(Optional.of(expired));
 
-        assertThatThrownBy(() -> service.getByTrackingToken("EXPIRED123456"))
+        assertThatThrownBy(() -> service.getByTrackingToken(signedToken))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.ORDER_NOT_FOUND);

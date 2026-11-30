@@ -237,8 +237,6 @@ class _OfflineConflictSheetState extends State<OfflineConflictSheet> {
       'OUT_FOR_DELIVERY' => 'Đã ghi nhận bắt đầu giao',
       _ => 'Cập nhật trạng thái giao hàng',
     },
-    OfflineActionType.codCollection => 'Ghi nhận thu COD',
-    OfflineActionType.codHandover => 'Bàn giao COD',
     OfflineActionType.routeAcknowledgement => 'Xác nhận nhận tuyến',
     OfflineActionType.routeDecline => 'Từ chối tuyến',
     OfflineActionType.returnProgress => 'Cập nhật hoàn hàng',

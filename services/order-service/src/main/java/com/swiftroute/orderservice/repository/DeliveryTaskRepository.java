@@ -17,6 +17,9 @@ import com.swiftroute.orderservice.entity.enums.DeliveryTaskStatus;
 public interface DeliveryTaskRepository extends JpaRepository<DeliveryTask, UUID> {
     Optional<DeliveryTask> findByOrder_IdAndTaskType(UUID orderId, String taskType);
 
+    @Query("select task.order.id from DeliveryTask task where task.id = :taskId")
+    Optional<UUID> findOrderId(@Param("taskId") UUID taskId);
+
     List<DeliveryTask> findByDispatchPlanId(UUID dispatchPlanId);
 
     @Query("""

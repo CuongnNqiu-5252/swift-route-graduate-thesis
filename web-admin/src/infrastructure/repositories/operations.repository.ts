@@ -29,7 +29,6 @@ export interface ReturningOrderDto {
   delivery_address: string;
   pickup_location_name: string | null;
   pickup_address: string | null;
-  cod_amount: number | null;
   latest_reason: string | null;
   updated_at: string;
 }
@@ -49,43 +48,6 @@ export interface FileUploadResult {
   bytes: number;
   original_filename: string;
   uploaded_at: string;
-}
-
-export interface CodHandoverLineDto {
-  collection_id: string;
-  order_id: string;
-  order_code: string | null;
-  amount: number;
-  outcome: string;
-}
-
-export interface CodHandoverDto {
-  id: string;
-  driver_id: string;
-  status: 'SUBMITTED' | 'SETTLED' | 'SETTLED_WITH_VARIANCE';
-  ledger_total: number;
-  declared_total: number;
-  counted_total: number | null;
-  discrepancy_amount: number | null;
-  variance_resolution: 'DRIVER_RESPONSIBLE' | 'BUSINESS_ADJUSTMENT' | 'OTHER' | null;
-  notes: string | null;
-  submitted_at: string;
-  verified_by: string | null;
-  verified_at: string | null;
-  lines: CodHandoverLineDto[];
-}
-
-export interface CodDashboardDto {
-  outstanding_from_customers: number;
-  in_driver_custody: number;
-  awaiting_cashier_count: number;
-  open_discrepancy_amount: number;
-  pending_payment_count: number;
-  custody_collection_count: number;
-  pending_handover_count: number;
-  open_dispute_count: number;
-  handovers: CodHandoverDto[];
-  disputes?: unknown[];
 }
 
 export const operationsRepository = {
@@ -125,33 +87,6 @@ export const operationsRepository = {
     const res = await api.post<FileUploadResult>('/uploads/image', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
-    return res.data;
-  },
-
-  async getCodDashboard(): Promise<CodDashboardDto> {
-    const res = await api.get<CodDashboardDto>('/cod/dashboard');
-    return res.data;
-  },
-
-  async settleCodReceipt(id: string, params: {
-    counted_total: number;
-    variance_resolution?: 'DRIVER_RESPONSIBLE' | 'BUSINESS_ADJUSTMENT' | 'OTHER';
-    notes?: string;
-  }): Promise<unknown> {
-    const res = await api.post(`/cod/handovers/${id}/verify`, {
-      operation_id: crypto.randomUUID(),
-      ...params,
-    });
-    return res.data;
-  },
-
-  async verifyCodHandover(id: string, params: {
-    operation_id: string;
-    counted_total: number;
-    variance_resolution?: 'DRIVER_RESPONSIBLE' | 'BUSINESS_ADJUSTMENT' | 'OTHER';
-    notes?: string;
-  }): Promise<CodHandoverDto> {
-    const res = await api.post<CodHandoverDto>(`/cod/handovers/${id}/verify`, params);
     return res.data;
   },
 };

@@ -13,13 +13,13 @@ import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.swiftroute.orderservice.dto.event.DeliveryCompletedEvent;
 import com.swiftroute.orderservice.dto.request.UpdateDeliveryTaskRequest;
 import com.swiftroute.orderservice.dto.response.DriverDeliveryTaskResponse;
 import com.swiftroute.orderservice.entity.AuditLog;
 import com.swiftroute.orderservice.entity.DeliveryAttempt;
-import com.swiftroute.orderservice.entity.DeliveryProofConfig;
 import com.swiftroute.orderservice.entity.DeliveryTask;
 import com.swiftroute.orderservice.entity.DispatchPlan;
 import com.swiftroute.orderservice.entity.Order;
@@ -27,12 +27,10 @@ import com.swiftroute.orderservice.entity.OutboxEvent;
 import com.swiftroute.orderservice.entity.enums.DeliveryTaskStatus;
 import com.swiftroute.orderservice.entity.enums.OrderStatus;
 import com.swiftroute.orderservice.entity.enums.PlanStatus;
-import com.swiftroute.orderservice.entity.enums.ProofPolicy;
 import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.exception.ErrorCode;
 import com.swiftroute.orderservice.repository.AuditLogRepository;
 import com.swiftroute.orderservice.repository.DeliveryAttemptRepository;
-import com.swiftroute.orderservice.repository.DeliveryProofConfigRepository;
 import com.swiftroute.orderservice.repository.DeliveryTaskRepository;
 import com.swiftroute.orderservice.repository.DispatchPlanRepository;
 import com.swiftroute.orderservice.repository.OrderRepository;
@@ -54,8 +52,7 @@ public class DeliveryExecutionService {
     private final OutboxEventRepository outboxEvents;
     private final DispatchPlanRepository dispatchPlans;
     private final RecipientDeliveryEvents recipientDeliveryEvents;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private DeliveryProofConfigRepository deliveryProofConfigs;
+    private final DeliveryProofService proof;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private OrderStatusHistoryRecorder statusHistory;
     @Value("${recipient-notifications.delivery-started.enabled:false}")
@@ -152,8 +149,11 @@ public class DeliveryExecutionService {
     }
 
     @Transactional
-    public DeliveryTask update(UUID taskId, UUID driverId, String role, UpdateDeliveryTaskRequest request) {
+    public DeliveryTask update(UUID taskId, UUID driverId, String role, UpdateDeliveryTaskRequest request,
+            MultipartFile signature) {
         requireDriver(role);
+        UUID orderId = tasks.findOrderId(taskId).orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
+        Order order = orders.findForUpdate(orderId).orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
         DeliveryTask task = tasks.findById(taskId).orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
         com.swiftroute.orderservice.security.TenantRequestInterceptor.assertRequestTenant(task.getTenantId());
         if (!task.getDriverId().equals(driverId)) {
@@ -161,7 +161,7 @@ public class DeliveryExecutionService {
         }
 
         DeliveryTaskStatus previous = task.getStatus();
-        if (task.getOrder().getStatus() == OrderStatus.CANCELLED) {
+        if (order.getStatus() == OrderStatus.CANCELLED) {
             throw new AppException(ErrorCode.ORDER_ALREADY_CANCELLED);
         }
         if (!matchesCurrentDispatchPlan(task)) {
@@ -172,9 +172,10 @@ public class DeliveryExecutionService {
             throw new AppException(ErrorCode.ACCESS_DENIED);
         }
         if (previous == request.status()) {
-            Order order = task.getOrder();
-            applyOrderState(order, driverId, request);
-            orders.save(order);
+            if (previous == DeliveryTaskStatus.OUT_FOR_DELIVERY) {
+                applyOrderState(order, driverId, request);
+                orders.save(order);
+            }
             return task;
         }
         if (!allowed(previous, request.status())) {
@@ -185,73 +186,45 @@ public class DeliveryExecutionService {
             throw new AppException(ErrorCode.VALIDATION_ERROR);
         }
 
-        ProofPolicy successNotePolicy = ProofPolicy.OPTIONAL;
-        ProofPolicy successPhotoPolicy = ProofPolicy.REQUIRED;
-        if (request.status() == DeliveryTaskStatus.COMPLETED && deliveryProofConfigs != null) {
-            DeliveryProofConfig proofConfig = deliveryProofConfigs.findByTenantId(task.getTenantId()).orElse(null);
-            if (proofConfig != null) {
-                if (proofConfig.getSuccessNotePolicy() != null) {
-                    successNotePolicy = proofConfig.getSuccessNotePolicy();
-                }
-                if (proofConfig.getSuccessPhotoPolicy() != null) {
-                    successPhotoPolicy = proofConfig.getSuccessPhotoPolicy();
-                }
-            }
-            if (successNotePolicy == ProofPolicy.REQUIRED
-                    && (request.notes() == null || request.notes().isBlank())) {
-                throw new AppException(ErrorCode.VALIDATION_ERROR,
-                        "Vui lòng nhập ghi chú giao hàng theo quy định của doanh nghiệp.");
-            }
-            if (successPhotoPolicy == ProofPolicy.REQUIRED
-                    && (request.proofUrl() == null || request.proofUrl().isBlank())) {
-                throw new AppException(ErrorCode.VALIDATION_ERROR,
-                        "Vui lòng đính kèm hình ảnh bằng chứng giao hàng (POD) theo quy định của doanh nghiệp.");
-            }
-        }
+        boolean delivered = request.status() == DeliveryTaskStatus.COMPLETED;
+        int attemptNumber = attempts.maxAttemptNumber(orderId) + 1;
+        var evidence = proof.store(order, attemptNumber, delivered, request.notes(),
+                request.proofUrl() == null ? List.of() : List.of(request.proofUrl()),
+                request.deliveryProof(), signature);
+        Instant confirmedAt = Instant.now();
+        DeliveryAttempt attempt = DeliveryAttempt.builder()
+                .order(order)
+                .task(task)
+                .tenantId(task.getTenantId())
+                .attemptNumber(attemptNumber)
+                .outcome(delivered ? "SUCCESS" : "FAILED")
+                .failureReason(request.failureReason())
+                .notes(evidence.notes())
+                .proofUrl(evidence.firstPhoto())
+                .signaturePublicId(evidence.signatureId())
+                .actualRecipientName(evidence.recipient())
+                .lat(evidence.lat())
+                .lng(evidence.lng())
+                .completedBy(driverId)
+                .completedAt(confirmedAt)
+                .build();
+        attempts.save(attempt);
 
-        Order order = task.getOrder();
+        request = new UpdateDeliveryTaskRequest(request.status(), request.failureReason(), evidence.notes(),
+                evidence.firstPhoto(), request.deliveryProof());
         task.setStatus(request.status());
-        task.setUpdatedAt(Instant.now());
+        task.setUpdatedAt(confirmedAt);
         applyOrderState(order, driverId, request);
-
         if (deliveryStartedEventEnabled && request.status() == DeliveryTaskStatus.OUT_FOR_DELIVERY) {
             publishDeliveryStarted(task, order);
         }
-
-        if (request.status() == DeliveryTaskStatus.COMPLETED) {
+        if (delivered) {
             publishDeliveryCompleted(task, order);
         }
-
-        if (request.status() == DeliveryTaskStatus.COMPLETED || request.status() == DeliveryTaskStatus.FAILED) {
-            String attemptNotes = request.status() == DeliveryTaskStatus.COMPLETED
-                    && successNotePolicy == ProofPolicy.DISABLED
-                            ? null
-                            : request.notes();
-            String attemptProofUrl = request.status() == DeliveryTaskStatus.COMPLETED
-                    && successPhotoPolicy == ProofPolicy.DISABLED
-                            ? null
-                            : request.proofUrl();
-            DeliveryAttempt attempt = DeliveryAttempt.builder()
-                    .order(order)
-                    .task(task)
-                    .tenantId(task.getTenantId())
-                    .attemptNumber(attempts.maxAttemptNumber(order.getId()) + 1)
-                    .outcome(request.status() == DeliveryTaskStatus.COMPLETED ? "SUCCESS" : "FAILED")
-                    .failureReason(request.failureReason())
-                    .notes(attemptNotes)
-                    .proofUrl(attemptProofUrl)
-                    .completedBy(driverId)
-                    .build();
-            attempts.save(attempt);
-            recipientDeliveryEvents.recordResult(attempt);
-        }
-
+        recipientDeliveryEvents.recordResult(attempt);
         orders.save(order);
         audit(task, previous, request, driverId);
-
-        if (request.status() == DeliveryTaskStatus.COMPLETED || request.status() == DeliveryTaskStatus.FAILED) {
-            checkAndCompleteDispatchPlan(task);
-        }
+        checkAndCompleteDispatchPlan(task);
 
         return task;
     }
@@ -329,7 +302,7 @@ public class DeliveryExecutionService {
 
     private void publishDeliveryCompleted(DeliveryTask task, Order order) {
         UUID eventId = UUID.randomUUID();
-        Instant completedAt = Instant.now();
+        Instant completedAt = task.getUpdatedAt();
         DeliveryCompletedEvent payload = new DeliveryCompletedEvent(
                 eventId,
                 order.getId(),
@@ -344,8 +317,7 @@ public class DeliveryExecutionService {
                 completedAt,
                 order.getExternalOrderCode(),
                 order.getRecipientName(),
-                order.getDeliveryAddress(),
-                order.getCodAmount());
+                order.getDeliveryAddress());
         outboxEvents.save(OutboxEvent.builder()
                 .eventId(eventId)
                 .aggregateType("DELIVERY_TASK")

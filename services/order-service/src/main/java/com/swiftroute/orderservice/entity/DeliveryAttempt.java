@@ -45,6 +45,10 @@ public class DeliveryAttempt {
     private String failureReason;
     private String notes;
     private String proofUrl;
+    @Column(length = 255)
+    private String signaturePublicId;
+    @Column(length = 100)
+    private String actualRecipientName;
     private Double lat;
     private Double lng;
     private UUID completedBy;

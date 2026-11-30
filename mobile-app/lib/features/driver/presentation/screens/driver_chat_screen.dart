@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:swiftroute_app/core/network/dio.dart';
+import 'package:swiftroute_app/core/theme/app_colors.dart';
 
 class _ChatContact {
   const _ChatContact(this.id, this.name);
@@ -567,7 +568,13 @@ class _DriverChatScreenState extends ConsumerState<DriverChatScreen>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                  trailing: unread > 0 ? Badge(label: Text('$unread')) : null,
+                  trailing: unread > 0
+                      ? const Icon(
+                          Icons.mark_chat_unread_outlined,
+                          color: AppColors.primary,
+                          semanticLabel: 'Có tin nhắn chưa đọc',
+                        )
+                      : null,
                   onTap: () => _open(contact),
                 );
               },
@@ -613,7 +620,7 @@ class _DriverChatScreenState extends ConsumerState<DriverChatScreen>
                 color: message.sender == _userId
                     ? Theme.of(context).colorScheme.primaryContainer
                     : Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

@@ -9,7 +9,6 @@ import { orderRepository } from '@/infrastructure/repositories/order.repository'
 import { cn } from '@/lib/utils';
 import {
   AlertTriangle,
-  Banknote,
   Check,
   Clock,
   ExternalLink,
@@ -101,7 +100,6 @@ export function PublicTrackingView({ token }: { token: string }) {
     router.push(`/track/${encodeURIComponent(cleaned)}`);
   }
 
-  const money = new Intl.NumberFormat(intlLocale, { style: 'currency', currency: 'VND' });
   const dateTime = new Intl.DateTimeFormat(intlLocale, {
     dateStyle: 'short',
     timeStyle: 'short',
@@ -323,7 +321,7 @@ export function PublicTrackingView({ token }: { token: string }) {
                 <div>
                   <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                     <Package className="h-4 w-4 text-[#17766c]" aria-hidden="true" />
-                    <h2 className="text-sm font-semibold text-slate-950">{t('Kiện hàng & Thu hộ')}</h2>
+                    <h2 className="text-sm font-semibold text-slate-950">{t('Thông tin kiện hàng')}</h2>
                   </div>
                   <dl className="mt-3.5 space-y-3 text-sm">
                     <div className="grid grid-cols-2 gap-3">
@@ -349,15 +347,6 @@ export function PublicTrackingView({ token }: { token: string }) {
                       </div>
                     )}
                   </dl>
-                </div>
-                <div className="mt-4 border-t border-slate-100 pt-3">
-                  <p className="flex items-center gap-1.5 text-xs text-slate-500">
-                    <Banknote className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{t('Tiền thu hộ cần chuẩn bị')}</span>
-                  </p>
-                  <p className="mt-1 text-lg font-bold tabular-nums text-slate-950">
-                    {tracking.cod_amount > 0 ? money.format(tracking.cod_amount) : t('Không thu COD')}
-                  </p>
                 </div>
               </section>
             </div>

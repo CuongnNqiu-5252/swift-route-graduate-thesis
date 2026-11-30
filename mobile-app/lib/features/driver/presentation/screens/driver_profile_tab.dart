@@ -1,49 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swiftroute_app/core/theme/app_colors.dart';
-import 'package:swiftroute_app/core/theme/app_theme.dart';
 import 'package:swiftroute_app/features/driver/application/driver_provider.dart';
 import 'package:swiftroute_app/features/driver/data/models/driver_model.dart';
-import 'package:swiftroute_app/features/order/data/models/order_model.dart';
 import 'package:swiftroute_app/presentation/providers/auth_provider.dart';
 
-/// Driver Profile & Shift Summary Screen (D09)
 class DriverProfileTab extends ConsumerWidget {
   const DriverProfileTab({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final driverState = ref.watch(driverProvider);
-    final ordersState = ref.watch(driverOrdersProvider);
     final user = ref.watch(currentUserProvider);
     final driver = driverState.valueOrNull;
-    final name = driver?.fullName.trim() ?? '';
-    final displayName = name.isNotEmpty
-        ? name
-        : (user?.name.trim().isNotEmpty == true
-              ? user!.name.trim()
-              : 'Chưa có họ tên');
-
-    final orders = ordersState.valueOrNull ?? [];
-    final total = orders.length;
-    final delivered = orders
-        .where((o) => o.status == OrderStatus.delivered)
-        .length;
-    final failed = orders.where((o) => o.status == OrderStatus.failed).length;
-    final rate = total > 0 ? (delivered / total * 100).toInt() : 0;
+    final name = driver?.fullName.trim();
+    final displayName = name?.isNotEmpty == true
+        ? name!
+        : user?.name.trim().isNotEmpty == true
+        ? user!.name.trim()
+        : 'Tài xế';
+    final email = user?.email.trim();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text(
-          'Hồ sơ & Ca làm việc',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: AppColors.textPrimary,
-          ),
-        ),
-      ),
+      appBar: AppBar(title: const Text('Tài khoản')),
       body: RefreshIndicator(
         onRefresh: ref.read(driverProvider.notifier).refreshProfile,
         child: ListView(
@@ -52,264 +31,74 @@ class DriverProfileTab extends ConsumerWidget {
           children: [
             if (driverState.isLoading) const LinearProgressIndicator(),
             if (driverState.hasError)
-              ListTile(
+              const ListTile(
+                leading: Icon(Icons.error_outline, color: AppColors.error),
+                title: Text('Không tải được hồ sơ tài xế'),
+                subtitle: Text('Kéo xuống để tải lại hồ sơ.'),
+              ),
+            Card(
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 9,
+                ),
                 leading: const Icon(
-                  Icons.error_outline,
-                  color: AppColors.error,
+                  Icons.person_outline_rounded,
+                  color: AppColors.primary,
                 ),
-                title: const Text('Không tải được hồ sơ tài xế'),
-                subtitle: const Text('Kéo xuống để tải lại hồ sơ.'),
-              ),
-            // 1. Profile Header
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.divider),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 32,
-                    backgroundColor: AppColors.primary,
-                    child: Text(
-                      name.isNotEmpty ? name[0].toUpperCase() : '?',
-                      style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          displayName,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          user?.email.trim().isNotEmpty == true
-                              ? user!.email
-                              : 'Chưa có email',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: driver?.status == 'ACTIVE'
-                                ? AppColors.successSoft
-                                : AppColors.warningSoft,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            switch (driver?.status) {
-                              'ACTIVE' => 'Hồ sơ đã được duyệt',
-                              'PENDING_APPROVAL' => 'Hồ sơ đang chờ duyệt',
-                              'SUSPENDED' => 'Tài khoản tạm ngưng',
-                              null || '' => 'Chưa tải được trạng thái hồ sơ',
-                              _ => 'Hồ sơ chưa được duyệt',
-                            },
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: driver?.status == 'ACTIVE'
-                                  ? AppColors.success
-                                  : AppColors.warning,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                title: Text(
+                  displayName,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                subtitle: email?.isNotEmpty == true ? Text(email!) : null,
               ),
             ),
-            const SizedBox(height: 16),
-
-            driverState.maybeWhen(
-              data: (driver) => driver == null
-                  ? const SizedBox.shrink()
-                  : _OnboardingPanel(driver: driver),
-              orElse: () => const SizedBox.shrink(),
-            ),
-            const SizedBox(height: 16),
-
-            // 2. Vehicle & Work Details
-            driverState.maybeWhen(
-              data: (driver) => Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.divider),
-                ),
+            if (driver != null) ...[
+              if (driver.status != 'ACTIVE') ...[
+                const SizedBox(height: 16),
+                _OnboardingPanel(driver: driver),
+              ],
+              const SizedBox(height: 20),
+              Text(
+                'Phương tiện và liên hệ',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Card(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Phương tiện và ca làm',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const Divider(height: 20, color: AppColors.divider),
                     _DetailRow(
                       label: 'Biển số xe',
-                      value: driver?.licensePlate.isNotEmpty == true
-                          ? driver!.licensePlate
-                          : 'Chưa bổ sung',
-                      icon: Icons.pin_rounded,
+                      value: driver.licensePlate.isEmpty
+                          ? 'Chưa bổ sung'
+                          : driver.licensePlate,
+                      icon: Icons.pin_outlined,
                     ),
+                    const Divider(height: 1, indent: 52),
                     _DetailRow(
                       label: 'Loại phương tiện',
-                      value: driver?.vehicleTypeLabel ?? 'Chưa bổ sung',
-                      icon: Icons.two_wheeler_rounded,
+                      value: driver.vehicleTypeLabel,
+                      icon: Icons.two_wheeler_outlined,
                     ),
+                    const Divider(height: 1, indent: 52),
                     _DetailRow(
                       label: 'Số điện thoại',
-                      value: driver?.phone.isNotEmpty == true
-                          ? driver!.phone
-                          : 'Chưa bổ sung',
-                      icon: Icons.phone_rounded,
-                    ),
-                    _DetailRow(
-                      label: 'Hình thức tài xế',
-                      value: driver?.driverTypeLabel ?? 'Chưa bổ sung',
-                      icon: Icons.work_outline_rounded,
-                    ),
-                    _DetailRow(
-                      label: 'Khung giờ ca',
-                      value: driver?.shiftDisplay ?? 'Chưa xếp ca',
-                      icon: Icons.access_time_rounded,
+                      value: driver.phone.isEmpty
+                          ? 'Chưa bổ sung'
+                          : driver.phone,
+                      icon: Icons.phone_outlined,
                     ),
                   ],
                 ),
               ),
-              orElse: () => const SizedBox.shrink(),
-            ),
-            const SizedBox(height: 16),
-
-            // 3. Shift Performance Report (D09)
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.divider),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Thống kê danh sách đơn hiện tại',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const Divider(height: 20, color: AppColors.divider),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Tỷ lệ giao hàng thành công',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      Text(
-                        '$rate%',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.success,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: total > 0 ? (delivered / total) : 0.0,
-                      minHeight: 8,
-                      backgroundColor: AppColors.surfaceVariant,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppColors.success,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      _StatBox(
-                        label: 'Tổng số điểm',
-                        value: '$total',
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      _StatBox(
-                        label: 'Đã hoàn tất',
-                        value: '$delivered',
-                        color: AppColors.success,
-                      ),
-                      const SizedBox(width: 8),
-                      _StatBox(
-                        label: 'Thất bại',
-                        value: '$failed',
-                        color: AppColors.error,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // 4. Logout Button
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: OutlinedButton.icon(
+            ],
+            const SizedBox(height: 20),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
                 onPressed: () => _confirmLogout(context, ref),
-                icon: const Icon(Icons.logout_rounded, color: AppColors.error),
-                label: const Text(
-                  'Đăng xuất tài khoản',
-                  style: TextStyle(
-                    color: AppColors.error,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: AppColors.error),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Center(
-              child: Text(
-                'SwiftRoute Driver',
-                style: TextStyle(fontSize: 11, color: AppColors.textHint),
+                icon: const Icon(Icons.logout_rounded),
+                label: const Text('Đăng xuất'),
               ),
             ),
           ],
@@ -342,7 +131,6 @@ class DriverProfileTab extends ConsumerWidget {
                 Navigator.of(context).popUntil((route) => route.isFirst);
               }
             },
-            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
             child: const Text('Đăng xuất'),
           ),
         ],
@@ -422,13 +210,6 @@ class _OnboardingPanelState extends ConsumerState<_OnboardingPanel> {
   @override
   Widget build(BuildContext context) {
     final status = widget.driver.status;
-    if (status == 'ACTIVE') {
-      return _statusBox(
-        'Hồ sơ đã được duyệt',
-        'Bạn có thể bật trạng thái sẵn sàng để nhận đơn.',
-        AppColors.success,
-      );
-    }
     if (status == 'PENDING_APPROVAL') {
       return _statusBox(
         'Đang chờ doanh nghiệp duyệt',
@@ -447,7 +228,7 @@ class _OnboardingPanelState extends ConsumerState<_OnboardingPanel> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.divider),
       ),
       child: Form(
@@ -542,7 +323,7 @@ class _OnboardingPanelState extends ConsumerState<_OnboardingPanel> {
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(8),
       border: Border.all(color: color.withValues(alpha: 0.25)),
     ),
     child: Column(
@@ -574,75 +355,10 @@ class _DetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: AppColors.textSecondary),
-          const SizedBox(width: 10),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          const Spacer(),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatBox extends StatelessWidget {
-  const _StatBox({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-  final String label;
-  final String value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Column(
-          children: [
-            Text(
-              value,
-              style: AppTheme.numStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppColors.textSecondary,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
+    return ListTile(
+      leading: Icon(icon, size: 20, color: AppColors.textSecondary),
+      title: Text(label, style: Theme.of(context).textTheme.bodySmall),
+      subtitle: Text(value, style: Theme.of(context).textTheme.bodyLarge),
     );
   }
 }

@@ -145,22 +145,6 @@ public class Order {
     @Builder.Default
     private OrderStatus status = OrderStatus.READY_FOR_DISPATCH;
 
-    @Column(name = "cod_status", length = 30)
-    @Builder.Default
-    private String codStatus = "NOT_APPLICABLE";
-
-    @Column(name = "cod_collected_at")
-    private Instant codCollectedAt;
-
-    @Column(name = "cod_handover_batch_id")
-    private UUID codHandoverBatchId;
-
-    /** Tiền thu hộ COD tài xế thu khi giao hàng */
-    @Column(name = "cod_amount", nullable = false, precision = 12, scale = 0)
-    @Builder.Default
-    private BigDecimal codAmount = BigDecimal.ZERO;
-
-    /** Tổng số tiền cần thu từ người nhận (COD) */
     @Column(name = "total_amount", nullable = false, precision = 12, scale = 0)
     @Builder.Default
     private BigDecimal totalAmount = BigDecimal.ZERO;

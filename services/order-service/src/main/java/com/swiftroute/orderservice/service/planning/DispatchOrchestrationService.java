@@ -264,9 +264,6 @@ public class DispatchOrchestrationService {
                 createdPlans.add(savedPlan);
             }
         }
-        for (Order order : allEligible) {
-            trackingEmailService.prepareEmail(order, TrackingEmailTrigger.ON_DISPATCH);
-        }
         return new CycleResult(createdPlans.isEmpty() ? "NO_ROUTES" : "PLANNED", allEligible.size(), createdPlans);
     }
 
@@ -375,6 +372,7 @@ public class DispatchOrchestrationService {
             DeliveryTask task = deliveryExecutionService.assign(order, driverId);
             task.setDispatchPlanId(plan.getId());
             deliveryTaskRepository.save(task);
+            trackingEmailService.enqueueTrackingEmail(order, TrackingEmailTrigger.ON_DISPATCH);
         }
 
         DispatchPlan saved = dispatchPlanRepository.save(plan);
@@ -1147,6 +1145,9 @@ public class DispatchOrchestrationService {
                     "Chèn bổ sung vào tuyến điều phối");
         }
         orderRepository.save(newOrder);
+        if (newOrder.getStatus() == OrderStatus.IN_TRANSIT) {
+            trackingEmailService.enqueueTrackingEmail(newOrder, TrackingEmailTrigger.ON_DISPATCH);
+        }
 
         DispatchPlan saved = dispatchPlanRepository.save(plan);
         publishOutboxEvent(saved, "route.updated");

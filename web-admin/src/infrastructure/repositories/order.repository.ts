@@ -1,4 +1,5 @@
 import {
+  DeliveryProof,
   Order,
   OrderPriority,
   OrderStatus,
@@ -62,16 +63,19 @@ export interface OperationsQueue {
 export interface CreateOrderPayload {
   recipientName:string; recipientPhone:string; pickupLocationId:string; pickupLat:number; pickupLng:number; pickupAddress:string;
   deliveryLat:number; deliveryLng:number; deliveryAddress:string; timeWindowStart:string | null; timeWindowEnd:string | null; weightKg:number;
-  packageCategory:string; priority:string; codAmount:number;
+  packageCategory:string; priority:string;
   serviceDurationMinutes?: number;
+  recipientEmail?: string;
 }
 
 export interface UpdateOrderPayload {
   externalOrderCode?: string | null;
   recipientName?: string;
   recipientPhone?: string;
+  recipientEmail?: string;
   timeWindowStart?: string | null;
   timeWindowEnd?: string | null;
+  clearTimeWindow?: boolean;
   weightKg?: number;
   serviceDurationMinutes?: number;
   packageDescription?: string | null;
@@ -82,6 +86,7 @@ export interface UpdateOrderPayload {
 interface CreateOrderRequest {
   recipient_name: string;
   recipient_phone: string;
+  recipient_email?: string;
   pickup_location_id: string;
   pickup_lat: number;
   pickup_lng: number;
@@ -95,13 +100,13 @@ interface CreateOrderRequest {
   service_duration_minutes?: number;
   package_category: string;
   priority: string;
-  cod_amount: number;
 }
 
 export function toCreateOrderRequest(payload: CreateOrderPayload): CreateOrderRequest {
   return {
     recipient_name: payload.recipientName.trim(),
     recipient_phone: payload.recipientPhone.trim(),
+    recipient_email: payload.recipientEmail?.trim() || undefined,
     pickup_location_id: payload.pickupLocationId,
     pickup_lat: payload.pickupLat,
     pickup_lng: payload.pickupLng,
@@ -115,7 +120,6 @@ export function toCreateOrderRequest(payload: CreateOrderPayload): CreateOrderRe
     service_duration_minutes: payload.serviceDurationMinutes,
     package_category: payload.packageCategory,
     priority: payload.priority,
-    cod_amount: payload.codAmount,
   };
 }
 
@@ -124,15 +128,16 @@ function mapOrder(raw: any): Order {
   const rawId = raw.orderId || raw.order_id || raw.id || '';
   return {
     id: rawId,
-    order_code: raw.externalOrderCode || raw.order_code || rawId,
+    order_code: raw.externalOrderCode || raw.external_order_code || raw.order_code || rawId,
     tracking_token: raw.trackingToken || raw.tracking_token,
     tenant_id: raw.tenantId || raw.tenant_id || '',
     tenant_name: raw.tenantName || raw.tenant_name,
     customer_id: raw.customerId || raw.customer_id || '',
-    customer_name: raw.recipientName || raw.customer_name,
+    customer_name: raw.recipientName || raw.recipient_name || raw.customer_name,
     sender_name: raw.senderName ?? raw.sender_name,
     sender_phone: raw.senderPhone ?? raw.sender_phone,
     recipient_phone: raw.recipientPhone ?? raw.recipient_phone,
+    recipient_email: raw.recipientEmail ?? raw.recipient_email ?? undefined,
     pickup_location_id: raw.pickupLocationId || raw.pickup_location_id,
     pickup_location_name: raw.pickupLocationName || raw.pickup_location_name,
     pickup_address: raw.pickupAddress || raw.pickup_address || '',
@@ -151,9 +156,6 @@ function mapOrder(raw: any): Order {
     time_window_end: raw.timeWindowEnd || raw.time_window_end,
     assigned_driver_id: raw.assignedDriverId || raw.assigned_driver_id,
     assigned_driver_name: raw.assignedDriverName || raw.assigned_driver_name,
-    cod_amount: Number(raw.codAmount ?? raw.cod_amount ?? 0),
-    cod_status: raw.codStatus ?? raw.cod_status,
-    cod_collected_at: raw.codCollectedAt ?? raw.cod_collected_at,
     total_amount: raw.totalAmount ?? raw.total_amount,
     created_at: raw.createdAt || raw.created_at || '',
     updated_at: raw.updatedAt || raw.updated_at || '',
@@ -183,8 +185,25 @@ function mapTimelineEvent(raw: any): OrderTimelineEvent {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapDeliveryProof(raw: any): DeliveryProof {
+  return {
+    attempt_id: String(raw.attemptId ?? raw.attempt_id ?? ''),
+    attempt_number: raw.attemptNumber ?? raw.attempt_number ?? null,
+    outcome: String(raw.outcome ?? ''),
+    actual_recipient_name: raw.actualRecipientName ?? raw.actual_recipient_name ?? null,
+    has_signature: (raw.hasSignature ?? raw.has_signature) === true,
+    photo_url: raw.photoUrl ?? raw.photo_url ?? null,
+    notes: raw.notes ?? null,
+    confirmed_at: raw.confirmedAt ?? raw.confirmed_at ?? null,
+    latitude: raw.latitude ?? null,
+    longitude: raw.longitude ?? null,
+  };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapTimeline(raw: any): OrderTimeline {
   const rawEvents = Array.isArray(raw?.events) ? raw.events : [];
+  const proofs = raw?.deliveryProofs ?? raw?.delivery_proofs;
   return {
     order_id: String(raw?.orderId ?? raw?.order_id ?? ''),
     order_code: String(raw?.orderCode ?? raw?.order_code ?? ''),
@@ -196,6 +215,7 @@ function mapTimeline(raw: any): OrderTimeline {
     created_at: String(raw?.createdAt ?? raw?.created_at ?? ''),
     updated_at: String(raw?.updatedAt ?? raw?.updated_at ?? ''),
     events: rawEvents.map(mapTimelineEvent),
+    delivery_proofs: Array.isArray(proofs) ? proofs.map(mapDeliveryProof) : [],
   };
 }
 
@@ -229,8 +249,6 @@ function mapPublicTracking(raw: any): PublicOrderTracking {
     package_category: (raw?.packageCategory ?? raw?.package_category ?? 'PARCEL'),
     package_description: raw?.packageDescription ?? raw?.package_description ?? null,
     weight_kg: Number(raw?.weightKg ?? raw?.weight_kg ?? 0),
-    cod_amount: Number(raw?.codAmount ?? raw?.cod_amount ?? 0),
-    cod_status: raw?.codStatus ?? raw?.cod_status ?? null,
     time_window_start: raw?.timeWindowStart ?? raw?.time_window_start ?? null,
     time_window_end: raw?.timeWindowEnd ?? raw?.time_window_end ?? null,
     estimated_arrival_at: raw?.estimatedArrivalAt ?? raw?.estimated_arrival_at ?? null,
@@ -270,6 +288,14 @@ export const orderRepository = {
   async getOrderTimeline(orderId: string, signal?: AbortSignal): Promise<OrderTimeline> {
     const { data } = await api.get<unknown>(`/orders/${encodeURIComponent(orderId)}/timeline`, { signal });
     return mapTimeline(data);
+  },
+
+  async getDeliverySignature(orderId: string, attemptId: string, signal: AbortSignal): Promise<Blob> {
+    const { data } = await api.get<Blob>(
+      `/orders/${encodeURIComponent(orderId)}/delivery-attempts/${encodeURIComponent(attemptId)}/signature`,
+      { responseType: 'blob', signal },
+    );
+    return data;
   },
 
   async getPublicTracking(trackingToken: string, signal?: AbortSignal): Promise<PublicOrderTracking> {
@@ -350,8 +376,10 @@ export const orderRepository = {
     if (payload.externalOrderCode !== undefined) body.external_order_code = payload.externalOrderCode;
     if (payload.recipientName !== undefined) body.recipient_name = payload.recipientName;
     if (payload.recipientPhone !== undefined) body.recipient_phone = payload.recipientPhone;
+    if (payload.recipientEmail !== undefined) body.recipient_email = payload.recipientEmail.trim();
     if (payload.timeWindowStart !== undefined) body.time_window_start = payload.timeWindowStart;
     if (payload.timeWindowEnd !== undefined) body.time_window_end = payload.timeWindowEnd;
+    if (payload.clearTimeWindow) body.clear_time_window = true;
     if (payload.weightKg !== undefined) body.weight_kg = payload.weightKg;
     if (payload.serviceDurationMinutes !== undefined) body.service_duration_minutes = payload.serviceDurationMinutes;
     if (payload.packageDescription !== undefined) body.package_description = payload.packageDescription;

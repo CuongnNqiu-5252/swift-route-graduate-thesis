@@ -37,11 +37,10 @@ public class TenantTrackingConfig {
 
     @Column(name = "disclose_eta", nullable = false)
     private Boolean discloseEta;
-
+    @Builder.Default
     @Column(name = "email_trigger")
     @Enumerated(EnumType.STRING)
-    private TrackingEmailTrigger emailTrigger;
-
+    private TrackingEmailTrigger emailTrigger = TrackingEmailTrigger.NONE;
     @Column(name = "email_sender_name")
     private String emailSenderName;
     @Column(name = "email_body", columnDefinition = "TEXT")

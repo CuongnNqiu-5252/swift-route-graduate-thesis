@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
+import { CustomSelect } from '@/components/ui/select';
 import { ProofPolicy, TenantDeliveryProofConfig } from '@/domain/entities/tenant-settings.entity';
 import { tenantSettingsRepository } from '@/infrastructure/repositories/tenant-settings.repository';
 import {
@@ -266,28 +267,18 @@ export default function ProofOfDeliveryPage() {
                                 {fields.map((field, index) => (
                                     <td key={field} className="px-5 py-5">
 
-                                        <select
+                                        <CustomSelect
                                             aria-label={`${label} - ${columns[index].label}`}
                                             value={config[field]}
                                             disabled={saving}
-                                            onChange={(e) =>
+                                            onValueChange={(nextValue) =>
                                                 handleChange(
                                                     field,
-                                                    e.target.value as ProofPolicy
+                                                    nextValue as ProofPolicy
                                                 )
                                             }
-                                            className="w-full cursor-pointer rounded-sm
-                                 border border-slate-300 bg-white
-                                 px-3 py-2 outline-none
-                                 focus:border-blue-500
-                                 disabled:opacity-50"
-                                        >
-                                            {policies.map(({ value, label }) => (
-                                                <option key={value} value={value}>
-                                                    {label}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            options={policies}
+                                        />
 
                                     </td>
                                 ))}

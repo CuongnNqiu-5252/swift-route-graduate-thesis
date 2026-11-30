@@ -10,13 +10,11 @@ class DriverNotificationsSheet extends ConsumerStatefulWidget {
   const DriverNotificationsSheet({
     super.key,
     required this.onNavigateToRoute,
-    required this.onOpenCod,
     this.onNavigateToEarnings,
     this.onNavigateToProfile,
   });
 
   final VoidCallback onNavigateToRoute;
-  final VoidCallback onOpenCod;
   final VoidCallback? onNavigateToEarnings;
   final VoidCallback? onNavigateToProfile;
 
@@ -53,7 +51,6 @@ class _DriverNotificationsSheetState
           color: item.templateCode == 'plan.cancelled'
               ? AppColors.warning
               : AppColors.primary,
-          actionLabel: 'Mở lộ trình',
           onTap: () {
             Navigator.of(context).pop();
             widget.onNavigateToRoute();
@@ -69,25 +66,9 @@ class _DriverNotificationsSheetState
               ? Icons.assignment_return_rounded
               : Icons.verified_user_rounded,
           color: AppColors.accent,
-          actionLabel: 'Xem điểm dừng',
           onTap: () {
             Navigator.of(context).pop();
             widget.onNavigateToRoute();
-          },
-        );
-      case 'COD':
-        final isDiscrepancy =
-            item.templateCode == 'cod.handover_settled_with_variance';
-        return _NotificationPresentation(
-          label: isDiscrepancy ? 'Chênh lệch COD' : 'Đối soát COD',
-          icon: isDiscrepancy
-              ? Icons.warning_amber_rounded
-              : Icons.payments_rounded,
-          color: isDiscrepancy ? AppColors.error : AppColors.success,
-          actionLabel: 'Xem phiếu nộp COD',
-          onTap: () {
-            Navigator.of(context).pop();
-            widget.onOpenCod();
           },
         );
       case 'EARNINGS':
@@ -97,7 +78,6 @@ class _DriverNotificationsSheetState
               : 'Thu nhập',
           icon: Icons.account_balance_wallet_rounded,
           color: AppColors.success,
-          actionLabel: 'Xem thu nhập',
           onTap: () {
             Navigator.of(context).pop();
             widget.onNavigateToEarnings?.call();
@@ -108,7 +88,6 @@ class _DriverNotificationsSheetState
           label: 'Hồ sơ tài xế',
           icon: Icons.badge_rounded,
           color: AppColors.primary,
-          actionLabel: 'Xem hồ sơ',
           onTap: () {
             Navigator.of(context).pop();
             widget.onNavigateToProfile?.call();
@@ -130,7 +109,7 @@ class _DriverNotificationsSheetState
         return Container(
           decoration: const BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(10)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -142,7 +121,7 @@ class _DriverNotificationsSheetState
                   height: 4,
                   decoration: BoxDecoration(
                     color: AppColors.divider,
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
@@ -150,32 +129,10 @@ class _DriverNotificationsSheetState
                 padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
                 child: Row(
                   children: [
-                    const Icon(
-                      Icons.notifications_active_rounded,
-                      color: AppColors.primary,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Hòm thư thông báo',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            'Cập nhật lộ trình, xử lý sự cố, đối soát COD & thu nhập',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
+                    Expanded(
+                      child: Text(
+                        'Thông báo',
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
                     IconButton(
@@ -194,20 +151,20 @@ class _DriverNotificationsSheetState
                 ),
                 child: Row(
                   children: [
-                    _FilterChipButton(
+                    _NotificationFilter(
                       label: 'Tất cả',
                       selected: _filter == 'ALL',
                       onTap: () => setState(() => _filter = 'ALL'),
                     ),
                     const SizedBox(width: 8),
-                    _FilterChipButton(
+                    _NotificationFilter(
                       label: 'Lộ trình & Sự cố',
                       selected: _filter == 'ROUTE',
                       onTap: () => setState(() => _filter = 'ROUTE'),
                     ),
                     const SizedBox(width: 8),
-                    _FilterChipButton(
-                      label: 'COD & Thu nhập',
+                    _NotificationFilter(
+                      label: 'Thu nhập',
                       selected: _filter == 'FINANCE',
                       onTap: () => setState(() => _filter = 'FINANCE'),
                     ),
@@ -245,8 +202,7 @@ class _DriverNotificationsSheetState
                               item.category == 'DELIVERY';
                         }
                         if (_filter == 'FINANCE') {
-                          return item.category == 'COD' ||
-                              item.category == 'EARNINGS';
+                          return item.category == 'EARNINGS';
                         }
                         return true;
                       }).toList();
@@ -275,7 +231,7 @@ class _DriverNotificationsSheetState
                             ),
                             SizedBox(height: 6),
                             Text(
-                              'Khi có lộ trình mới, phản hồi xử lý sự cố từ điều phối viên, kết quả đối soát COD hoặc thanh toán thu nhập, bạn sẽ nhận thông báo tại đây.',
+                              'Khi có lộ trình mới, phản hồi xử lý sự cố từ điều phối viên hoặc thanh toán thu nhập, bạn sẽ nhận thông báo tại đây.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 13,
@@ -292,107 +248,55 @@ class _DriverNotificationsSheetState
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                         itemCount: filtered.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (context, index) {
                           final item = filtered[index];
                           final pres = _presentationFor(item);
                           return InkWell(
                             onTap: pres.onTap,
-                            borderRadius: BorderRadius.circular(14),
-                            child: Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: AppColors.background,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: AppColors.divider),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 13,
                               ),
-                              child: Column(
+                              child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 3,
+                                  Icon(pres.icon, size: 20, color: pres.color),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${pres.label} · ${_formatRelativeTime(item.createdAt)}',
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodySmall,
                                         ),
-                                        decoration: BoxDecoration(
-                                          color: pres.color.withValues(
-                                            alpha: 0.12,
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          item.title,
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.titleSmall,
+                                        ),
+                                        if (item.body.isNotEmpty) ...[
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            item.body,
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.bodyMedium,
                                           ),
-                                          borderRadius: BorderRadius.circular(
-                                            6,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              pres.icon,
-                                              size: 13,
-                                              color: pres.color,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              pres.label,
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w700,
-                                                color: pres.color,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const Spacer(),
-                                      Text(
-                                        _formatRelativeTime(item.createdAt),
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: AppColors.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    item.title,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.textPrimary,
+                                        ],
+                                      ],
                                     ),
                                   ),
-                                  if (item.body.isNotEmpty) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      item.body,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        height: 1.4,
-                                        color: AppColors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.end,
-                                    children: [
-                                      Text(
-                                        pres.actionLabel,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: pres.color,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Icon(
-                                        Icons.arrow_forward_rounded,
-                                        size: 14,
-                                        color: pres.color,
-                                      ),
-                                    ],
+                                  const Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: AppColors.textSecondary,
                                   ),
                                 ],
                               ),
@@ -416,20 +320,18 @@ class _NotificationPresentation {
   final String label;
   final IconData icon;
   final Color color;
-  final String actionLabel;
   final VoidCallback onTap;
 
   const _NotificationPresentation({
     required this.label,
     required this.icon,
     required this.color,
-    required this.actionLabel,
     required this.onTap,
   });
 }
 
-class _FilterChipButton extends StatelessWidget {
-  const _FilterChipButton({
+class _NotificationFilter extends StatelessWidget {
+  const _NotificationFilter({
     required this.label,
     required this.selected,
     required this.onTap,
@@ -441,18 +343,14 @@ class _FilterChipButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      labelStyle: TextStyle(
-        fontSize: 12,
-        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-        color: selected ? Colors.white : AppColors.textPrimary,
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: selected ? Colors.white : AppColors.textSecondary,
+        backgroundColor: selected ? AppColors.primary : Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
-      selectedColor: AppColors.primary,
-      backgroundColor: AppColors.background,
-      showCheckmark: false,
+      child: Text(label),
     );
   }
 }

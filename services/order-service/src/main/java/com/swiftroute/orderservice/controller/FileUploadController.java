@@ -24,7 +24,7 @@ public class FileUploadController {
 
     private final CloudinaryService cloudinaryService;
 
-    @Operation(summary = "Upload image to Cloudinary (POD, Evidence, Signatures)")
+    @Operation(summary = "Upload a photo to Cloudinary (POD or incident evidence)")
     @PostMapping(value = "/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<FileUploadResponse>> uploadImage(
             @RequestParam("file") MultipartFile file,

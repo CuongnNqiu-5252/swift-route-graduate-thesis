@@ -1,6 +1,5 @@
 package com.swiftroute.orderservice.dto.event;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -18,8 +17,7 @@ public record DeliveryCompletedEvent(
         Instant completedAt,
         String orderCode,
         String recipientName,
-        String deliveryAddress,
-        BigDecimal codAmount) {
+        String deliveryAddress) {
 
     public DeliveryCompletedEvent(
             UUID eventId,
@@ -45,7 +43,6 @@ public record DeliveryCompletedEvent(
                 deliveryLng,
                 weightKg,
                 completedAt,
-                null,
                 null,
                 null,
                 null);

@@ -3,7 +3,9 @@
 import { useAuth } from '@/application/contexts/auth-context';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
+import { CustomSelect } from '@/components/ui/select';
 import {
+  isEditableOrderStatus,
   ORDER_PRIORITY_BADGE,
   ORDER_PRIORITY_LABEL,
   type Order,
@@ -13,19 +15,14 @@ import {
 import { useLocale } from '@/i18n/provider';
 import { orderRepository } from '@/infrastructure/repositories/order.repository';
 import * as Tabs from '@radix-ui/react-tabs';
-import { Check, Copy, ExternalLink, Link2 } from 'lucide-react';
+import { Check, Copy, ExternalLink, Link2, Pencil } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import { OrderCreatePanel } from './order-create-panel';
+import { OrderDeliveryProof } from './order-delivery-proof';
 import { OrderStatusBadge } from './order-status-badge';
 import { OrderTimelinePanel } from './order-timeline';
 import { RecipientNotificationHistory } from './recipient-notification-history';
-
-const codStatusLabel: Record<string, string> = {
-  NOT_APPLICABLE: 'Không COD',
-  COD_PENDING: 'Chờ thu COD',
-  IN_CUSTODY: 'Đã thu, chờ bàn giao',
-  HANDED_OVER: 'Đã bàn giao COD',
-};
 
 function DetailField({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -36,7 +33,12 @@ function DetailField({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-function OrderDetail({ orderId, onStopDurationChanged }: { orderId: string; onStopDurationChanged?: () => void }) {
+function OrderDetail({ orderId, editing, onEditingChange, onOrderUpdated }: {
+  orderId: string;
+  editing: boolean;
+  onEditingChange: (value: boolean) => void;
+  onOrderUpdated?: () => void;
+}) {
   const { user, hasPermission } = useAuth();
   const canReadRecipientNotifications = hasPermission('order:read')
     && ['OWNER', 'TENANT_ADMIN', 'OPERATOR'].includes(user?.tenantRole ?? '');
@@ -112,13 +114,11 @@ function OrderDetail({ orderId, onStopDurationChanged }: { orderId: string; onSt
 
   const { order } = result;
   const { timeline } = timelineState;
-  const money = new Intl.NumberFormat(intlLocale, { style: 'currency', currency: 'VND' });
   const dateTime = new Intl.DateTimeFormat(intlLocale, {
     dateStyle: 'short',
     timeStyle: 'short',
     timeZone: 'Asia/Ho_Chi_Minh',
   });
-  const amount = (value?: number) => value == null ? '—' : money.format(value);
   const trackingToken = timeline?.tracking_token || order.tracking_token;
   const driverLabel = order.assigned_driver_name
     || (order.assigned_driver_id ? order.assigned_driver_id.slice(0, 8) : null);
@@ -130,11 +130,26 @@ function OrderDetail({ orderId, onStopDurationChanged }: { orderId: string; onSt
         ? dateTime.format(new Date(order.time_window_end))
         : null;
 
-  const canEdit = canEditOrder && (order.status === 'READY_FOR_DISPATCH' || order.status === 'PLANNED');
+  const canEdit = canEditOrder && isEditableOrderStatus(order.status);
+  const updatingOrder = updatingPriority || updatingServiceDuration;
+
+  if (editing && canEdit) {
+    return <OrderCreatePanel
+      inModal
+      order={order}
+      onClose={() => onEditingChange(false)}
+      onSaved={(saved) => {
+        setResult({ order: saved });
+        setServiceDuration(undefined);
+        onEditingChange(false);
+        onOrderUpdated?.();
+      }}
+    />;
+  }
 
   async function saveServiceDuration(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canEdit || updatingServiceDuration || serviceDuration == null || serviceDuration === '') return;
+    if (!canEdit || updatingOrder || serviceDuration == null || serviceDuration === '') return;
     const minutes = Number(serviceDuration);
     if (!Number.isInteger(minutes) || minutes < 0 || minutes > 2147483647) {
       toast.error(t('Thời gian dừng phải là số nguyên từ 0 phút.'));
@@ -145,7 +160,7 @@ function OrderDetail({ orderId, onStopDurationChanged }: { orderId: string; onSt
       const updated = await orderRepository.updateOrder(order.id, { serviceDurationMinutes: minutes });
       setResult({ order: updated });
       setServiceDuration(undefined);
-      onStopDurationChanged?.();
+      onOrderUpdated?.();
       toast.success(t('Đã cập nhật thời gian dừng'));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Không thể cập nhật thời gian dừng'));
@@ -184,7 +199,13 @@ function OrderDetail({ orderId, onStopDurationChanged }: { orderId: string; onSt
   return (
     <Tabs.Root defaultValue="details" className="space-y-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <OrderStatusBadge status={order.status} />
+        <div className="flex flex-wrap items-center gap-2">
+          <OrderStatusBadge status={order.status} />
+          {canEdit && <Button type="button" variant="outline" size="sm" disabled={updatingOrder}
+            onClick={() => onEditingChange(true)}>
+            <Pencil size={14} aria-hidden="true" />{t('Chỉnh sửa đơn hàng')}
+          </Button>}
+        </div>
         {trackingToken && (
           <div className="flex flex-wrap items-center gap-1.5">
             <button
@@ -265,6 +286,7 @@ function OrderDetail({ orderId, onStopDurationChanged }: { orderId: string; onSt
             <dl className="space-y-2">
               <DetailField label={t('Tên liên hệ')}>{order.customer_name}</DetailField>
               <DetailField label={t('Số điện thoại')}>{order.recipient_phone}</DetailField>
+              <DetailField label={t('Email người nhận')}>{order.recipient_email}</DetailField>
               <DetailField label={t('Địa chỉ giao hàng')}>{order.delivery_address}</DetailField>
             </dl>
           </section>
@@ -278,12 +300,13 @@ function OrderDetail({ orderId, onStopDurationChanged }: { orderId: string; onSt
             </DetailField>
             <DetailField label={t('Mức độ ưu tiên')}>
               {canEdit ? (
-                <select
+                <CustomSelect
                   aria-label={t('Mức độ ưu tiên')}
-                  disabled={updatingPriority || updatingServiceDuration}
+                  size="sm"
+                  disabled={updatingOrder}
                   value={order.priority || 'NORMAL'}
-                  onChange={async (event) => {
-                    const nextPriority = event.target.value as OrderPriority;
+                  onValueChange={async (value) => {
+                    const nextPriority = value as OrderPriority;
                     setUpdatingPriority(true);
                     try {
                       const updated = await orderRepository.updateOrderPriority(order.id, nextPriority);
@@ -295,14 +318,12 @@ function OrderDetail({ orderId, onStopDurationChanged }: { orderId: string; onSt
                       setUpdatingPriority(false);
                     }
                   }}
-                  className={`h-7 cursor-pointer rounded-md px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-blue-600 ${ORDER_PRIORITY_BADGE[order.priority || 'NORMAL']}`}
-                >
-                  {(['NORMAL', 'HIGH', 'URGENT'] as OrderPriority[]).map((item) => (
-                    <option key={item} value={item} className="bg-white text-slate-900">
-                      {t(ORDER_PRIORITY_LABEL[item])}
-                    </option>
-                  ))}
-                </select>
+                  options={(['NORMAL', 'HIGH', 'URGENT'] as OrderPriority[]).map((item) => ({
+                    value: item,
+                    label: t(ORDER_PRIORITY_LABEL[item]),
+                  }))}
+                  className={`h-7 w-auto min-w-[7rem] border-transparent font-semibold shadow-none ${ORDER_PRIORITY_BADGE[order.priority || 'NORMAL']}`}
+                />
               ) : (
                 <span className={`inline-block rounded-md px-2 py-0.5 text-xs font-semibold ${ORDER_PRIORITY_BADGE[order.priority || 'NORMAL']}`}>
                   {t(ORDER_PRIORITY_LABEL[order.priority || 'NORMAL'])}
@@ -316,10 +337,10 @@ function OrderDetail({ orderId, onStopDurationChanged }: { orderId: string; onSt
                     aria-label={t('Thời gian dừng (phút)')}
                     value={serviceDuration ?? String(order.service_duration_minutes)}
                     onChange={(event) => setServiceDuration(event.target.value)}
-                    disabled={updatingServiceDuration}
+                    disabled={updatingOrder}
                     className="h-9 w-24 rounded-sm border border-slate-300 bg-white px-2 text-sm tabular-nums" />
                   <Button type="submit" size="sm" variant="outline" isLoading={updatingServiceDuration}
-                    disabled={updatingPriority || !serviceDuration || Number(serviceDuration) === order.service_duration_minutes}>
+                    disabled={updatingOrder || !serviceDuration || Number(serviceDuration) === order.service_duration_minutes}>
                     {t('Lưu')}
                   </Button>
                 </form>
@@ -335,51 +356,24 @@ function OrderDetail({ orderId, onStopDurationChanged }: { orderId: string; onSt
             )}
           </dl>
 
-          {timeline?.latest_proof_url && (
-            <div className="border-t border-slate-100 pt-3">
-              <p className="mb-2 text-xs font-medium text-slate-500">{t('Ảnh bằng chứng giao hàng (POD)')}</p>
-              <a
-                href={timeline.latest_proof_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group inline-block cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-slate-50 transition-colors hover:border-slate-300"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={timeline.latest_proof_url}
-                  alt={t('Ảnh bằng chứng giao hàng (POD)')}
-                  className="h-28 w-44 object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-                />
-                <span className="inline-flex w-full items-center justify-center gap-1 border-t border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#17766c]">
-                  {t('Mở ảnh gốc')}
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </span>
-              </a>
-            </div>
-          )}
         </section>
 
-        <section className="space-y-3 rounded-xl border border-slate-200/90 bg-white p-3.5">
-          <h3 className="text-xs font-semibold text-slate-900">{t('Thông tin COD')}</h3>
-          <dl className="grid grid-cols-2 divide-x divide-slate-100 tabular-nums sm:grid-cols-3">
-            <div className="pr-3">
-              <DetailField label={t('Tiền thu hộ')}>{amount(order.cod_amount)}</DetailField>
-            </div>
-            <div className="px-3">
-              <DetailField label={t('Trạng thái COD')}>
-                {order.cod_status && (codStatusLabel[order.cod_status] ? t(codStatusLabel[order.cod_status]) : '—')}
-              </DetailField>
-            </div>
-            <div className="col-span-2 mt-2 border-t border-slate-100 pt-2 sm:col-span-1 sm:mt-0 sm:border-t-0 sm:pl-3 sm:pt-0">
-              <DetailField label={t('Tổng tiền người nhận trả')}>{amount(order.total_amount)}</DetailField>
-            </div>
-            {order.cod_collected_at && (
-              <div className="col-span-full mt-2 border-t border-slate-100 pt-2">
-                <DetailField label={t('Thời điểm thu COD')}>{dateTime.format(new Date(order.cod_collected_at))}</DetailField>
-              </div>
-            )}
-          </dl>
-        </section>
+        {timeline ? <OrderDeliveryProof key={orderId} timeline={timeline} dateTime={dateTime} /> : (
+          <section aria-busy={timelineState.loading} className="space-y-2 rounded-xl border border-slate-200/90 bg-white p-3.5">
+            <h3 className="text-xs font-semibold text-slate-900">{t('Bằng chứng giao hàng')}</h3>
+            {timelineState.error ? (
+              <>
+                <p className="text-sm text-slate-600">{t('Không tải được bằng chứng giao hàng')}</p>
+                <Button size="sm" variant="outline" onClick={() => {
+                  setTimelineState({ loading: true, error: false });
+                  setTimelineAttempt((value) => value + 1);
+                }}>
+                  {t('Thử lại')}
+                </Button>
+              </>
+            ) : <div aria-hidden="true" className="h-10 w-48 max-w-full rounded-md bg-slate-100 motion-safe:animate-pulse" />}
+          </section>
+        )}
       </Tabs.Content>
 
       <Tabs.Content value="timeline">
@@ -402,23 +396,58 @@ function OrderDetail({ orderId, onStopDurationChanged }: { orderId: string; onSt
   );
 }
 
-export function OrderDetailModal({ orderId, orderCode, shortCode, onStopDurationChanged }: {
+export function OrderDetailsDialog({
+  orderId, orderCode, open, editing, onOpenChange, onEditingChange, onOrderUpdated, trigger,
+}: {
+  orderId: string;
+  orderCode: string;
+  open: boolean;
+  editing: boolean;
+  onOpenChange: (open: boolean) => void;
+  onEditingChange: (editing: boolean) => void;
+  onOrderUpdated?: () => void;
+  trigger?: React.ReactElement;
+}) {
+  const { t } = useLocale();
+
+  return (
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t(editing ? 'Chỉnh sửa đơn hàng' : 'Chi tiết đơn hàng')}
+      description={orderCode || orderId}
+      className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto break-words"
+      trigger={trigger}
+    >
+      {open && <OrderDetail key={orderId} orderId={orderId} editing={editing}
+        onEditingChange={onEditingChange} onOrderUpdated={onOrderUpdated} />}
+    </Modal>
+  );
+}
+
+export function OrderDetailModal({ orderId, orderCode, shortCode, onOrderUpdated }: {
   orderId: string;
   orderCode: string;
   shortCode: string;
-  onStopDurationChanged?: () => void;
+  onOrderUpdated?: () => void;
 }) {
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   return (
     <div onClick={(event) => event.stopPropagation()}>
-      <Modal
+      <OrderDetailsDialog
+        orderId={orderId}
+        orderCode={orderCode}
         open={open}
-        onOpenChange={setOpen}
-        title={t('Chi tiết đơn hàng')}
-        description={orderCode || orderId}
-        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto break-words"
+        editing={editing}
+        onEditingChange={setEditing}
+        onOrderUpdated={onOrderUpdated}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+          if (!nextOpen) setEditing(false);
+        }}
         trigger={
           <button
             type="button"
@@ -428,9 +457,7 @@ export function OrderDetailModal({ orderId, orderCode, shortCode, onStopDuration
             {shortCode}
           </button>
         }
-      >
-        {open && <OrderDetail key={orderId} orderId={orderId} onStopDurationChanged={onStopDurationChanged} />}
-      </Modal>
+      />
     </div>
   );
 }

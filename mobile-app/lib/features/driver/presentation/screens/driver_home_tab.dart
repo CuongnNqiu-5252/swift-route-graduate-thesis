@@ -7,7 +7,6 @@ import 'package:swiftroute_app/core/widgets/field_ops_widgets.dart';
 import 'package:swiftroute_app/features/driver/application/driver_provider.dart';
 import 'package:swiftroute_app/features/driver/data/models/driver_notification_model.dart';
 import 'package:swiftroute_app/features/driver/presentation/screens/driver_chat_screen.dart';
-import 'package:swiftroute_app/features/driver/presentation/screens/driver_cod_screen.dart';
 import 'package:swiftroute_app/features/driver/presentation/screens/driver_route_tab.dart';
 import 'package:swiftroute_app/features/driver/presentation/widgets/driver_notifications_sheet.dart';
 import 'package:swiftroute_app/features/driver/presentation/widgets/driver_status_card.dart';
@@ -42,15 +41,8 @@ class _DriverHomeTabState extends ConsumerState<DriverHomeTab>
       ref.read(driverProvider.notifier).refreshProfile(),
       ref.read(driverOrdersProvider.notifier).refreshOrders(),
       ref.read(driverDispatchPlansProvider.notifier).refresh(),
-      ref.read(driverCodHandoverProvider.notifier).refresh(),
       ref.read(driverNotificationsProvider.notifier).refresh(),
     ]);
-  }
-
-  void _openCod() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const DriverCodScreen()));
   }
 
   void _openNotificationsSheet(
@@ -68,7 +60,6 @@ class _DriverHomeTabState extends ConsumerState<DriverHomeTab>
       backgroundColor: Colors.transparent,
       builder: (_) => DriverNotificationsSheet(
         onNavigateToRoute: () => _tabs.animateTo(0),
-        onOpenCod: _openCod,
         onNavigateToEarnings: widget.onNavigateToEarnings,
         onNavigateToProfile: widget.onNavigateToProfile,
       ),
@@ -81,19 +72,14 @@ class _DriverHomeTabState extends ConsumerState<DriverHomeTab>
     final notificationsState = ref.watch(driverNotificationsProvider);
     final readNotificationIds = ref.watch(driverReadNotificationIdsProvider);
     final notifications = notificationsState.valueOrNull ?? const [];
-    final unreadNotificationsCount = notifications
-        .where((n) => !readNotificationIds.contains(n.id))
-        .length;
+    final hasUnread = notifications.any(
+      (n) => !readNotificationIds.contains(n.id),
+    );
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        backgroundColor: AppColors.primaryDark,
-        foregroundColor: Colors.white,
-        titleTextStyle: Theme.of(
-          context,
-        ).appBarTheme.titleTextStyle?.copyWith(color: Colors.white),
         title: const Text('Đơn hàng'),
         actions: [
           IconButton(
@@ -104,22 +90,13 @@ class _DriverHomeTabState extends ConsumerState<DriverHomeTab>
             icon: const Icon(Icons.chat_bubble_outline_rounded),
           ),
           IconButton(
-            tooltip: 'Hòm thư thông báo',
+            tooltip: hasUnread ? 'Thông báo chưa đọc' : 'Thông báo',
             onPressed: () => _openNotificationsSheet(context, notifications),
-            icon: Badge(
-              isLabelVisible: unreadNotificationsCount > 0,
-              backgroundColor: AppColors.error,
-              label: Text(
-                unreadNotificationsCount > 9
-                    ? '9+'
-                    : '$unreadNotificationsCount',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              child: const Icon(Icons.notifications_none_rounded),
+            icon: Icon(
+              hasUnread
+                  ? Icons.notifications_rounded
+                  : Icons.notifications_none_rounded,
+              color: hasUnread ? AppColors.primary : null,
             ),
           ),
           const SizedBox(width: 4),
@@ -128,9 +105,9 @@ class _DriverHomeTabState extends ConsumerState<DriverHomeTab>
       body: Column(
         children: [
           ColoredBox(
-            color: AppColors.primaryDark,
+            color: AppColors.card,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
               child: driverState.when(
                 data: (driver) => DriverStatusCard(driver: driver),
                 loading: () => const ShimmerBox(height: 72),

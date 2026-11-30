@@ -100,7 +100,6 @@ class _ActiveDeliverySpotlight extends StatelessWidget {
                           ? Icons.assignment_return_rounded
                           : Icons.two_wheeler_rounded,
                     ),
-                    if (!isReturn) CodBadge(amount: order.codAmount),
                   ],
                 ),
               ),

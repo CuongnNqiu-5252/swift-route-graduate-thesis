@@ -41,7 +41,7 @@ class _EarningsContent extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: AppColors.primaryDark,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(8),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,7 +192,7 @@ class _EarningRow extends StatelessWidget {
             height: 42,
             decoration: BoxDecoration(
               color: meta.color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(meta.icon, color: meta.color, size: 21),
           ),
@@ -284,7 +284,7 @@ class _EarningsSkeleton extends StatelessWidget {
         height: 190,
         decoration: BoxDecoration(
           color: AppColors.surfaceVariant,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(8),
         ),
       ),
       const SizedBox(height: 22),

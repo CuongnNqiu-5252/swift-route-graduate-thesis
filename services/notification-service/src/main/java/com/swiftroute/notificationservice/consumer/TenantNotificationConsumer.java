@@ -16,7 +16,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.swiftroute.notificationservice.config.TenantNotificationConfig;
+import com.swiftroute.notificationservice.config.NotificationRabbitConfig;
 import com.swiftroute.notificationservice.security.NotificationAuthorization;
 import com.swiftroute.notificationservice.service.EmailNotificationSender;
 import com.swiftroute.notificationservice.service.NotificationSseService;
@@ -50,7 +50,7 @@ public class TenantNotificationConsumer {
         this.emailSender = emailSender;
     }
 
-    @RabbitListener(queues = TenantNotificationConfig.QUEUE)
+    @RabbitListener(queues = NotificationRabbitConfig.TENANT_WORKFLOW_QUEUE)
     @Transactional
     public void receive(Message message) throws Exception {
         var p = json.readTree(message.getBody());

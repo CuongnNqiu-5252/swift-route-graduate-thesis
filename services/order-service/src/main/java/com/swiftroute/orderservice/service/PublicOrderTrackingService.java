@@ -16,7 +16,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swiftroute.orderservice.dto.response.LocationResponse;
 import com.swiftroute.orderservice.dto.response.PublicOrderTrackingResponse;
 import com.swiftroute.orderservice.dto.response.PublicTrackingMilestoneResponse;
-import com.swiftroute.orderservice.dto.response.TenantTrackingConfigResponse;
 import com.swiftroute.orderservice.entity.DeliveryAttempt;
 import com.swiftroute.orderservice.entity.Order;
 import com.swiftroute.orderservice.entity.OrderStatusHistory;
@@ -66,9 +65,6 @@ public class PublicOrderTrackingService {
             throw new AppException(ErrorCode.ORDER_NOT_FOUND);
         }
 
-        TenantTrackingConfigResponse config = tenantTrackingConfigService.getConfig(
-                order.getTenant().getId());
-
         List<PublicTrackingMilestoneResponse> milestones = new ArrayList<>();
 
         addStatusMilestones(order, milestones);
@@ -92,7 +88,7 @@ public class PublicOrderTrackingService {
                         .substring(0, 8).toUpperCase(Locale.ROOT);
 
         // Tracking information
-        Instant estimatedArrivalAt = config.isDiscloseEta()
+        Instant estimatedArrivalAt = tenantTrackingConfigService.disclosesEta(order.getTenant().getId())
                 ? resolveEstimatedArrivalAt(order)
                 : null;
 
@@ -116,8 +112,6 @@ public class PublicOrderTrackingService {
                 .packageCategory(order.getPackageCategory())
                 .packageDescription(trimToNull(order.getPackageDescription()))
                 .weightKg(order.getWeightKg())
-                .codAmount(order.getCodAmount())
-                .codStatus(order.getCodStatus())
                 .timeWindowStart(order.getTimeWindowStart())
                 .timeWindowEnd(order.getTimeWindowEnd())
                 .latestProofUrl(latestProofUrl)

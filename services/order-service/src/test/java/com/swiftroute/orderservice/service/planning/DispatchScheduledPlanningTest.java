@@ -42,7 +42,7 @@ class DispatchScheduledPlanningTest {
         var routing = mock(RoutingEngineClient.class);
         var eligibility = new PlanningEligibilityEvaluator(orders);
         var service = new DispatchOrchestrationService(tenants, orders, plans, null, null, routing,
-                eligibility, null, null, new ObjectMapper());
+                eligibility, null, null, null, new ObjectMapper());
 
         var tenant = Tenant.builder().id(UUID.randomUUID()).build();
         var firstPickup = PickupLocation.builder().id(UUID.randomUUID()).lat(10.8).lng(106.7).build();

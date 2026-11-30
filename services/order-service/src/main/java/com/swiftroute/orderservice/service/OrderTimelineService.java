@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.swiftroute.orderservice.dto.response.DeliveryProofResponse;
 import com.swiftroute.orderservice.dto.response.OrderTimelineEventResponse;
 import com.swiftroute.orderservice.dto.response.OrderTimelineResponse;
 import com.swiftroute.orderservice.entity.DeliveryAttempt;
@@ -36,13 +37,11 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class OrderTimelineService {
 
-    private static final List<String> PRIVILEGED_ROLES = List.of(
-            "SYSTEM_ADMIN", "OWNER", "TENANT_ADMIN", "OPERATOR");
-
     private final OrderRepository orderRepository;
     private final OrderStatusHistoryRepository statusHistoryRepository;
     private final DeliveryAttemptRepository deliveryAttemptRepository;
     private final DeliveryIncidentRepository deliveryIncidentRepository;
+    private final CloudinaryService images;
 
     @Transactional(readOnly = true)
     public OrderTimelineResponse getOrderTimeline(
@@ -50,16 +49,13 @@ public class OrderTimelineService {
             UUID requesterId,
             String requesterRole,
             UUID tenantIdFromContext) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
-        TenantRequestInterceptor.assertRequestTenant(order.getTenant().getId());
-        assertOrderAccess(order, requesterId, requesterRole, tenantIdFromContext);
+        Order order = accessibleOrder(orderId, requesterId, requesterRole, tenantIdFromContext);
 
         List<OrderTimelineEventResponse> events = new ArrayList<>();
         addStatusEvents(order, events);
-        String latestProofUrl = addDeliveryAttemptEvents(orderId, events);
+        List<DeliveryAttempt> attempts = deliveryAttemptRepository.findAllByOrder_IdOrderByCompletedAtDesc(orderId);
+        String latestProofUrl = addDeliveryAttemptEvents(attempts, events);
         addIncidentEvents(orderId, events);
-        addCodEvent(order, events);
 
         events.sort(Comparator
                 .comparing(OrderTimelineEventResponse::occurredAt, Comparator.nullsLast(Comparator.reverseOrder()))
@@ -77,7 +73,30 @@ public class OrderTimelineService {
                 latestProofUrl,
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
-                List.copyOf(events));
+                List.copyOf(events),
+                attempts.stream().map(DeliveryProofResponse::from).toList());
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] getDeliverySignature(UUID orderId, UUID attemptId, UUID requesterId, String requesterRole,
+            UUID tenantIdFromContext) {
+        Order order = accessibleOrder(orderId, requesterId, requesterRole, tenantIdFromContext);
+        String publicId = deliveryAttemptRepository.findByIdAndOrder_IdAndTenantId(
+                        attemptId, orderId, order.getTenant().getId())
+                .map(DeliveryAttempt::getSignaturePublicId)
+                .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
+        return images.readDeliverySignature(publicId);
+    }
+
+    private Order accessibleOrder(UUID orderId, UUID requesterId, String role, UUID tenantId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
+        TenantRequestInterceptor.assertRequestTenant(order.getTenant().getId());
+        if (tenantId != null && !tenantId.equals(order.getTenant().getId())) {
+            throw new AppException(ErrorCode.ORDER_ACCESS_DENIED);
+        }
+        assertOrderAccess(order, requesterId, role, tenantId);
+        return order;
     }
 
     private void assertOrderAccess(Order order, UUID requesterId, String requesterRole, UUID tenantIdFromContext) {
@@ -89,7 +108,7 @@ public class OrderTimelineService {
             }
             return;
         }
-        if (requesterRole != null && PRIVILEGED_ROLES.contains(requesterRole)) {
+        if ("SYSTEM_ADMIN".equalsIgnoreCase(requesterRole)) {
             return;
         }
         boolean isTenantMember = tenantIdFromContext != null
@@ -159,8 +178,7 @@ public class OrderTimelineService {
         }
     }
 
-    private String addDeliveryAttemptEvents(UUID orderId, List<OrderTimelineEventResponse> events) {
-        List<DeliveryAttempt> attempts = deliveryAttemptRepository.findAllByOrder_IdOrderByCompletedAtDesc(orderId);
+    private String addDeliveryAttemptEvents(List<DeliveryAttempt> attempts, List<OrderTimelineEventResponse> events) {
         String latestProofUrl = null;
         for (DeliveryAttempt attempt : attempts) {
             if (latestProofUrl == null && isNonBlank(attempt.getProofUrl())) {
@@ -246,32 +264,6 @@ public class OrderTimelineService {
                         resolveMeta));
             }
         }
-    }
-
-    private void addCodEvent(Order order, List<OrderTimelineEventResponse> events) {
-        if (order.getCodCollectedAt() == null) {
-            return;
-        }
-        Map<String, Object> meta = new LinkedHashMap<>();
-        meta.put("cod_amount", order.getCodAmount());
-        if (isNonBlank(order.getCodStatus())) {
-            meta.put("cod_status", order.getCodStatus());
-        }
-        events.add(new OrderTimelineEventResponse(
-                "cod-collected-" + order.getId(),
-                "COD_COLLECTED",
-                "COD",
-                "Đã thu tiền thu hộ (COD)",
-                order.getCodAmount() != null ? "Số tiền thu hộ: " + order.getCodAmount().toPlainString() + " VND" : null,
-                order.getCodStatus(),
-                null,
-                null,
-                order.getAssignedDriverId(),
-                "DRIVER",
-                null,
-                List.of(),
-                order.getCodCollectedAt(),
-                meta));
     }
 
     private static String statusTitle(String fromStatus, String toStatus) {

@@ -1,6 +1,5 @@
 package com.swiftroute.orderservice.dto.response;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -20,7 +19,6 @@ public record ReturningOrderResponse(
         String deliveryAddress,
         String pickupLocationName,
         String pickupAddress,
-        BigDecimal codAmount,
         String latestReason,
         Instant updatedAt) {
 
@@ -35,7 +33,6 @@ public record ReturningOrderResponse(
                 order.getDeliveryAddress(),
                 order.getPickupLocation() != null ? order.getPickupLocation().getName() : null,
                 order.getPickupAddress(),
-                order.getCodAmount(),
                 latestReason,
                 order.getUpdatedAt());
     }

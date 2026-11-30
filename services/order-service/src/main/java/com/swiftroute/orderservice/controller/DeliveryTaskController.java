@@ -2,6 +2,7 @@ package com.swiftroute.orderservice.controller;
 
 import java.util.UUID;
 
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -10,7 +11,9 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.swiftroute.orderservice.dto.request.UpdateDeliveryTaskRequest;
 import com.swiftroute.orderservice.entity.DeliveryTask;
@@ -39,10 +42,19 @@ public class DeliveryTaskController {
     }
 
     @Operation(summary = "Update status of an individual delivery task")
-    @PatchMapping("/{taskId}")
+    @PatchMapping(value = "/{taskId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<DeliveryTask> update(@PathVariable UUID taskId,
             @Valid @RequestBody UpdateDeliveryTaskRequest request, @RequestAttribute("authorizedUserId") UUID userId,
             @RequestAttribute("effectiveRole") String role) {
-        return ResponseEntity.ok(execution.update(taskId, userId, role, request));
+        return ResponseEntity.ok(execution.update(taskId, userId, role, request, null));
+    }
+
+    @PatchMapping(value = "/{taskId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<DeliveryTask> updateWithSignature(@PathVariable UUID taskId,
+            @Valid @RequestPart("request") UpdateDeliveryTaskRequest request,
+            @RequestPart(value = "signature", required = false) MultipartFile signature,
+            @RequestAttribute("authorizedUserId") UUID userId,
+            @RequestAttribute("effectiveRole") String role) {
+        return ResponseEntity.ok(execution.update(taskId, userId, role, request, signature));
     }
 }

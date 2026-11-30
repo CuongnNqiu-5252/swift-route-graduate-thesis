@@ -35,6 +35,7 @@ export interface Order {
   sender_name?: string;
   sender_phone?: string;
   recipient_phone?: string;
+  recipient_email?: string;
   pickup_location_id?: string;
   pickup_location_name?: string;
   pickup_address: string;
@@ -53,12 +54,13 @@ export interface Order {
   time_window_end?: string;
   assigned_driver_id?: string;
   assigned_driver_name?: string;
-  cod_amount: number;
-  cod_status?: string;
-  cod_collected_at?: string;
   total_amount?: number;
   created_at: string;
   updated_at: string;
+}
+
+export function isEditableOrderStatus(status: OrderStatus): boolean {
+  return status === 'READY_FOR_DISPATCH' || status === 'PLANNED';
 }
 
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
@@ -86,8 +88,7 @@ export const ORDER_STATUS_COLOR: Record<OrderStatus, string> = {
 export type OrderTimelineCategory =
   | 'STATUS'
   | 'DELIVERY'
-  | 'INCIDENT'
-  | 'COD';
+  | 'INCIDENT';
 
 export interface OrderTimelineEvent {
   id: string;
@@ -106,6 +107,19 @@ export interface OrderTimelineEvent {
   metadata?: Record<string, unknown>;
 }
 
+export interface DeliveryProof {
+  attempt_id: string;
+  attempt_number: number | null;
+  outcome: string;
+  actual_recipient_name: string | null;
+  has_signature: boolean;
+  photo_url: string | null;
+  notes: string | null;
+  confirmed_at: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
 export interface OrderTimeline {
   order_id: string;
   order_code: string;
@@ -117,6 +131,7 @@ export interface OrderTimeline {
   created_at: string;
   updated_at: string;
   events: OrderTimelineEvent[];
+  delivery_proofs: DeliveryProof[];
 }
 
 export interface PublicTrackingMilestone {
@@ -143,8 +158,6 @@ export interface PublicOrderTracking {
   package_category: PackageCategory;
   package_description?: string | null;
   weight_kg: number;
-  cod_amount: number;
-  cod_status?: string | null;
   time_window_start?: string | null;
   time_window_end?: string | null;
   estimated_arrival_at?: string | null;

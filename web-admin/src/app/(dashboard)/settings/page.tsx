@@ -5,6 +5,7 @@ import { useLocale } from '@/i18n/provider';
 import { useAuth } from '@/application/contexts/auth-context';
 import { AccessDeniedNotice, PermissionGuard } from '@/components/auth/permission-guard';
 import DeliveryZoneSection from '@/components/settings/delivery-zone-section';
+import { TrackingEmailSection } from '@/components/settings/tracking-email-section';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -12,8 +13,8 @@ import type { TenantSettings } from '@/domain/entities/tenant-settings.entity';
 import { tenantSettingsRepository } from '@/infrastructure/repositories/tenant-settings.repository';
 import * as Tabs from '@radix-ui/react-tabs';
 import {
-  Clock,
   Gauge,
+  Mail,
   MapPin,
   Package,
   RotateCcw,
@@ -24,27 +25,19 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
-const ROUTE_PRIORITIES = [
-  { label: 'Ưu tiên quãng đường', timeWeight: 0.2 },
-  { label: 'Cân bằng', timeWeight: 0.5 },
-  { label: 'Ưu tiên thời gian', timeWeight: 0.8 },
-] as const;
-
 export default function SettingsPage() {
   const { t } = useLocale();
-  const { hasPermission } = useAuth();
+  const { hasPermission, user } = useAuth();
   const canEdit = hasPermission('tenant:settings:manage');
   const [settings, setSettings] = useState<TenantSettings | null>(null);
-  const [timeWeight, setTimeWeight] = useState(0.5);
   const [maxOrders, setMaxOrders] = useState(5);
 
-  const [activeTab, setActiveTab] = useState<'general' | 'delivery-zone'>('general');
+  const [activeTab, setActiveTab] = useState('general');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
   const applySettingsData = useCallback((data: TenantSettings) => {
     setSettings(data);
-    setTimeWeight(data.optimization_weights.time_weight);
     setMaxOrders(data.dispatch_config.max_orders_per_driver);
   }, []);
 
@@ -84,12 +77,7 @@ export default function SettingsPage() {
     if (!canEdit || !settings) return;
     setIsSaving(true);
     try {
-      const costWeight = Number((1.0 - timeWeight).toFixed(2));
       await tenantSettingsRepository.updateSettings({
-        optimization_weights: timeWeight === settings.optimization_weights.time_weight ? settings.optimization_weights : {
-          time_weight: Number(timeWeight.toFixed(2)),
-          cost_weight: costWeight,
-        },
         dispatch_config: {
           ...settings.dispatch_config,
           max_orders_per_driver: maxOrders,
@@ -119,9 +107,6 @@ export default function SettingsPage() {
     );
   }
 
-  const costWeightPercent = Math.round((1 - timeWeight) * 100);
-  const timeWeightPercent = Math.round(timeWeight * 100);
-
   return (
     <div className="space-y-6 max-w-6xl">
       {/* Page Header */}
@@ -130,9 +115,6 @@ export default function SettingsPage() {
           <h1 className="text-2xl font-bold tracking-tight text-gray-900">
             {t("Cài đặt Doanh nghiệp & Điều phối")}
           </h1>
-          <p className="text-sm text-gray-500">
-            {t("Chọn ưu tiên lộ trình, quy tắc điều phối và vùng giao hàng.")}
-          </p>
         </div>
         {activeTab === 'general' && (
           <PermissionGuard permission="tenant:settings:manage">
@@ -160,12 +142,12 @@ export default function SettingsPage() {
 
       <Tabs.Root
         value={activeTab}
-        onValueChange={(value) => setActiveTab(value as 'general' | 'delivery-zone')}
+        onValueChange={setActiveTab}
         className="space-y-6"
       >
         <Tabs.List
           aria-label={t("Danh mục cài đặt")}
-          className="inline-flex rounded-sm border border-slate-200 bg-white p-1"
+          className="inline-flex max-w-full flex-wrap rounded-sm border border-slate-200 bg-white p-1"
         >
           <Tabs.Trigger
             value="general"
@@ -181,63 +163,16 @@ export default function SettingsPage() {
             <MapPin size={15} />
             {t("Vùng giao hàng")}
           </Tabs.Trigger>
+          {user?.tenantId && (
+            <Tabs.Trigger value="tracking-email"
+              className="inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors data-[state=active]:bg-slate-900 data-[state=active]:text-white">
+              <Mail size={15} aria-hidden="true" />
+              {t('Email theo dõi')}
+            </Tabs.Trigger>
+          )}
         </Tabs.List>
 
         <Tabs.Content value="general" className="space-y-6 focus:outline-none">
-          <Card className="border border-gray-200 shadow-sm">
-            <CardContent className="p-6 space-y-5">
-              <div>
-                <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
-                  <Sliders size={18} className="text-blue-600" />
-                  {t("Ưu tiên lộ trình")}
-                </h2>
-                <p className="text-xs text-gray-500">
-                  {t("Chọn cấu hình có sẵn hoặc chỉnh tỷ lệ giữa thời gian và quãng đường.")}
-                </p>
-              </div>
-
-              <div role="group" aria-label={t("Ưu tiên lộ trình")} className="flex flex-wrap gap-2">
-                {ROUTE_PRIORITIES.map(({ label, timeWeight: weight }) => (
-                  <Button
-                    key={label}
-                    type="button"
-                    size="sm"
-                    variant={timeWeight === weight ? 'default' : 'outline'}
-                    aria-pressed={timeWeight === weight}
-                    disabled={!canEdit || isSaving}
-                    onClick={() => setTimeWeight(weight)}
-                  >
-                    {t(label)}
-                  </Button>
-                ))}
-              </div>
-
-              <div className="space-y-3 rounded-xl border border-gray-100 bg-gray-50/60 p-5">
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm font-medium">
-                  <span className="flex items-center gap-1.5 text-blue-700">
-                    <Clock size={16} />{" "}{t("Thời gian")}{" "}{timeWeightPercent}%
-                  </span>
-                  <span className="flex items-center gap-1.5 text-emerald-700">
-                    <Gauge size={16} />{" "}{t("Quãng đường")}{" "}{costWeightPercent}%
-                  </span>
-                </div>
-
-                <input
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.01"
-                  aria-label={t("Mức ưu tiên thời gian")}
-                  aria-valuetext={`${t("Thời gian")} ${timeWeightPercent}% · ${t("Quãng đường")} ${costWeightPercent}%`}
-                  disabled={!canEdit || isSaving}
-                  value={timeWeight}
-                  onChange={(e) => setTimeWeight(parseFloat(e.target.value))}
-                  className="w-full accent-blue-600 cursor-pointer h-2 bg-gray-200 rounded-sm"
-                />
-              </div>
-            </CardContent>
-          </Card>
-
           <Card className="border border-gray-200 shadow-sm">
             <CardContent className="p-6 space-y-5">
               <div>
@@ -280,6 +215,10 @@ export default function SettingsPage() {
 
         <Tabs.Content value="delivery-zone" className="focus:outline-none">
           {activeTab === 'delivery-zone' && <DeliveryZoneSection />}
+        </Tabs.Content>
+        <Tabs.Content value="tracking-email" className="focus:outline-none">
+          {activeTab === 'tracking-email' && user?.tenantId
+            && <TrackingEmailSection key={user.tenantId} tenantId={user.tenantId} canEdit={canEdit} />}
         </Tabs.Content>
       </Tabs.Root>
     </div>

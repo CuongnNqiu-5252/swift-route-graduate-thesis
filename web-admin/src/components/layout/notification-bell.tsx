@@ -9,7 +9,6 @@ import { cn } from '@/lib/utils';
 import {
   AlertCircle,
   AlertTriangle,
-  Banknote,
   Bell,
   Building2,
   CheckCircle2,
@@ -53,8 +52,6 @@ function getItemPresentation(item: InboxNotificationDto) {
       icon = formatted.severity === 'CRITICAL' ? AlertCircle : AlertTriangle;
     } else if (formatted.category === 'DISPATCH') {
       icon = Route;
-    } else if (formatted.category === 'COD') {
-      icon = Banknote;
     } else if (item.template_code === 'order.delivery_completed.v1') {
       icon = PackageCheck;
     }
@@ -79,20 +76,6 @@ function getItemPresentation(item: InboxNotificationDto) {
       title: formatted.title,
       body: formatted.body,
       actionUrl: formatted.actionUrl || item.action_url || '/orders',
-    };
-  }
-  if (item.category === 'COD') {
-    return {
-      label: item.severity === 'HIGH' ? 'Lệch COD' : 'Bàn giao COD',
-      className:
-        item.severity === 'HIGH'
-          ? 'bg-orange-50 text-orange-800 border-orange-200'
-          : 'bg-teal-50 text-teal-800 border-teal-200',
-      icon: Banknote,
-      ctaLabel: 'Đối soát COD',
-      title: formatted.title,
-      body: formatted.body,
-      actionUrl: formatted.actionUrl || item.action_url || '/operations',
     };
   }
   if (item.category === 'DISPATCH') {
@@ -316,7 +299,7 @@ export function NotificationBell() {
                   : 'text-slate-600 hover:text-slate-900',
               )}
             >
-              {t("Giao nhận & COD")}
+              {t("Giao nhận")}
             </button>
           </div>
 
@@ -327,7 +310,7 @@ export function NotificationBell() {
                 <CheckCircle2 size={30} className="mb-2 text-emerald-500" />
                 <p className="text-sm font-medium text-gray-900">{t("Chưa có thông báo nào")}</p>
                 <p className="mt-0.5 text-xs text-gray-500">
-                  {t("Khi tài xế hoàn tất giao hàng, bàn giao COD hoặc báo sự cố, thông báo sẽ hiển thị ngay tại đây.")}
+                  {t("Khi tài xế hoàn tất giao hàng hoặc báo sự cố, thông báo sẽ hiển thị ngay tại đây.")}
                 </p>
               </div>
             ) : (
@@ -389,7 +372,7 @@ export function NotificationBell() {
               onClick={() => setIsOpen(false)}
               className="font-medium text-gray-600 hover:text-blue-600 hover:underline"
             >
-              {t("Quản lý Sự cố & COD")} &rarr;
+              {t("Quản lý Sự cố & Hoàn hàng")} &rarr;
             </Link>
           </div>
         </div>

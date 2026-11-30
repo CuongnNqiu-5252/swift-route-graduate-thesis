@@ -19,7 +19,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swiftroute.notificationservice.client.RecipientDeliveryDetailsClient;
-import com.swiftroute.notificationservice.config.RecipientDeliveryQueueConfig;
+import com.swiftroute.notificationservice.config.NotificationRabbitConfig;
 import com.swiftroute.notificationservice.service.recipient.RecipientDeliveryOutcomes;
 import com.swiftroute.notificationservice.service.recipient.RecipientDeliverySender;
 
@@ -51,7 +51,7 @@ public class RecipientDeliveryStartedConsumer {
         }
     }
 
-    @RabbitListener(queues = RecipientDeliveryQueueConfig.QUEUE, containerFactory = "recipientDeliveryListenerFactory")
+    @RabbitListener(queues = NotificationRabbitConfig.RECIPIENT_DELIVERY_QUEUE, containerFactory = "recipientDeliveryListenerFactory")
     @Transactional
     public void receive(Message message) {
         Event event = readEvent(message);
@@ -95,14 +95,14 @@ public class RecipientDeliveryStartedConsumer {
     private String compose(RecipientDeliveryDetailsClient.Details delivery) {
         String carrier = isPresent(delivery.carrierName()) ? delivery.carrierName().strip().replaceAll("\\s+", " ") : "SwiftRoute Express";
         String orderCode = delivery.orderCode().strip().replaceAll("\\s+", " ");
-        String type = delivery.eventType() == null ? RecipientDeliveryQueueConfig.DELIVERY_STARTED : delivery.eventType();
+        String type = delivery.eventType() == null ? NotificationRabbitConfig.RECIPIENT_DELIVERY_STARTED : delivery.eventType();
         String status = switch (type) {
-            case RecipientDeliveryQueueConfig.DELIVERY_COMPLETED -> " đã được giao.";
-            case RecipientDeliveryQueueConfig.DELIVERY_FAILED -> " chưa giao được.";
+            case NotificationRabbitConfig.RECIPIENT_DELIVERY_COMPLETED -> " đã được giao.";
+            case NotificationRabbitConfig.RECIPIENT_DELIVERY_FAILED -> " chưa giao được.";
             default -> " đang được giao.";
         };
         String text = "Đơn " + orderCode + " của " + carrier + status;
-        if (RecipientDeliveryQueueConfig.DELIVERY_STARTED.equals(type)
+        if (NotificationRabbitConfig.RECIPIENT_DELIVERY_STARTED.equals(type)
                 && delivery.timeWindowStart() != null && delivery.timeWindowEnd() != null) {
             text += " Khung giờ dự kiến " + WINDOW_FORMAT.format(delivery.timeWindowStart()) + " – "
                     + WINDOW_FORMAT.format(delivery.timeWindowEnd()) + ".";

@@ -8,7 +8,6 @@ import { cn } from '@/lib/utils';
 import {
   AlertTriangle,
   ArrowRight,
-  Banknote,
   CheckCircle2,
   ExternalLink,
   GitCommitHorizontal,
@@ -17,14 +16,13 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
-type CategoryFilter = 'ALL' | 'STATUS' | 'DELIVERY' | 'INCIDENT' | 'COD';
+type CategoryFilter = 'ALL' | 'STATUS' | 'DELIVERY' | 'INCIDENT';
 
 const FILTER_LABELS: Array<{ key: CategoryFilter; label: string }> = [
   { key: 'ALL', label: 'Tất cả' },
   { key: 'STATUS', label: 'Trạng thái' },
   { key: 'DELIVERY', label: 'Giao hàng' },
   { key: 'INCIDENT', label: 'Sự cố' },
-  { key: 'COD', label: 'COD' },
 ];
 
 function roleLabelKey(role?: string | null): string | null {
@@ -64,8 +62,6 @@ function eventVisual(event: OrderTimelineEvent): {
         return { icon: CheckCircle2, dotClass: 'border-teal-600 bg-teal-50 text-teal-700' };
       }
       return { icon: AlertTriangle, dotClass: 'border-amber-600 bg-amber-50 text-amber-700' };
-    case 'COD':
-      return { icon: Banknote, dotClass: 'border-emerald-600 bg-emerald-50 text-emerald-700' };
     default:
       if (event.to_status === 'DELIVERED') {
         return { icon: PackageCheck, dotClass: 'border-emerald-600 bg-emerald-50 text-emerald-700' };

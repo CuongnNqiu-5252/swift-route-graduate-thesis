@@ -2,6 +2,8 @@ package com.swiftroute.orderservice.controller;
 
 import java.util.UUID;
 
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,5 +37,19 @@ public class OrderTimelineController {
             @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenantId) {
         return ResponseEntity.ok(ApiResponse.success(
                 timelineService.getOrderTimeline(orderId, userId, userRole, tenantId)));
+    }
+
+    @GetMapping(value = "/{orderId}/delivery-attempts/{attemptId}/signature", produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<byte[]> getDeliverySignature(
+            @PathVariable UUID orderId,
+            @PathVariable UUID attemptId,
+            @RequestAttribute("authorizedUserId") UUID userId,
+            @RequestAttribute("effectiveRole") String userRole,
+            @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenantId) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(timelineService.getDeliverySignature(orderId, attemptId, userId, userRole, tenantId));
     }
 }

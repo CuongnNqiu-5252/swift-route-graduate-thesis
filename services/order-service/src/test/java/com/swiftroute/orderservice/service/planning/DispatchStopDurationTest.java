@@ -32,7 +32,7 @@ class DispatchStopDurationTest {
         var plans = mock(DispatchPlanRepository.class);
         var mapper = new ObjectMapper();
         var service = new DispatchOrchestrationService(null, null, plans, null, null, routing,
-                null, null, null, mapper);
+                null, null, null, null, mapper);
         var tenant = Tenant.builder().build();
         var draft = DispatchPlan.builder().tenant(tenant).planStatus(PlanStatus.DRAFT).build();
         var first = Order.builder().id(UUID.randomUUID()).recipientName("A")

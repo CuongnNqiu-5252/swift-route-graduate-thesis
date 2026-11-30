@@ -1,5 +1,6 @@
 package com.swiftroute.orderservice.service;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,6 +14,8 @@ import com.swiftroute.orderservice.entity.enums.TrackingEmailTrigger;
 import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.exception.ErrorCode;
 import com.swiftroute.orderservice.repository.TenantTrackingConfigRepository;
+import com.swiftroute.orderservice.service.tracking.TrackingEmailTemplateRenderer;
+import com.swiftroute.orderservice.service.tracking.TrackingEmailVariable;
 
 import lombok.RequiredArgsConstructor;
 
@@ -20,60 +23,71 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class TenantTrackingConfigService {
     private final TenantTrackingConfigRepository tenantTrackingConfigRepository;
+    private final TrackingEmailTemplateRenderer renderer;
+
+    private static final String DEFAULT_SUBJECT = "Theo dõi đơn hàng {ORDER_KEY}";
+    private static final String DEFAULT_BODY = """
+            <p>Xin chào {CONTACT_NAME},</p>
+            <p>Đơn hàng {ORDER_KEY} của bạn đã được điều phối. Theo dõi đơn tại {PUBLIC_TRACKING}.</p>
+            <p>Cảm ơn bạn,<br>{BUSINESS_NAME}</p>
+            """;
 
     @Transactional(readOnly = true)
     public TenantTrackingConfigResponse getConfig(UUID tenantId) {
-        return findConfig(tenantId)
-                .orElseThrow(() -> new AppException(ErrorCode.TENANT_NOT_FOUND));
+        return findConfig(tenantId).orElseGet(() -> toResponse(TenantTrackingConfig.builder()
+                .discloseEta(true).build()));
     }
 
     @Transactional(readOnly = true)
     public Optional<TenantTrackingConfigResponse> findConfig(UUID tenantId) {
-        return tenantTrackingConfigRepository.findById(tenantId).map(TenantTrackingConfigService::toResponse);
+        return tenantTrackingConfigRepository.findById(tenantId).map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean disclosesEta(UUID tenantId) {
+        return tenantTrackingConfigRepository.findById(tenantId)
+                .map(TenantTrackingConfig::getDiscloseEta).orElse(true);
     }
 
     @Transactional
     public TenantTrackingConfigResponse updateConfig(
             UUID tenantId,
             TenantTrackingConfigRequest request) {
-        TenantTrackingConfig config = tenantTrackingConfigRepository
-                .findById(tenantId)
-                .orElseGet(() -> defaultConfig(tenantId));
-        config = tenantTrackingConfigRepository
-                .save(TenantTrackingConfig.builder()
-                        .discloseEta(request.discloseEta())
-                        .emailTrigger(request.emailTrigger())
-                        .emailSenderName(request.emailSenderName())
-                        .emailSubject(request.emailSubject())
-                        .emailBody(request.emailBody())
-                        .build());
-        return toResponse(config);
+        TrackingEmailTrigger trigger = request.emailTrigger();
+        if (trigger != TrackingEmailTrigger.NONE && trigger != TrackingEmailTrigger.ON_DISPATCH) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Thời điểm gửi email này chưa được hỗ trợ.");
+        }
+        String sender = renderer.renderSubject(request.emailSenderName(), Map.of());
+        String subject = renderer.renderSubject(request.emailSubject(), Map.of());
+        String body = renderer.normalizeBody(request.emailBody());
+        if (body.length() > 32000) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Nội dung email vượt quá độ dài cho phép.");
+        }
+        if (trigger != TrackingEmailTrigger.NONE && (subject.isBlank() || !renderer.includesTrackingLink(body))) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR,
+                    "Nhập tiêu đề và chèn biến Liên kết theo dõi trước khi bật gửi email.");
+        }
+
+        tenantTrackingConfigRepository.upsert(tenantId, request.discloseEta(), trigger.name(), sender, subject, body);
+        return TenantTrackingConfigResponse.builder().discloseEta(request.discloseEta()).emailTrigger(trigger)
+                .emailSenderName(sender).emailSubject(subject).emailBody(body).build();
     }
 
-    private static TenantTrackingConfigResponse toResponse(TenantTrackingConfig config) {
+    public EmailPreview preview(TenantTrackingConfigRequest draft) {
+        var sample = TrackingEmailVariable.examples();
+        return new EmailPreview(renderer.renderSubject(draft.emailSubject(), sample),
+                renderer.renderBody(draft.emailBody(), sample));
+    }
+
+    public record EmailPreview(String subject, String body) {}
+
+    private TenantTrackingConfigResponse toResponse(TenantTrackingConfig config) {
         return TenantTrackingConfigResponse.builder()
                 .discloseEta(config.getDiscloseEta())
-                .emailTrigger(config.getEmailTrigger())
-                .emailSenderName(config.getEmailSenderName())
-                .emailSubject(config.getEmailSubject())
-                .emailBody(config.getEmailBody())
+                .emailTrigger(config.getEmailTrigger() == null ? TrackingEmailTrigger.NONE : config.getEmailTrigger())
+                .emailSenderName(config.getEmailSenderName() == null ? "SwiftRoute" : config.getEmailSenderName())
+                .emailSubject(config.getEmailSubject() == null ? DEFAULT_SUBJECT : config.getEmailSubject())
+                .emailBody(renderer.normalizeBody(config.getEmailBody() == null ? DEFAULT_BODY : config.getEmailBody()))
                 .build();
-    }
-
-    private TenantTrackingConfig defaultConfig(UUID tenantId) {
-        TenantTrackingConfig config = TenantTrackingConfig.builder()
-                .tenantId(tenantId)
-                .discloseEta(true)
-                .emailSubject("Track your order {ORDER_KEY}")
-                .emailTrigger(TrackingEmailTrigger.NONE)
-                .emailSenderName("SwiftRoute")
-                .emailBody("""
-                        <p>Dear {CONTACT_NAME},</p>
-                        <p>You can track your order at:</p>
-                        <p>{PUBLIC_TRACKING}</p>
-                        <p>Thank you!</p>
-                        """)
-                .build();
-        return config;
     }
 }

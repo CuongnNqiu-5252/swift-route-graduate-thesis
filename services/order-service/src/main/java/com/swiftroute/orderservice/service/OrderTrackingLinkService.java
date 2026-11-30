@@ -1,6 +1,7 @@
 package com.swiftroute.orderservice.service;
 
 import java.time.OffsetDateTime;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -35,21 +36,19 @@ public class OrderTrackingLinkService {
     public OrderTrackingLink getOrCreateLink(
             UUID tenantId,
             UUID orderId) {
+        return findOrCreateActiveLink(tenantId, orderId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.CONFLICT, "Tracking link is no longer active"));
+    }
+
+    @Transactional
+    public Optional<OrderTrackingLink> findOrCreateActiveLink(UUID tenantId, UUID orderId) {
         orderRepository
                 .findByIdAndTenantIdForUpdate(orderId, tenantId)
                 .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
 
         return orderTrackingLinkRepository.findByOrderId(orderId)
-                .map(link -> {
-                    if (!isActive(link)) {
-                        throw new ResponseStatusException(
-                                HttpStatus.CONFLICT,
-                                "Tracking link is no longer active");
-                    }
-
-                    return link;
-                })
-                .orElseGet(() -> createLink(orderId));
+                .or(() -> Optional.of(createLink(orderId)))
+                .filter(this::isActive);
     }
 
     private OrderTrackingLink createLink(UUID orderId) {
@@ -68,7 +67,7 @@ public class OrderTrackingLinkService {
         String token = tokenService.generateToken(
                 link.getTrackingId());
 
-        return trackingBaseUrl + "/" + token;
+        return trackingBaseUrl.replaceFirst("/+$", "") + "/" + token;
     }
 
     @Transactional(readOnly = true)
@@ -77,15 +76,13 @@ public class OrderTrackingLinkService {
 
         return orderTrackingLinkRepository.findById(trackingId)
                 .filter(this::isActive)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Invalid tracking link"));
+                .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
     }
 
     public boolean isActive(OrderTrackingLink link) {
         return link.getRevokedAt() == null
-                && link.getExpiresAt().isAfter(
-                        OffsetDateTime.now());
+                && link.getExpiresAt() != null
+                && link.getExpiresAt().isAfter(OffsetDateTime.now());
     }
 
     @Transactional

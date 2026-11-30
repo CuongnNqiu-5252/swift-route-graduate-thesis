@@ -23,21 +23,18 @@ public enum ErrorCode {
     VALIDATION_ERROR(400, "Dữ liệu đầu vào không hợp lệ", HttpStatus.BAD_REQUEST),
     INVALID_EVIDENCE_FILE(400, "Tệp bằng chứng phải là ảnh JPEG, PNG hoặc WebP và không vượt quá 10 MB", HttpStatus.BAD_REQUEST),
     EVIDENCE_STORAGE_UNAVAILABLE(503, "Kho lưu trữ bằng chứng chưa sẵn sàng, vui lòng thử lại sau", HttpStatus.SERVICE_UNAVAILABLE),
+    DELIVERY_PROOF_NOTE_REQUIRED(400, "Vui lòng nhập ghi chú giao hàng.", HttpStatus.BAD_REQUEST),
+    DELIVERY_PROOF_PHOTO_REQUIRED(400, "Vui lòng đính kèm ảnh bằng chứng giao hàng.", HttpStatus.BAD_REQUEST),
+    DELIVERY_PROOF_SIGNATURE_REQUIRED(400, "Vui lòng thu thập chữ ký người nhận.", HttpStatus.BAD_REQUEST),
+    DELIVERY_PROOF_SIGNATURE_INVALID(400, "Chữ ký phải là ảnh PNG hợp lệ và không vượt quá 1 MB.", HttpStatus.BAD_REQUEST),
+    DELIVERY_PROOF_RECIPIENT_INVALID(400, "Vui lòng nhập tên người nhận thực tế, tối đa 100 ký tự.", HttpStatus.BAD_REQUEST),
+    DELIVERY_PROOF_LOCATION_INVALID(400, "Vui lòng cung cấp vị trí xác nhận giao hàng hợp lệ.", HttpStatus.BAD_REQUEST),
 
     // ===== Lỗi nghiệp vụ Order =====
     ORDER_NOT_FOUND(404, "Không tìm thấy đơn hàng", HttpStatus.NOT_FOUND),
     INVALID_ORDER_STATUS(400, "Trạng thái đơn hàng không hợp lệ hoặc không thể chuyển đổi", HttpStatus.BAD_REQUEST),
     ORDER_ALREADY_CANCELLED(400, "Đơn hàng đã bị huỷ, không thể cập nhật", HttpStatus.BAD_REQUEST),
     ORDER_ACCESS_DENIED(403, "Bạn không có quyền truy cập đơn hàng này", HttpStatus.FORBIDDEN),
-
-    // ===== Payment / COD Ledger =====
-    PAYMENT_NOT_FOUND(404, "Không tìm thấy nghĩa vụ thanh toán COD", HttpStatus.NOT_FOUND),
-    COD_COLLECTION_NOT_FOUND(404, "Không tìm thấy khoản thu COD", HttpStatus.NOT_FOUND),
-    COD_HANDOVER_NOT_FOUND(404, "Không tìm thấy phiếu bàn giao COD", HttpStatus.NOT_FOUND),
-    COD_DISPUTE_NOT_FOUND(404, "Không tìm thấy chênh lệch COD", HttpStatus.NOT_FOUND),
-    INVALID_COD_HANDOVER(409, "Phiếu bàn giao COD không hợp lệ hoặc đã được xử lý", HttpStatus.CONFLICT),
-    INVALID_COD_DISPUTE(409, "Chênh lệch COD không còn ở trạng thái có thể xử lý", HttpStatus.CONFLICT),
-    COD_REASON_REQUIRED(400, "Cần nhập lý do khi số tiền COD không khớp", HttpStatus.BAD_REQUEST),
 
     // ===== Lỗi nghiệp vụ Tenant =====
     TENANT_NOT_FOUND(404, "Doanh nghiệp không tồn tại", HttpStatus.NOT_FOUND),

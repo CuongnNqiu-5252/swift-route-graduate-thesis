@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.swiftroute.notificationservice.config.TenantNotificationConfig;
+import com.swiftroute.notificationservice.config.NotificationRabbitConfig;
 import com.swiftroute.notificationservice.service.NotificationSseService;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
@@ -35,7 +35,7 @@ public class PlatformAuditConsumer {
         try {
             if (message.getBody().length > 4096) throw new IllegalArgumentException("Oversized signal");
             var payload = json.readTree(message.getBody());
-            if (payload == null || !TenantNotificationConfig.PLATFORM_AUDIT_EVENT.equals(payload.path("event_type").asText())) return;
+            if (payload == null || !NotificationRabbitConfig.PLATFORM_AUDIT_EVENT.equals(payload.path("event_type").asText())) return;
             UUID id = UUID.fromString(payload.path("audit_id").asText());
             sse.broadcastPlatform("platform-audit", Map.of("audit_id", id.toString()));
         } catch (IllegalArgumentException | JsonProcessingException malformed) {

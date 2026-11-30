@@ -1,9 +1,12 @@
 'use client';
 
+import { useAuth } from '@/application/contexts/auth-context';
 import { Button } from '@/components/ui/button';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+import { CustomSelect } from '@/components/ui/select';
 import { Driver } from '@/domain/entities/driver.entity';
 import {
+  isEditableOrderStatus,
   Order,
   ORDER_PRIORITY_BADGE,
   ORDER_PRIORITY_LABEL,
@@ -20,9 +23,9 @@ import {
   type SortingState,
   useReactTable,
 } from '@tanstack/react-table';
-import { ArrowDown, ArrowUp, ArrowUpDown, MapPin, Navigation } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { OrderDetailModal } from './order-detail-modal';
+import { ArrowDown, ArrowUp, ArrowUpDown, MapPin, Navigation, Pencil } from 'lucide-react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { OrderDetailsDialog } from './order-detail-modal';
 import { OrderPaginationBar } from './order-pagination-bar';
 import { OrderStatusBadge } from './order-status-badge';
 
@@ -46,7 +49,7 @@ interface OrderTableProps {
   orders: Order[];
   isLoading: boolean;
   onCancelOrder?: (orderId: string, reason?: string) => void | boolean | Promise<void | boolean>;
-  onStopDurationChanged?: () => void;
+  onOrderUpdated?: () => void;
   onUpdatePriority?: (orderId: string, priority: OrderPriority) => void | Promise<void>;
   planningSelection?: OrderPlanningSelection;
   drivers?: Driver[];
@@ -78,7 +81,7 @@ export function OrderTable({
   isLoading,
   onCancelOrder,
   onUpdatePriority,
-  onStopDurationChanged,
+  onOrderUpdated,
   planningSelection,
   drivers = [],
   selectedId,
@@ -89,8 +92,17 @@ export function OrderTable({
   onSortChange,
   pagination,
 }: OrderTableProps) {
-  const { t, intlLocale } = useLocale();
+  const { t } = useLocale();
+  const { hasPermission } = useAuth();
+  const canEditOrders = Boolean(showOrderDetails && hasPermission('order:create'));
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
+  const [activeOrder, setActiveOrder] = useState<{ id: string; code: string; editing: boolean } | null>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+
+  const openOrder = useCallback((order: Order, editing: boolean, trigger: HTMLElement | null) => {
+    returnFocus.current = trigger;
+    setActiveOrder({ id: order.id, code: order.order_code, editing });
+  }, []);
 
   const driverByKey = useMemo(() => {
     const map = new Map<string, Driver>();
@@ -190,7 +202,18 @@ export function OrderTable({
           return (
             <div className="whitespace-nowrap">
               {showOrderDetails ? (
-                <OrderDetailModal orderId={order.id} orderCode={order.order_code} shortCode={shortCode} onStopDurationChanged={onStopDurationChanged} />
+                <button
+                  type="button"
+                  data-order-details
+                  className="rounded-sm font-mono text-sm font-semibold text-blue-700 underline decoration-blue-300 underline-offset-4 hover:text-blue-900"
+                  aria-label={`${t('Chi tiết đơn hàng')} ${order.order_code || order.id}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openOrder(order, false, event.currentTarget);
+                  }}
+                >
+                  {shortCode}
+                </button>
               ) : (
                 <div className="font-mono text-sm font-semibold text-slate-900" title={order.order_code}>
                   {shortCode}
@@ -260,18 +283,17 @@ export function OrderTable({
               </div>
               <div onClick={(event) => event.stopPropagation()}>
                 {canEditPriority ? (
-                  <select
+                  <CustomSelect
                     aria-label={`${t('Mức độ ưu tiên')} ${formatShortOrderCode(order.order_code, order.id)}`}
+                    size="sm"
                     value={currentPriority}
-                    onChange={(event) => void onUpdatePriority?.(order.id, event.target.value as OrderPriority)}
-                    className={`h-6 cursor-pointer rounded-md px-1.5 text-[11px] font-semibold focus-visible:outline-2 focus-visible:outline-blue-600 ${ORDER_PRIORITY_BADGE[currentPriority]}`}
-                  >
-                    {(['NORMAL', 'HIGH', 'URGENT'] as OrderPriority[]).map((item) => (
-                      <option key={item} value={item} className="bg-white text-slate-900">
-                        {t(ORDER_PRIORITY_LABEL[item])}
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={(value) => void onUpdatePriority?.(order.id, value as OrderPriority)}
+                    options={(['NORMAL', 'HIGH', 'URGENT'] as OrderPriority[]).map((item) => ({
+                      value: item,
+                      label: t(ORDER_PRIORITY_LABEL[item]),
+                    }))}
+                    className={`h-6 w-auto min-w-[6.5rem] border-transparent px-2 text-[11px] font-semibold shadow-none ${ORDER_PRIORITY_BADGE[currentPriority]}`}
+                  />
                 ) : (
                   <span className={`inline-block rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${ORDER_PRIORITY_BADGE[currentPriority]}`}>
                     {t(ORDER_PRIORITY_LABEL[currentPriority])}
@@ -302,26 +324,18 @@ export function OrderTable({
           );
         },
       }),
-      columnHelper.accessor('cod_amount', {
-        header: () => <span>{t('Hàng & COD')}</span>,
+      columnHelper.accessor('weight_kg', {
+        header: () => <span>{t('Khối lượng')}</span>,
         cell: (info) => {
           const order = info.row.original;
-          const codAmount = Number(order.cod_amount ?? 0);
           return (
             <div className="whitespace-nowrap tabular-nums">
               <div className="text-xs font-medium text-slate-700">{order.weight_kg} kg</div>
-              {codAmount > 0 ? (
-                <div className="mt-0.5 text-xs font-semibold text-emerald-700">
-                  COD {new Intl.NumberFormat(intlLocale).format(codAmount)} ₫
-                </div>
-              ) : (
-                <div className="mt-0.5 text-[11px] text-slate-400">{t('Không COD')}</div>
-              )}
             </div>
           );
         },
       }),
-      ...(onCancelOrder || onViewRoute
+      ...(canEditOrders || onCancelOrder || onViewRoute
         ? [
           columnHelper.display({
             id: 'actions',
@@ -348,6 +362,15 @@ export function OrderTable({
                       {isSelected ? t('Đang xem') : t('Lộ trình')}
                     </Button>
                   )}
+                  {canEditOrders && isEditableOrderStatus(order.status) && (
+                    <Button type="button" size="sm" variant="outline"
+                      className="h-8 px-2.5 text-xs font-medium"
+                      aria-label={`${t('Chỉnh sửa đơn hàng')} ${shortCode}`}
+                      onClick={(event) => openOrder(order, true, event.currentTarget)}>
+                      <Pencil size={13} aria-hidden="true" />
+                      {t('Chỉnh sửa')}
+                    </Button>
+                  )}
                   {onCancelOrder && canCancel && (
                     <Button
                       size="sm"
@@ -367,14 +390,14 @@ export function OrderTable({
     ];
     return list;
   }, [
+    canEditOrders,
     driverByKey,
-    intlLocale,
     onCancelOrder,
     onUpdatePriority,
-    onStopDurationChanged,
     orders,
     onSortChange,
     onViewRoute,
+    openOrder,
     planningSelection,
     selectedId,
     showOrderDetails,
@@ -420,6 +443,21 @@ export function OrderTable({
 
   return (
     <div>
+      {activeOrder && (
+        <OrderDetailsDialog
+          orderId={activeOrder.id}
+          orderCode={activeOrder.code}
+          open
+          editing={activeOrder.editing}
+          onOpenChange={(open) => {
+            if (open) return;
+            setActiveOrder(null);
+            window.requestAnimationFrame(() => returnFocus.current?.focus());
+          }}
+          onEditingChange={(editing) => setActiveOrder((current) => current && { ...current, editing })}
+          onOrderUpdated={onOrderUpdated}
+        />
+      )}
       {cancelTarget && (
         <ConfirmationDialog
           title={t('Huỷ đơn hàng')}
@@ -469,8 +507,14 @@ export function OrderTable({
                 return (
                   <tr
                     key={row.id}
-                    onClick={() => onViewRoute?.(order)}
-                    className={`transition-colors ${onViewRoute ? 'cursor-pointer' : ''
+                    onClick={(event) => {
+                      if (onViewRoute) {
+                        onViewRoute(order);
+                      } else if (showOrderDetails) {
+                        openOrder(order, false, event.currentTarget.querySelector<HTMLButtonElement>('[data-order-details]'));
+                      }
+                    }}
+                    className={`transition-colors ${onViewRoute || showOrderDetails ? 'cursor-pointer' : ''
                       } ${isSelected ? 'bg-blue-50/75 hover:bg-blue-50' : 'hover:bg-slate-50/90'}`}
                   >
                     {row.getVisibleCells().map((cell) => (

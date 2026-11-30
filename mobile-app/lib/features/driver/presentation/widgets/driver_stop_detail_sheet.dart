@@ -1,18 +1,16 @@
-// features/driver/presentation/widgets/driver_stop_detail_sheet.dart
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swiftroute_app/core/theme/app_colors.dart';
-import 'package:swiftroute_app/core/theme/app_theme.dart';
 import 'package:swiftroute_app/core/utils/formatters.dart';
-import 'package:swiftroute_app/core/widgets/field_ops_widgets.dart';
-import 'package:swiftroute_app/features/driver/presentation/screens/driver_navigation_screen.dart';
+import 'package:swiftroute_app/features/driver/application/driver_route_work.dart';
 import 'package:swiftroute_app/features/driver/presentation/widgets/driver_delivery_pod_sheet.dart';
 import 'package:swiftroute_app/features/driver/presentation/widgets/driver_incident_sheet.dart';
+import 'package:swiftroute_app/features/driver/presentation/widgets/driver_plan_map.dart';
 import 'package:swiftroute_app/features/order/data/models/order_model.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-/// Waybill detail sheet for a customer delivery stop (D06).
-class DriverStopDetailSheet extends ConsumerStatefulWidget {
+class DriverStopDetailSheet extends StatelessWidget {
   const DriverStopDetailSheet({
     super.key,
     required this.order,
@@ -26,227 +24,263 @@ class DriverStopDetailSheet extends ConsumerStatefulWidget {
     BuildContext context, {
     required OrderModel order,
     required int? sequenceNumber,
-  }) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) =>
-          DriverStopDetailSheet(order: order, sequenceNumber: sequenceNumber),
-    );
-  }
-
-  @override
-  ConsumerState<DriverStopDetailSheet> createState() =>
-      _DriverStopDetailSheetState();
-}
-
-class _DriverStopDetailSheetState extends ConsumerState<DriverStopDetailSheet> {
-  OrderModel get _order => widget.order;
-
-  void _showSnack(String message, {Color? color}) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message), backgroundColor: color));
-  }
-
-  Future<void> _completeDelivery() async {
-    final done = await DriverDeliveryPodSheet.show(context, _order);
-    if (!done || !mounted) return;
-    Navigator.of(context).pop();
-    _showSnack('Đã giao xong ${_order.displayCode}.', color: AppColors.success);
-  }
-
-  Future<void> _reportIncident() async {
-    await DriverIncidentSheet.show(context, _order);
-    if (mounted) Navigator.of(context).pop();
-  }
-
-  void _openMap() {
-    Navigator.of(context).pop();
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => DriverNavigationScreen(order: _order)),
-    );
-  }
+  }) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (_) =>
+        DriverStopDetailSheet(order: order, sequenceNumber: sequenceNumber),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final order = _order;
-    final status =
-        order.deliveryTaskStatus ?? DeliveryTaskStatus.outForDelivery;
-    final isClosed =
-        status == DeliveryTaskStatus.completed ||
-        status == DeliveryTaskStatus.failed ||
-        status == DeliveryTaskStatus.cancelled;
-    final bottom = MediaQuery.paddingOf(context).bottom;
-
-    final placeTitle = order.recipientName?.trim().isNotEmpty == true
-        ? order.recipientName!.trim()
-        : 'Khách nhận hàng';
-
     return ConstrainedBox(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.82,
       ),
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottom),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: _StopDetails(order: order, sequenceNumber: sequenceNumber),
+        ),
+      ),
+    );
+  }
+}
+
+class DriverStopDetailsScreen extends ConsumerWidget {
+  const DriverStopDetailsScreen({
+    super.key,
+    required this.order,
+    this.sequenceNumber,
+  });
+
+  final OrderModel order;
+  final int? sequenceNumber;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current =
+        ref.watch(driverRouteWorkProvider).latestFor(order) ?? order;
+    final position = ref.watch(driverMapPositionProvider);
+    return Scaffold(
+      appBar: AppBar(title: Text(current.displayCode)),
+      body: SafeArea(
+        top: false,
+        child: ListView(
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(99),
-                ),
+            SizedBox(
+              height: (MediaQuery.sizeOf(context).height * 0.34).clamp(
+                184.0,
+                340.0,
+              ),
+              child: DriverPlanMap(
+                stops: [current],
+                selectedId: current.id,
+                driverPosition: position,
               ),
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: switch (widget.sequenceNumber) {
-                    final number? => Text(
-                      '$number',
-                      style: AppTheme.numStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                    null => const Icon(
-                      Icons.local_shipping_outlined,
-                      size: 18,
-                      color: Colors.white,
-                    ),
-                  },
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    order.displayCode,
-                    style: AppTheme.numStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                StatusPill(
-                  label: status.displayName,
-                  foreground: AppColors.primaryDark,
-                  background: AppColors.primarySoft,
-                  borderColor: AppColors.primaryBorder,
-                ),
-              ],
+            _StopDetails(order: current, sequenceNumber: sequenceNumber),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StopDetails extends ConsumerWidget {
+  const _StopDetails({required this.order, required this.sequenceNumber});
+
+  final OrderModel order;
+  final int? sequenceNumber;
+
+  Future<void> _openDirections(BuildContext context, OrderModel stop) async {
+    final point = DriverRouteWork.stopPosition(stop);
+    final address = point == null
+        ? (stop.isReturnTask ? stop.pickupAddress : stop.deliveryAddress).trim()
+        : '${point.latitude},${point.longitude}';
+    if (address.isEmpty) return;
+    final encodedAddress = Uri.encodeComponent(address);
+    final appUri = kIsWeb
+        ? null
+        : switch (defaultTargetPlatform) {
+            TargetPlatform.android => Uri.parse(
+              'google.navigation:q=$encodedAddress',
             ),
-            const SizedBox(height: 18),
+            TargetPlatform.iOS => Uri.parse(
+              'comgooglemaps://?daddr=$encodedAddress&directionsmode=driving',
+            ),
+            _ => null,
+          };
+    final uri = Uri.https('www.google.com', '/maps/dir/', {
+      'api': '1',
+      'destination': address,
+      'dir_action': 'navigate',
+    });
+    for (final target in [?appUri, uri]) {
+      try {
+        if (await launchUrl(target, mode: LaunchMode.externalApplication)) {
+          return;
+        }
+      } catch (_) {}
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không mở được Google Maps.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final work = ref.watch(driverRouteWorkProvider);
+    final liveStop = work.latestFor(order);
+    final stop = liveStop ?? order;
+    final plan = stop.isReturnTask ? null : work.planFor(stop.id);
+    final active =
+        liveStop != null &&
+        DriverRouteWork.canDeliver(stop) &&
+        work.activeStop?.id == stop.id;
+    final canOverride =
+        liveStop != null &&
+        !active &&
+        plan != null &&
+        DriverRouteWork.canDeliver(stop);
+    final returning =
+        stop.isReturnTask &&
+        liveStop?.deliveryTaskStatus == DeliveryTaskStatus.outForDelivery;
+    final delivered = stop.deliveryTaskStatus == DeliveryTaskStatus.completed;
+    final arrival = plan?.arrivalFor(stop.id);
+    final name = stop.recipientName?.trim();
+    final theme = Theme.of(context);
+    final address = stop.isReturnTask
+        ? stop.pickupAddress
+        : stop.deliveryAddress;
+    final hasDirections =
+        address.trim().isNotEmpty || DriverRouteWork.stopPosition(stop) != null;
+    final rank = plan?.orderedStopIds.indexOf(stop.id);
+    final sequence = rank != null && rank >= 0 ? rank + 1 : sequenceNumber;
+
+    return ColoredBox(
+      color: AppColors.card,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Text(
-              placeTitle,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                height: 1.25,
+              [
+                if (sequence != null) 'Điểm $sequence',
+                if (active)
+                  'Đang giao'
+                else if (returning)
+                  'Đang hoàn hàng'
+                else if (delivered)
+                  stop.isReturnTask ? 'Đã hoàn hàng' : 'Đã giao'
+                else if (DriverRouteWork.canDeliver(stop))
+                  'Chờ giao'
+                else if (stop.deliveryTaskStatus case final status?)
+                  status.displayName,
+              ].join(' · '),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: delivered ? AppColors.success : AppColors.textSecondary,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 5),
             Text(
-              order.deliveryAddress,
-              style: const TextStyle(
-                fontSize: 14.5,
-                height: 1.4,
-                color: AppColors.textSecondary,
+              name?.isNotEmpty == true ? name! : stop.displayCode,
+              style: theme.textTheme.titleLarge,
+            ),
+            if (arrival != null && !delivered) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Dự kiến đến ${AppFormatters.time(arrival)}',
+                style: theme.textTheme.bodyMedium,
               ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: PhoneCallButton(
-                    phone: order.recipientPhone,
-                    label: 'Gọi khách',
+            ],
+            if (active || canOverride || returning) const SizedBox(height: 16),
+            if (active || returning)
+              OverflowBar(
+                alignment: MainAxisAlignment.start,
+                overflowAlignment: OverflowBarAlignment.start,
+                spacing: 8,
+                overflowSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: hasDirections
+                        ? () => _openDirections(context, stop)
+                        : null,
+                    icon: const Icon(Icons.navigation_outlined),
+                    label: const Text('Chỉ đường'),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _openMap,
-                    icon: const Icon(Icons.navigation_rounded, size: 18),
-                    label: const Text('Dẫn đường'),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      if (await DriverDeliveryPodSheet.show(context, stop) &&
+                          context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              returning
+                                  ? 'Đã ghi nhận hoàn hàng ${stop.displayCode}.'
+                                  : 'Đã ghi nhận giao xong ${stop.displayCode}.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.check_rounded),
+                    label: Text(returning ? 'hoàn hàng' : 'Hoàn thành'),
                   ),
-                ),
-              ],
-            ),
+                ],
+              )
+            else if (canOverride)
+              FilledButton.icon(
+                onPressed: () {
+                  final selection = ref.read(
+                    driverStopOverridesProvider.notifier,
+                  );
+                  selection.state = {plan.planId: stop.id};
+                },
+                icon: const Icon(Icons.swap_vert_rounded),
+                label: const Text('Ghi đè'),
+              ),
             const SizedBox(height: 16),
-            const Divider(),
-            const SizedBox(height: 12),
             _InfoRow(
-              icon: Icons.schedule_rounded,
-              label: 'Khung giờ giao',
-              value: AppFormatters.timeWindow(
-                order.timeWindowStart,
-                order.timeWindowEnd,
-              ),
+              label: stop.isReturnTask ? 'Địa chỉ trả hàng' : 'Địa chỉ giao',
+              value: address,
             ),
-            _InfoRow(
-              icon: Icons.inventory_2_outlined,
-              label: 'Kiện hàng',
-              value: '1 kiện · ${order.weightKg.toStringAsFixed(1)} kg',
-            ),
-            if (order.packageDescription?.trim().isNotEmpty == true)
+            if (!stop.isReturnTask &&
+                stop.recipientPhone?.trim().isNotEmpty == true)
               _InfoRow(
-                icon: Icons.description_outlined,
-                label: 'Mô tả',
-                value: order.packageDescription!.trim(),
+                label: 'Điện thoại',
+                value: stop.recipientPhone!.trim(),
+                onTap: () =>
+                    AppFormatters.callPhone(context, stop.recipientPhone),
               ),
-            if (order.notes?.trim().isNotEmpty == true)
+            if (stop.timeWindowStart != null && stop.timeWindowEnd != null)
               _InfoRow(
-                icon: Icons.sticky_note_2_outlined,
-                label: 'Ghi chú',
-                value: order.notes!.trim(),
-                emphasize: true,
-              ),
-            const SizedBox(height: 4),
-            CodBadge(amount: order.codAmount, large: true),
-            if (!isClosed) ...[
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: FilledButton.icon(
-                  onPressed: _completeDelivery,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.success,
-                  ),
-                  icon: const Icon(Icons.check_circle_rounded, size: 22),
-                  label: const Text(
-                    'Giao xong',
-                    style: TextStyle(fontSize: 16),
-                  ),
+                label: 'Khung giờ giao',
+                value: AppFormatters.timeWindow(
+                  stop.timeWindowStart,
+                  stop.timeWindowEnd,
                 ),
               ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
+            if (stop.weightKg > 0)
+              _InfoRow(label: 'Khối lượng', value: '${stop.weightKg} kg'),
+            if (stop.packageDescription?.trim().isNotEmpty == true)
+              _InfoRow(label: 'Mô tả', value: stop.packageDescription!.trim()),
+            if (stop.notes?.trim().isNotEmpty == true)
+              _InfoRow(label: 'Ghi chú', value: stop.notes!.trim()),
+            if (active || returning)
+              Align(
+                alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  onPressed: _reportIncident,
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.error,
-                    minimumSize: const Size.fromHeight(48),
-                  ),
-                  icon: const Icon(Icons.report_problem_outlined, size: 18),
+                  onPressed: () => DriverIncidentSheet.show(context, stop),
+                  icon: const Icon(Icons.report_problem_outlined),
                   label: const Text('Báo sự cố'),
                 ),
               ),
-            ],
           ],
         ),
       ),
@@ -255,49 +289,41 @@ class _DriverStopDetailSheetState extends ConsumerState<DriverStopDetailSheet> {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.emphasize = false,
-  });
+  const _InfoRow({required this.label, required this.value, this.onTap});
 
-  final IconData icon;
   final String label;
   final String value;
-  final bool emphasize;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18, color: AppColors.textSecondary),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 104,
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 13.5,
-                color: AppColors.textSecondary,
-              ),
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 1),
+        InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: theme.textTheme.bodySmall),
+                const SizedBox(height: 3),
+                Text(
+                  value,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: onTap == null
+                        ? AppColors.textPrimary
+                        : AppColors.primary,
+                  ),
+                ),
+              ],
             ),
           ),
-          Expanded(
-            child: Text(
-              value,
-              style: AppTheme.numStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: emphasize ? AppColors.warning : AppColors.textPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

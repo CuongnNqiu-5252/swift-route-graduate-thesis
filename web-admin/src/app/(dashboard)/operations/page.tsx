@@ -14,7 +14,6 @@ import { memberRepository } from '@/infrastructure/repositories/member.repositor
 import {
   AlertOctagon,
   AlertTriangle,
-  Banknote,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -27,7 +26,6 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { OperationsWeatherRisks } from '@/components/dispatch/route-weather-risk';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { CustomSelect } from '@/components/ui/select';
@@ -41,26 +39,8 @@ import {
   type ReturningOrderDto,
 } from '@/infrastructure/repositories/operations.repository';
 
-type TabKey = 'incidents' | 'returns' | 'cod';
+type TabKey = 'incidents' | 'returns';
 type ReturnModalAction = 'CONFIRM_RETURN' | 'REQUEUE_DISPATCH';
-
-type CodItem = {
-  id: string;
-  driver_id: string;
-  ledger_total: number;
-  declared_amount: number;
-  order_count: number;
-  order_codes: string[];
-  notes: string | null;
-  declared_at: string;
-};
-
-const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-
-type CodVarianceResolution = 'DRIVER_RESPONSIBLE' | 'BUSINESS_ADJUSTMENT' | 'OTHER';
-
-const formatVnd = (amount: number, locale: string) =>
-  new Intl.NumberFormat(locale, { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(amount);
 
 const formatDate = (isoStr: string | null | undefined, locale: string) => {
   if (!isoStr) return '—';
@@ -105,7 +85,6 @@ const returningOrderStatusBadge = (status: ReturningOrderDto['status'], t: Trans
 
 export default function OperationsPage() {
   const { t, intlLocale } = useLocale();
-  const formatCurrency = (amount: number) => formatVnd(amount, intlLocale);
   const { user } = useAuth();
   const [memberDirectory, setMemberDirectory] = useState<{ tenantId: string; members: TenantMember[] }>();
   const tenantId = user?.tenantId;
@@ -132,17 +111,16 @@ export default function OperationsPage() {
 
   const [incidents, setIncidents] = useState<IncidentDto[]>([]);
   const [returningOrders, setReturningOrders] = useState<ReturningOrderDto[]>([]);
-  const [codList, setCodList] = useState<CodItem[]>([]);
-  const [codDrivers, setCodDrivers] = useState<Driver[]>([]);
+  const [drivers, setDrivers] = useState<Driver[]>([]);
 
   const personDirectory = useMemo(
     () =>
       buildOperationsPersonDirectory(
-        codDrivers,
+        drivers,
         memberDirectory && memberDirectory.tenantId === tenantId ? memberDirectory.members : [],
         user,
       ),
-    [codDrivers, memberDirectory, tenantId, user],
+    [drivers, memberDirectory, tenantId, user],
   );
 
   // Filters
@@ -155,7 +133,6 @@ export default function OperationsPage() {
     order: ReturningOrderDto;
     action: ReturnModalAction;
   } | null>(null);
-  const [selectedCodReceipt, setSelectedCodReceipt] = useState<CodItem | null>(null);
 
   // Form states
   const [resolvingAction, setResolvingAction] = useState<ResolveIncidentParams['resolution_type'] | null>(null);
@@ -163,43 +140,18 @@ export default function OperationsPage() {
   const [returnActionNotes, setReturnActionNotes] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
 
-  const [codCountedTotal, setCodCountedTotal] = useState('');
-  const [codVarianceResolution, setCodVarianceResolution] = useState<CodVarianceResolution>('BUSINESS_ADJUSTMENT');
-  const [codSettlementNotes, setCodSettlementNotes] = useState('');
-  const [codFormError, setCodFormError] = useState<string | null>(null);
-
-  const parseCodQueue = (revRes: unknown): CodItem[] => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rawRev = (revRes as any)?.data ?? revRes;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return (rawRev?.cod_collections ?? rawRev?.codCollections ?? []).map((item: any) => ({
-      id: String(item.id ?? ''),
-      driver_id: String(item.driver_id ?? item.driverId ?? ''),
-      ledger_total: Number(item.ledger_total ?? item.ledgerTotal ?? 0),
-      declared_amount: Number(item.declared_amount ?? item.declaredAmount ?? 0),
-      order_count: Number(item.order_count ?? item.orderCount ?? 0),
-      order_codes: ((item.order_codes ?? item.orderCodes ?? []) as string[])
-        .map((code) => code.trim())
-        .filter((code) => code && !uuidPattern.test(code)),
-      notes: (item.notes ?? null) as string | null,
-      declared_at: String(item.declared_at ?? item.declaredAt ?? ''),
-    }));
-  };
-
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [incRes, retRes, revRes, drivers] = await Promise.all([
+      const [incRes, retRes, driverList] = await Promise.all([
         operationsRepository.getIncidents(),
         operationsRepository.getReturningOrders({ status: 'ALL' }),
-        operationsRepository.getReviewQueue(),
         driverRepository.getDrivers().catch(() => []),
       ]);
       setIncidents(incRes);
       setReturningOrders(retRes);
-      setCodList(parseCodQueue(revRes));
-      setCodDrivers(drivers);
+      setDrivers(driverList);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('Không thể tải dữ liệu điều hành'));
     } finally {
@@ -212,15 +164,13 @@ export default function OperationsPage() {
     Promise.all([
       operationsRepository.getIncidents(),
       operationsRepository.getReturningOrders({ status: 'ALL' }),
-      operationsRepository.getReviewQueue(),
       driverRepository.getDrivers().catch(() => []),
     ])
-      .then(([incRes, retRes, revRes, drivers]) => {
+      .then(([incRes, retRes, driverList]) => {
         if (!active) return;
         setIncidents(incRes);
         setReturningOrders(retRes);
-        setCodList(parseCodQueue(revRes));
-        setCodDrivers(drivers);
+        setDrivers(driverList);
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : t('Không thể tải dữ liệu điều hành'));
@@ -279,44 +229,6 @@ export default function OperationsPage() {
     }
   };
 
-  const openCodSettlement = (receipt: CodItem) => {
-    setSelectedCodReceipt(receipt);
-    setCodCountedTotal('');
-    setCodVarianceResolution('BUSINESS_ADJUSTMENT');
-    setCodSettlementNotes('');
-    setCodFormError(null);
-  };
-
-  const handleSettleCod = async () => {
-    if (!selectedCodReceipt) return;
-    const countedTotal = Number(codCountedTotal);
-    if (codCountedTotal.trim() === '' || !Number.isFinite(countedTotal) || countedTotal < 0) {
-      setCodFormError(t('Nhập số tiền thu ngân thực tế đã kiểm đếm.'));
-      return;
-    }
-    const hasVariance = countedTotal !== selectedCodReceipt.ledger_total;
-    if (hasVariance && codSettlementNotes.trim() === '') {
-      setCodFormError(t('Ghi rõ lý do và quyết định xử lý khi số tiền có chênh lệch.'));
-      return;
-    }
-    setActionLoading(true);
-    setError(null);
-    setCodFormError(null);
-    try {
-      await operationsRepository.settleCodReceipt(selectedCodReceipt.id, {
-        counted_total: countedTotal,
-        ...(hasVariance ? { variance_resolution: codVarianceResolution } : {}),
-        ...(codSettlementNotes.trim() ? { notes: codSettlementNotes.trim() } : {}),
-      });
-      setSelectedCodReceipt(null);
-      await loadData();
-    } catch (err) {
-      setCodFormError(err instanceof Error ? err.message : t('Không quyết toán được phiếu nộp COD.'));
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
   const filteredIncidents = incidents.filter((i) => {
     if (incidentStatusFilter !== 'ALL' && i.status !== incidentStatusFilter) return false;
     return true;
@@ -327,13 +239,6 @@ export default function OperationsPage() {
     if (returnStatusFilter !== 'ALL' && item.status !== returnStatusFilter) return false;
     return true;
   });
-
-  const parsedCodCount = codCountedTotal.trim() === '' ? null : Number(codCountedTotal);
-  const codDifference =
-    selectedCodReceipt && parsedCodCount !== null && Number.isFinite(parsedCodCount)
-      ? parsedCodCount - selectedCodReceipt.ledger_total
-      : null;
-  const hasCodVariance = codDifference !== null && codDifference !== 0;
 
   const openIncidentsCount = incidents.filter((i) => i.status === 'OPEN' || i.status === 'IN_PROGRESS').length;
   const pendingReturnCheckInCount = returningOrders.filter(
@@ -350,7 +255,7 @@ export default function OperationsPage() {
             {t('Trung tâm Điều hành & Xử lý Ngoại lệ')}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            {t('Xử lý các đơn giao chưa thành công, xác nhận kiện hoàn về kho và đối soát COD.')}
+            {t('Xử lý các đơn giao chưa thành công và xác nhận kiện hoàn về kho.')}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -379,7 +284,7 @@ export default function OperationsPage() {
       )}
 
       {/* Top Metric Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-slate-500">{t('Đơn chờ điều phối xử lý')}</span>
@@ -420,19 +325,6 @@ export default function OperationsPage() {
             <span className="text-xs text-slate-500">{t('đơn đã nhận lại')}</span>
           </div>
         </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">{t('COD chờ xác minh')}</span>
-            <span className="rounded-sm bg-emerald-50 p-2 text-emerald-600">
-              <Banknote size={18} />
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2 tabular-nums">
-            <span className="text-2xl font-bold tracking-tight text-slate-900">{codList.length}</span>
-            <span className="text-xs text-slate-500">{t('phiếu nộp tiền')}</span>
-          </div>
-        </div>
       </div>
 
       {/* Main Tabs Navigation */}
@@ -468,23 +360,6 @@ export default function OperationsPage() {
             {pendingReturnCheckInCount > 0 && (
               <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-bold tabular-nums text-indigo-700">
                 {pendingReturnCheckInCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('cod')}
-            className={`cursor-pointer flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 py-3 text-sm font-semibold transition-colors ${activeTab === 'cod'
-                ? 'border-emerald-600 text-emerald-600'
-                : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700'
-              }`}
-          >
-            <Banknote size={17} className="shrink-0" />
-            <span>{t('Đối soát COD')}</span>
-            {codList.length > 0 && (
-              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold tabular-nums text-emerald-700">
-                {codList.length}
               </span>
             )}
           </button>
@@ -739,203 +614,6 @@ export default function OperationsPage() {
           </div>
         </div>
       )}
-
-      {/* ========================================================================= */}
-      {/* TAB 3: COD RECONCILIATION */}
-      {/* ========================================================================= */}
-      {activeTab === 'cod' && (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-semibold text-slate-900">{t('Phiếu nộp COD chờ kiểm đếm')}</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {t('Mỗi phiếu gồm các đơn tài xế nộp cùng một lần. Thu ngân nhập số thực đếm để quyết toán.')}
-            </p>
-
-            <div className="mt-4 divide-y divide-slate-100">
-              {codList.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-slate-900">
-                        {t('Phiếu #')}
-                        {item.id.slice(0, 8)}
-                      </span>
-                      <Badge className="border border-slate-200 bg-slate-50 tabular-nums text-slate-700">
-                        {item.order_count} {t('đơn')}
-                      </Badge>
-                    </div>
-                    <div className="mt-1 text-sm text-slate-700">
-                      {t('Theo hệ thống:')}{' '}
-                      <span className="font-semibold tabular-nums">{formatCurrency(item.ledger_total)}</span>
-                      {' · '}
-                      {t('Tài xế khai nộp:')}{' '}
-                      <span className="font-semibold tabular-nums">{formatCurrency(item.declared_amount)}</span>
-                    </div>
-                    <div className="mt-1 text-xs tabular-nums text-slate-500">
-                      {t('Tài xế:')}{' '}
-                      {resolveDriverDisplayName(item.driver_id, personDirectory, t, 'Chưa có tên')}{' '}
-                      {t('· Gửi lúc:')} {formatDate(item.declared_at, intlLocale)}
-                    </div>
-                    {item.order_codes.length > 0 && (
-                      <div className="mt-1 max-w-3xl truncate text-xs text-slate-500">
-                        {t('Mã đơn:')} {item.order_codes.join(', ')}
-                      </div>
-                    )}
-                  </div>
-
-                  <Button
-                    size="sm"
-                    onClick={() => openCodSettlement(item)}
-                    isLoading={actionLoading}
-                    className="cursor-pointer shrink-0 bg-slate-900 text-white hover:bg-slate-800"
-                  >
-                    <Banknote size={15} className="mr-1" />
-                    {t('Nhập tiền thực đếm')}
-                  </Button>
-                </div>
-              ))}
-
-              {codList.length === 0 && (
-                <p className="py-8 text-center text-sm text-slate-500">
-                  {t('Không có phiếu nộp COD nào đang chờ kiểm đếm.')}
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODAL: COD SETTLEMENT */}
-      {/* ========================================================================= */}
-      <Modal
-        open={selectedCodReceipt !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setSelectedCodReceipt(null);
-            setCodFormError(null);
-          }
-        }}
-        title={t('Kiểm đếm phiếu nộp COD')}
-        description={t('Nhập số tiền thực tế tại quầy. Nếu có chênh lệch, quyết toán ngay cùng lý do xử lý.')}
-        className="max-w-xl"
-      >
-        {selectedCodReceipt && (
-          <div className="space-y-5 text-sm">
-            <div className="grid gap-3 rounded-sm bg-slate-50 p-4 sm:grid-cols-2">
-              <div>
-                <p className="text-xs text-slate-500">{t('Theo hệ thống')}</p>
-                <p className="mt-1 font-semibold tabular-nums text-slate-900">
-                  {formatCurrency(selectedCodReceipt.ledger_total)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">{t('Tài xế khai nộp')}</p>
-                <p className="mt-1 font-semibold tabular-nums text-slate-900">
-                  {formatCurrency(selectedCodReceipt.declared_amount)}
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="cod-counted-total" className="mb-2 block font-medium text-slate-800">
-                {t('Số tiền thu ngân thực đếm (VND)')}
-              </label>
-              <input
-                id="cod-counted-total"
-                type="number"
-                min={0}
-                step={1}
-                inputMode="numeric"
-                autoFocus
-                value={codCountedTotal}
-                onChange={(event) => {
-                  setCodCountedTotal(event.target.value);
-                  setCodFormError(null);
-                }}
-                placeholder={t('Nhập số tiền đã đếm')}
-                className="h-11 w-full rounded-sm border border-slate-300 bg-white px-3 text-base tabular-nums text-slate-900 outline-none focus:border-slate-700 focus:ring-2 focus:ring-slate-200"
-              />
-            </div>
-
-            {codDifference !== null && (
-              <div
-                className={`rounded-sm px-4 py-3 ${hasCodVariance ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-900'
-                  }`}
-              >
-                {hasCodVariance
-                  ? `${t('Chênh lệch')} ${codDifference > 0 ? t('thừa') : t('thiếu')} ${formatCurrency(
-                    Math.abs(codDifference),
-                  )}.`
-                  : t('Số tiền thực đếm khớp với hệ thống.')}
-              </div>
-            )}
-
-            {hasCodVariance && (
-              <>
-                <div>
-                  <label htmlFor="cod-variance-resolution" className="mb-2 block font-medium text-slate-800">
-                    {t('Cách ghi nhận chênh lệch')}
-                  </label>
-                  <CustomSelect
-                    id="cod-variance-resolution"
-                    value={codVarianceResolution}
-                    onValueChange={(next) => setCodVarianceResolution(next as CodVarianceResolution)}
-                    options={[
-                      { value: 'BUSINESS_ADJUSTMENT', label: t('Doanh nghiệp chấp nhận điều chỉnh') },
-                      { value: 'DRIVER_RESPONSIBLE', label: t('Ghi nhận tài xế chịu trách nhiệm') },
-                      { value: 'OTHER', label: t('Xử lý theo quyết định khác') },
-                    ]}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cod-settlement-notes" className="mb-2 block font-medium text-slate-800">
-                    {t('Lý do và quyết định xử lý')}
-                  </label>
-                  <textarea
-                    id="cod-settlement-notes"
-                    rows={3}
-                    value={codSettlementNotes}
-                    onChange={(event) => {
-                      setCodSettlementNotes(event.target.value);
-                      setCodFormError(null);
-                    }}
-                    placeholder={t('Ví dụ: doanh nghiệp chấp nhận thiếu 20.000₫ do sai lệch khi đối soát.')}
-                    className="w-full rounded-sm border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-700 focus:ring-2 focus:ring-slate-200"
-                  />
-                </div>
-              </>
-            )}
-
-            {codFormError && (
-              <p role="alert" className="rounded-sm bg-rose-50 px-3 py-2 text-sm text-rose-800">
-                {codFormError}
-              </p>
-            )}
-
-            <div className="flex flex-col-reverse gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
-              <Button
-                variant="outline"
-                onClick={() => setSelectedCodReceipt(null)}
-                disabled={actionLoading}
-                className="cursor-pointer"
-              >
-                {t('Đóng')}
-              </Button>
-              <Button
-                onClick={() => void handleSettleCod()}
-                isLoading={actionLoading}
-                className="cursor-pointer bg-slate-900 text-white hover:bg-slate-800"
-              >
-                {hasCodVariance ? t('Quyết toán có chênh lệch') : t('Xác nhận đã nhận đủ')}
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
 
       {/* ========================================================================= */}
       {/* MODAL: FAILED DELIVERY DETAIL & RESOLUTION */}

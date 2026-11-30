@@ -76,7 +76,7 @@ function LiveFragment({ copy }: { copy: LandingCopy['workflow']['live'] }) {
   );
 }
 
-function CodFragment({ copy }: { copy: LandingCopy['workflow']['cod'] }) {
+function SettlementFragment({ copy }: { copy: LandingCopy['workflow']['settlement'] }) {
   return (
     <div className={styles.fragment} data-ui>
       <div className={styles.fragmentHead}><span className={styles.fragmentTitle}>{copy.title}</span></div>
@@ -111,7 +111,7 @@ export function WorkflowPinnedStage({ copy }: { copy: LandingCopy['workflow'] })
     <ImportReview key="orders" copy={copy.import} />,
     <PlanFragment key="dispatch" copy={copy.plan} />,
     <LiveFragment key="tracking" copy={copy.live} />,
-    <CodFragment key="cod" copy={copy.cod} />,
+    <SettlementFragment key="settlement" copy={copy.settlement} />,
   ];
 
   return (

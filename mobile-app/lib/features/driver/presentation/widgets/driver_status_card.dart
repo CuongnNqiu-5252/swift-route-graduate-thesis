@@ -5,10 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swiftroute_app/core/theme/app_colors.dart';
 import 'package:swiftroute_app/core/utils/formatters.dart';
 import 'package:swiftroute_app/core/utils/location_helper.dart';
+import 'package:swiftroute_app/core/utils/polyline_decoder.dart';
 import 'package:swiftroute_app/features/driver/application/driver_provider.dart';
+import 'package:swiftroute_app/features/driver/application/driver_route_work.dart';
 import 'package:swiftroute_app/features/driver/data/models/driver_model.dart';
 
-/// Compact, high-contrast Shift Availability & GPS Sync card for outdoor one-handed toggling.
 class DriverStatusCard extends ConsumerStatefulWidget {
   const DriverStatusCard({super.key, required this.driver});
 
@@ -27,6 +28,11 @@ class _DriverStatusCardState extends ConsumerState<DriverStatusCard> {
     try {
       final position = await LocationHelper.getCurrentPosition();
       if (position == null) throw StateError('Không lấy được vị trí GPS');
+      if (!mounted) return;
+      ref.read(driverPositionProvider.notifier).state = LatLng(
+        position.latitude,
+        position.longitude,
+      );
       final ok = await ref
           .read(driverProvider.notifier)
           .reportLocation(
@@ -42,9 +48,6 @@ class _DriverStatusCardState extends ConsumerState<DriverStatusCard> {
         if (ok) setState(() => _lastSyncTime = DateTime.now());
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: ok
-                ? const Color.fromARGB(255, 79, 65, 230)
-                : AppColors.error,
             content: Text(
               ok
                   ? 'Đã đồng bộ vị trí GPS lúc ${AppFormatters.time(DateTime.now())}'
@@ -73,127 +76,77 @@ class _DriverStatusCardState extends ConsumerState<DriverStatusCard> {
     final isAvailable = driver?.isAvailable ?? false;
     final isApproved = driver?.status == 'ACTIVE';
 
-    final surfaceColor = isAvailable
-        ? const Color(0xFFEFF6FF)
-        : (isApproved ? AppColors.card : AppColors.warningSoft);
+    final title = isAvailable
+        ? 'Trong ca'
+        : switch (driver?.status) {
+            'ACTIVE' => 'Ngoài ca',
+            'PENDING_APPROVAL' => 'Chờ duyệt hồ sơ',
+            'SUSPENDED' => 'Tài khoản tạm ngưng',
+            null => 'Chưa tải được trạng thái ca',
+            _ => 'Chưa hoàn tất hồ sơ',
+          };
+    final theme = Theme.of(context);
 
-    final borderColor = isAvailable
-        ? const Color(0xFFBFDBFE)
-        : (isApproved ? AppColors.divider : AppColors.warningBorder);
-
-    final titleColor = isAvailable
-        ? const Color(0xFF152180)
-        : (isApproved ? AppColors.textPrimary : AppColors.warning);
-    return Container(
-      padding: const EdgeInsets.all(16),
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(color: borderColor),
+        color: isAvailable ? AppColors.primarySoft : AppColors.surface,
+        borderRadius: BorderRadius.circular(8),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: isAvailable
-                      ? const Color.fromARGB(255, 21, 33, 128)
-                      : (isApproved
-                            ? AppColors.surface
-                            : AppColors.warning.withValues(alpha: 0.14)),
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Icon(
-                  isAvailable
-                      ? Icons.sensors_rounded
-                      : (isApproved
-                            ? Icons.pause_circle_outline_rounded
-                            : Icons.verified_user_outlined),
-                  color: isAvailable
-                      ? Colors.white
-                      : (isApproved
-                            ? AppColors.textSecondary
-                            : AppColors.warning),
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isAvailable ? 'Trong ca' : 'Đang nghỉ ca',
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w800,
-                        color: titleColor,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+        child: Row(
+          children: [
+            Icon(
+              isAvailable
+                  ? Icons.sensors_rounded
+                  : Icons.pause_circle_outline_rounded,
+              color: isAvailable ? AppColors.primary : AppColors.textSecondary,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: theme.textTheme.titleSmall),
+                  if (isAvailable)
+                    if (_lastSyncTime case final lastSync?)
+                      Text(
+                        'GPS · ${AppFormatters.time(lastSync)}',
+                        style: theme.textTheme.bodySmall,
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      isAvailable
-                          ? (_lastSyncTime != null
-                                ? 'GPS cập nhật lúc ${AppFormatters.time(_lastSyncTime!)}'
-                                : 'Tự động gửi vị trí về trung tâm điều phối')
-                          : (isApproved
-                                ? 'Gạt công tắc để bắt đầu ca giao hôm nay'
-                                : 'Hoàn thiện biển số xe và hồ sơ ở tab Tài khoản'),
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
+                ],
               ),
-              Switch(
+            ),
+            if (isAvailable)
+              IconButton(
+                tooltip: 'Cập nhật GPS',
+                onPressed: _isSyncingLocation ? null : _handleGpsSync,
+                icon: _isSyncingLocation
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(
+                        Icons.my_location_rounded,
+                        size: 20,
+                        color: AppColors.primary,
+                      ),
+              ),
+            Tooltip(
+              message: isAvailable ? 'Kết thúc ca' : 'Bắt đầu ca',
+              child: Switch(
                 value: isAvailable,
                 activeThumbColor: Colors.white,
-                activeTrackColor: AppColors.success,
-                onChanged: !isApproved
-                    ? null
-                    : (_) => ref
-                          .read(driverProvider.notifier)
-                          .toggleAvailability(),
+                activeTrackColor: AppColors.primary,
+                onChanged: isApproved
+                    ? (_) =>
+                          ref.read(driverProvider.notifier).toggleAvailability()
+                    : null,
               ),
-            ],
-          ),
-          if (isAvailable) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: _isSyncingLocation ? null : _handleGpsSync,
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.success,
-                    minimumSize: const Size(64, 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                  ),
-                  icon: _isSyncingLocation
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.my_location_rounded, size: 16),
-                  label: Text(
-                    _isSyncingLocation ? 'Đang gửi…' : 'Cập nhật GPS ngay',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
             ),
           ],
-        ],
+        ),
       ),
     );
   }

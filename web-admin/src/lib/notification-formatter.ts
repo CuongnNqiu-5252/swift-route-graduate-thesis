@@ -7,7 +7,7 @@
 export interface FormattableNotification {
   id?: string;
   template_code?: string;
-  category?: 'INCIDENT' | 'DELIVERY' | 'DISPATCH' | 'COD' | 'EARNINGS' | 'WORKSPACE' | 'SYSTEM' | string;
+  category?: 'INCIDENT' | 'DELIVERY' | 'DISPATCH' | 'EARNINGS' | 'WORKSPACE' | 'SYSTEM' | string;
   severity?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' | string;
   title?: string;
   body?: string;

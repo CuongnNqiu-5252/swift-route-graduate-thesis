@@ -13,10 +13,10 @@ abstract final class AppColors {
   static const Color primarySoft = Color(0xFFEFF6FF); // Blue 50
   static const Color primaryBorder = Color(0xFFBFDBFE); // Blue 200
 
-  // ── Safety Amber / COD & Pickup Highlights ──────────────────────────────
+  // ── Safety Amber / Pickup Highlights ────────────────────────────────────
   static const Color accent = Color(
     0xFFD97706,
-  ); // Amber 600 — unmistakable COD / Pickup cue
+  ); // Amber 600 — unmistakable Pickup cue
   static const Color accentLight = Color(0xFFF59E0B); // Amber 500
   static const Color warning = Color(
     0xFFB45309,

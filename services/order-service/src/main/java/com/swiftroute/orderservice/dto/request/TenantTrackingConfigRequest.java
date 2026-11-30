@@ -1,9 +1,8 @@
 package com.swiftroute.orderservice.dto.request;
 
-import org.jetbrains.annotations.NotNull;
-
 import com.swiftroute.orderservice.entity.enums.TrackingEmailTrigger;
 
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 public record TenantTrackingConfigRequest(
@@ -14,9 +13,9 @@ public record TenantTrackingConfigRequest(
 
         @Size(max = 255) String emailSenderName,
 
-        @Size(max = 500) String emailSubject,
+        @Size(max = 255) String emailSubject,
 
-        String emailBody
+        @Size(max = 32000) String emailBody
 
 ) {
 }

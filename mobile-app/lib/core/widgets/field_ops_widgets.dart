@@ -2,7 +2,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:swiftroute_app/core/theme/app_colors.dart';
-import 'package:swiftroute_app/core/theme/app_theme.dart';
 import 'package:swiftroute_app/core/utils/formatters.dart';
 
 /// High-contrast semantic status pill for outdoor scanability.
@@ -47,75 +46,6 @@ class StatusPill extends StatelessWidget {
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
                 color: foreground,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Dedicated Safety Amber badge for Cash-on-Delivery (COD) amounts so drivers never miss cash collection.
-class CodBadge extends StatelessWidget {
-  const CodBadge({super.key, required this.amount, this.large = false});
-
-  final double amount;
-  final bool large;
-
-  @override
-  Widget build(BuildContext context) {
-    if (amount <= 0) {
-      return Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: large ? 10 : 8,
-          vertical: large ? 6 : 4,
-        ),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          'Không thu COD',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: large ? 12.5 : 11.5,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textSecondary,
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: large ? 12 : 9,
-        vertical: large ? 6 : 4,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.warningSoft,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.warningBorder),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.payments_outlined,
-            size: large ? 16 : 14,
-            color: AppColors.warning,
-          ),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              'Thu COD ${AppFormatters.currency(amount)}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTheme.numStyle(
-                fontSize: large ? 13.5 : 12,
-                fontWeight: FontWeight.w800,
-                color: AppColors.warning,
               ),
             ),
           ),

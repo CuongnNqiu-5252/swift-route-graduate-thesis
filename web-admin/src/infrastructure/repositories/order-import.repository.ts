@@ -16,7 +16,6 @@ export interface ImportRow extends ImportAddress {
   timeWindowEnd: string | null;
   weightKg: number | null;
   serviceDurationMinutes?: number | null;
-  codAmount: string | null;
   notes: string;
   priority?: OrderPriority;
 }
@@ -46,7 +45,6 @@ type ImportedRowPayload = {
   time_window_end: string | null;
   weight_kg: number | null;
   service_duration_minutes?: number | null;
-  cod_amount: string | number | null;
   notes: string;
   priority?: string | null;
 };
@@ -86,7 +84,6 @@ export const orderImportRepository = {
         timeWindowEnd: row.time_window_end,
         weightKg: row.weight_kg,
         serviceDurationMinutes: row.service_duration_minutes,
-        codAmount: row.cod_amount == null ? null : String(row.cod_amount),
         notes: row.notes,
         priority: ((row.priority || 'NORMAL').toString().toUpperCase() as OrderPriority),
       })),
@@ -104,7 +101,6 @@ export const orderImportRepository = {
       time_window_end: row.timeWindowEnd,
       weight_kg: row.weightKg,
       service_duration_minutes: row.serviceDurationMinutes,
-      cod_amount: row.codAmount,
       notes: row.notes,
       priority: row.priority ?? 'NORMAL',
     })));

@@ -11,6 +11,7 @@ class AuthInterceptor extends Interceptor {
   final TokenStorage? tokenStorage;
   final VoidCallback? onSessionInvalidated;
   Completer<bool>? _refreshCompleter;
+  static const _retriedAuthentication = 'retriedAuthentication';
 
   AuthInterceptor({
     required this.dio,
@@ -69,45 +70,38 @@ class AuthInterceptor extends Interceptor {
       return handler.next(err);
     }
 
-    if (err.response?.statusCode == 401) {
-      if (_refreshCompleter != null) {
-        final refreshed = await _refreshCompleter!.future;
-        if (refreshed) {
-          final token = tokenStorage != null
-              ? await tokenStorage!.getAccessToken()
-              : await storage.read(key: 'access_token');
-          err.requestOptions.headers['Authorization'] = 'Bearer $token';
-          final response = await dio.fetch(err.requestOptions);
-          return handler.resolve(response);
-        } else {
-          return handler.next(err);
-        }
-      }
-
-      _refreshCompleter = Completer<bool>();
-      try {
-        final refreshed = await _refreshToken();
-        _refreshCompleter?.complete(refreshed);
-        if (refreshed) {
-          final token = tokenStorage != null
-              ? await tokenStorage!.getAccessToken()
-              : await storage.read(key: 'access_token');
-          err.requestOptions.headers['Authorization'] = 'Bearer $token';
-          final response = await dio.fetch(err.requestOptions);
-          return handler.resolve(response);
-        } else {
-          await _clearCredentialsAndNotify();
-          return handler.next(err);
-        }
-      } catch (e) {
-        _refreshCompleter?.complete(false);
-        await _clearCredentialsAndNotify();
-        return handler.next(err);
-      } finally {
-        _refreshCompleter = null;
-      }
+    final request = err.requestOptions;
+    if (err.response?.statusCode != 401 ||
+        request.extra[_retriedAuthentication] == true) {
+      return handler.next(err);
     }
-    handler.next(err);
+    final refreshed = await (_refreshCompleter?.future ?? _refreshSession());
+    if (!refreshed) return handler.next(err);
+
+    request.extra[_retriedAuthentication] = true;
+    final data = request.data;
+    if (data is FormData) request.data = data.clone();
+    try {
+      return handler.resolve(await dio.fetch(request));
+    } on DioException catch (retryError) {
+      return handler.next(retryError);
+    }
+  }
+
+  Future<bool> _refreshSession() async {
+    final completer = _refreshCompleter = Completer<bool>();
+    try {
+      final refreshed = await _refreshToken();
+      if (!refreshed) await _clearCredentialsAndNotify();
+      completer.complete(refreshed);
+      return refreshed;
+    } catch (_) {
+      await _clearCredentialsAndNotify();
+      completer.complete(false);
+      return false;
+    } finally {
+      _refreshCompleter = null;
+    }
   }
 
   Future<void> _clearCredentialsAndNotify() async {

@@ -10,5 +10,6 @@ public record CreateIncidentRequest(
         UUID dispatchPlanId,
         @NotBlank(message = "incident_type is required") String incidentType,
         String notes,
-        List<String> evidenceUrls) {
+        List<String> evidenceUrls,
+        DeliveryProofDetails deliveryProof) {
 }

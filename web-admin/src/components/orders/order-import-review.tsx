@@ -3,6 +3,7 @@
 import { AlertCircle, Check, CircleAlert, ClipboardList, MapPin, Search } from 'lucide-react';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { CustomSelect } from '@/components/ui/select';
 import { ORDER_PRIORITY_BADGE, ORDER_PRIORITY_LABEL, type OrderPriority } from '@/domain/entities/order.entity';
 import { useLocale } from '@/i18n/provider';
 import type { ImportResult, ImportRow } from '@/infrastructure/repositories/order-import.repository';
@@ -79,7 +80,6 @@ export function OrderImportReview({
     recipientPhone: t('Số điện thoại'),
     weightKg: t('Khối lượng'),
     serviceDurationMinutes: t('Thời gian dừng (phút)'),
-    codAmount: t('Tiền thu hộ'),
     deliveryLat: t('Vĩ độ'),
     deliveryLng: t('Kinh độ'),
     timeWindowStart: t('Giờ hẹn bắt đầu'),
@@ -156,19 +156,18 @@ export function OrderImportReview({
                       <span className="block text-xs tabular-nums text-slate-600">{t('Dòng')} {row.line}</span>
                       {data && (
                         !saved && onPriorityChange ? (
-                          <select
+                          <CustomSelect
                             aria-label={`${t('Mức độ ưu tiên')} ${row.externalOrderCode || row.line}`}
+                            size="sm"
                             value={data.priority ?? 'NORMAL'}
                             disabled={saving}
-                            onChange={(event) => onPriorityChange(row.line, event.target.value as OrderPriority)}
-                            className={`mt-1.5 h-7 cursor-pointer rounded-md px-1.5 text-[11px] font-semibold focus-visible:outline-2 focus-visible:outline-blue-600 ${ORDER_PRIORITY_BADGE[data.priority ?? 'NORMAL']}`}
-                          >
-                            {(['NORMAL', 'HIGH', 'URGENT'] as OrderPriority[]).map((item) => (
-                              <option key={item} value={item} className="bg-white text-slate-900">
-                                {t(ORDER_PRIORITY_LABEL[item])}
-                              </option>
-                            ))}
-                          </select>
+                            onValueChange={(value) => onPriorityChange(row.line, value as OrderPriority)}
+                            options={(['NORMAL', 'HIGH', 'URGENT'] as OrderPriority[]).map((item) => ({
+                              value: item,
+                              label: t(ORDER_PRIORITY_LABEL[item]),
+                            }))}
+                            className={`mt-1.5 h-7 w-auto min-w-[6.5rem] border-transparent text-[11px] font-semibold shadow-none ${ORDER_PRIORITY_BADGE[data.priority ?? 'NORMAL']}`}
+                          />
                         ) : (
                           <span className={`mt-1.5 inline-block rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${ORDER_PRIORITY_BADGE[data.priority ?? 'NORMAL']}`}>
                             {t(ORDER_PRIORITY_LABEL[data.priority ?? 'NORMAL'])}

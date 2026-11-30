@@ -9,7 +9,7 @@ interface FragmentRow {
 const vi = {
   metaTitle: 'SwiftRoute. Điều phối đội giao hàng của doanh nghiệp',
   metaDescription:
-    'Nhập đơn từ Excel, chia tuyến theo giờ giao và tải trọng, theo dõi tài xế và chốt tiền COD khi bàn giao.',
+    'Nhập đơn từ Excel, chia tuyến theo giờ giao và tải trọng, theo dõi tài xế và đối soát thu nhập sau ca giao.',
   nav: {
     label: 'Điều hướng chính',
     workflow: 'Quy trình',
@@ -22,7 +22,7 @@ const vi = {
   },
   hero: {
     title: 'Điều phối đội giao hàng của bạn',
-    lead: 'Nhập đơn từ Excel, chia tuyến theo giờ giao và tải trọng, theo dõi tài xế và chốt tiền COD khi bàn giao.',
+    lead: 'Nhập đơn từ Excel, chia tuyến theo giờ giao và tải trọng, theo dõi tài xế và đối soát thu nhập sau ca giao.',
     primary: 'Tạo không gian doanh nghiệp',
     secondary: 'Xem quy trình',
   },
@@ -72,21 +72,21 @@ const vi = {
         detail: 'Vị trí tài xế, bằng chứng giao hàng và sự cố hiện ngay cho điều phối viên.',
       },
       {
-        id: 'cod',
-        title: 'Cuối ca, chốt COD tách khỏi thu nhập.',
-        detail: 'Tiền thu hộ được bàn giao và kiểm đếm. Thu nhập tài xế tính riêng.',
+        id: 'settlement',
+        title: 'Cuối ca, tổng hợp thu nhập và đối soát kỳ.',
+        detail: 'Thù lao từng chuyến được tính theo chính sách và lập kỳ chi trả qua VietQR.',
       },
     ],
     import: {
       title: 'Rà soát vận đơn nhập',
       file: 'don-hang-sang-27-11.xlsx',
-      columns: ['Dòng', 'Người nhận', 'Địa chỉ', 'COD', 'Kiểm tra'],
+      columns: ['Dòng', 'Người nhận', 'Địa chỉ', 'Khối lượng', 'Kiểm tra'],
       rows: [
-        ['2', 'Trần Thu Hà', '45 Cộng Hòa, Tân Bình', '350.000 ₫', 'Hợp lệ'],
-        ['3', 'Lê Minh Quân', '12 Nguyễn Văn Trỗi, Phú Nhuận', '0 ₫', 'Hợp lệ'],
-        ['4', 'Phạm Ngọc Anh', '88 Lý Thường Kiệt, Quận 10', '520.000 ₫', 'Thiếu số điện thoại'],
-        ['5', 'Võ Thanh Tùng', '230 Phan Văn Trị, Gò Vấp', '280.000 ₫', 'Hợp lệ'],
-        ['6', 'Đặng Bảo Châu', 'Km 31 Quốc lộ 1A, Long An', '410.000 ₫', 'Ngoài vùng giao'],
+        ['2', 'Trần Thu Hà', '45 Cộng Hòa, Tân Bình', '4,2 kg', 'Hợp lệ'],
+        ['3', 'Lê Minh Quân', '12 Nguyễn Văn Trỗi, Phú Nhuận', '1,8 kg', 'Hợp lệ'],
+        ['4', 'Phạm Ngọc Anh', '88 Lý Thường Kiệt, Quận 10', '6,5 kg', 'Thiếu số điện thoại'],
+        ['5', 'Võ Thanh Tùng', '230 Phan Văn Trị, Gò Vấp', '3,1 kg', 'Hợp lệ'],
+        ['6', 'Đặng Bảo Châu', 'Km 31 Quốc lộ 1A, Long An', '2,4 kg', 'Ngoài vùng giao'],
       ],
       ok: 'Hợp lệ',
       summary: '3 dòng hợp lệ. 2 dòng cần sửa.',
@@ -116,18 +116,17 @@ const vi = {
       ] as FragmentRow[],
       position: 'Vị trí cập nhật 20 giây trước',
     },
-    cod: {
-      title: 'Đối soát COD cuối ca',
+    settlement: {
+      title: 'Đối soát thu nhập cuối ca',
       rows: [
-        { label: 'Nghĩa vụ COD', value: '2.450.000 ₫' },
-        { label: 'Chưa thu, 1 đơn giao thất bại', value: '350.000 ₫', tone: 'warn' },
-        { label: 'Tiền COD đang giữ', value: '2.100.000 ₫' },
-        { label: 'Thủ quỹ kiểm đếm', value: '2.050.000 ₫' },
-        { label: 'Chênh lệch COD', value: '50.000 ₫', tone: 'warn' },
+        { label: 'Số chuyến hoàn tất', value: '6 chuyến', tone: 'ok' },
+        { label: 'Quãng đường tính phí', value: '42,5 km' },
+        { label: 'Phí cơ bản và khoảng cách', value: '282.000 ₫' },
+        { label: 'Phụ phí khung giờ cao điểm', value: '30.000 ₫' },
       ] as FragmentRow[],
-      earnings: 'Thu nhập tài xế, tính riêng',
+      earnings: 'Tổng thu nhập tài xế',
       earningsValue: '312.000 ₫',
-      action: 'Xác nhận phiếu bàn giao',
+      action: 'Duyệt kỳ đối soát',
     },
   },
   showcase: {
@@ -190,7 +189,7 @@ const vi = {
   },
   capabilities: {
     title: 'Hệ thống làm được gì',
-    placeholder: 'Gõ COD, Excel, khung giờ…',
+    placeholder: 'Gõ Excel, khung giờ, VietQR…',
     inputLabel: 'Tìm năng lực',
     empty: 'Không có năng lực nào khớp. Thử từ khóa khác.',
     listLabel: 'Danh sách năng lực',
@@ -201,7 +200,6 @@ const vi = {
       { name: 'Chỉnh tuyến trên bản đồ', detail: 'Kéo điểm dừng giữa các tuyến nháp, xem lại thứ tự và giờ đến trước khi duyệt.', keywords: 'bản đồ kéo thả chỉnh sửa nháp' },
       { name: 'Theo dõi tài xế trực tiếp', detail: 'Vị trí cập nhật theo thời gian thực trên bản đồ điều phối.', keywords: 'vị trí gps trực tiếp tracking' },
       { name: 'Bằng chứng giao hàng và sự cố', detail: 'Ảnh, chữ ký, giao thất bại và hoàn hàng, kèm hàng đợi sự cố cho điều phối viên.', keywords: 'pod ảnh chữ ký sự cố hoàn hàng' },
-      { name: 'Bàn giao và đối soát COD', detail: 'Phiếu bàn giao cho thủ quỹ, kiểm đếm và ghi nhận chênh lệch COD.', keywords: 'cod thu hộ thủ quỹ chênh lệch đối soát' },
       { name: 'Thu nhập và đối soát tài xế', detail: 'Chính sách thu nhập, kỳ đối soát và mã VietQR để chi trả.', keywords: 'thu nhập lương vietqr kỳ đối soát tài xế' },
       { name: 'Tra cứu vận đơn công khai', detail: 'Người nhận mở liên kết theo mã, không cần đăng nhập.', keywords: 'tra cứu người nhận liên kết mã vận đơn' },
       { name: 'Báo cáo giao hàng định kỳ', detail: 'Tổng hợp kết quả giao theo kỳ để đối chiếu vận hành.', keywords: 'báo cáo định kỳ kết quả giao' },
@@ -209,7 +207,7 @@ const vi = {
   },
   tracking: {
     title: 'Người nhận tự xem đơn',
-    lead: 'Mỗi đơn có một liên kết tra cứu. Người nhận xem tiến độ và số tiền cần chuẩn bị mà không phải gọi cho điều phối viên.',
+    lead: 'Mỗi đơn có một liên kết tra cứu. Người nhận xem tiến độ giao hàng mà không phải gọi cho điều phối viên.',
     inputLabel: 'Mã tra cứu vận đơn',
     placeholder: 'Dán mã từ tin nhắn của đơn',
     action: 'Tra cứu',
@@ -218,8 +216,6 @@ const vi = {
     steps: ['Tiếp nhận đơn', 'Đã điều phối', 'Đang giao hàng', 'Giao thành công'],
     sample: {
       parcel: 'Bưu kiện',
-      cod: 'Cần chuẩn bị COD',
-      codValue: '350.000 ₫',
       details: [
         'Đơn đã được ghi nhận. Chưa có tài xế phụ trách.',
         'Đơn đã vào tuyến. Tài xế sẽ bắt đầu giao theo lịch.',
@@ -245,16 +241,12 @@ const vi = {
         a: 'Chưa. Bạn tạo tài khoản, xác minh email, khai báo doanh nghiệp và điểm lấy hàng rồi gửi xét duyệt. Vận hành cần thêm tài xế đủ điều kiện.',
       },
       {
-        q: 'COD khác thu nhập tài xế thế nào?',
-        a: 'COD là tiền tài xế thu hộ, bàn giao cho thủ quỹ kiểm đếm và ghi nhận chênh lệch. Thu nhập tính riêng theo chính sách và duyệt theo kỳ.',
-      },
-      {
         q: 'Có đơn gấp giữa ca thì sao?',
         a: 'Điều phối viên chèn điểm dừng vào phần tuyến chưa giao. Vị trí chèn làm tăng ít thời gian nhất, trong giới hạn cho phép.',
       },
       {
         q: 'Tài xế dùng gì ngoài hiện trường?',
-        a: 'Ứng dụng SwiftRoute Driver trên điện thoại. Tài xế nhận tuyến, ghi nhận giao hàng kèm bằng chứng, báo sự cố và bàn giao COD.',
+        a: 'Ứng dụng SwiftRoute Driver trên điện thoại. Tài xế nhận tuyến, ghi nhận giao hàng kèm bằng chứng và báo sự cố.',
       },
     ],
   },
@@ -284,7 +276,7 @@ export type LandingCopy = typeof vi;
 const en: LandingCopy = {
   metaTitle: 'SwiftRoute. Dispatch for your own delivery fleet',
   metaDescription:
-    'Import orders from Excel, split routes by delivery window and load, track drivers and close out COD at handover.',
+    'Import orders from Excel, split routes by delivery window and load, track drivers and settle earnings after each shift.',
   nav: {
     label: 'Main navigation',
     workflow: 'Workflow',
@@ -297,7 +289,7 @@ const en: LandingCopy = {
   },
   hero: {
     title: 'Dispatch your own delivery fleet',
-    lead: 'Import orders from Excel, split routes by delivery window and load, track drivers and close out COD at handover.',
+    lead: 'Import orders from Excel, split routes by delivery window and load, track drivers and settle earnings after each shift.',
     primary: 'Create your workspace',
     secondary: 'See the workflow',
   },
@@ -347,21 +339,21 @@ const en: LandingCopy = {
         detail: 'Driver position, proof of delivery and incidents reach the dispatcher at once.',
       },
       {
-        id: 'cod',
-        title: 'At day end, settle COD apart from earnings.',
-        detail: 'Cash collected is handed over and counted. Driver earnings are calculated separately.',
+        id: 'settlement',
+        title: 'At day end, settle driver earnings by period.',
+        detail: 'Trip pay follows your earnings policy and closes out in a VietQR settlement period.',
       },
     ],
     import: {
       title: 'Review imported orders',
       file: 'orders-27-11.xlsx',
-      columns: ['Row', 'Recipient', 'Address', 'COD', 'Check'],
+      columns: ['Row', 'Recipient', 'Address', 'Weight', 'Check'],
       rows: [
-        ['2', 'Tran Thu Ha', '45 Cong Hoa, Tan Binh', '350,000 ₫', 'Valid'],
-        ['3', 'Le Minh Quan', '12 Nguyen Van Troi, Phu Nhuan', '0 ₫', 'Valid'],
-        ['4', 'Pham Ngoc Anh', '88 Ly Thuong Kiet, District 10', '520,000 ₫', 'Missing phone number'],
-        ['5', 'Vo Thanh Tung', '230 Phan Van Tri, Go Vap', '280,000 ₫', 'Valid'],
-        ['6', 'Dang Bao Chau', 'Km 31 Highway 1A, Long An', '410,000 ₫', 'Outside delivery zone'],
+        ['2', 'Tran Thu Ha', '45 Cong Hoa, Tan Binh', '4.2 kg', 'Valid'],
+        ['3', 'Le Minh Quan', '12 Nguyen Van Troi, Phu Nhuan', '1.8 kg', 'Valid'],
+        ['4', 'Pham Ngoc Anh', '88 Ly Thuong Kiet, District 10', '6.5 kg', 'Missing phone number'],
+        ['5', 'Vo Thanh Tung', '230 Phan Van Tri, Go Vap', '3.1 kg', 'Valid'],
+        ['6', 'Dang Bao Chau', 'Km 31 Highway 1A, Long An', '2.4 kg', 'Outside delivery zone'],
       ],
       ok: 'Valid',
       summary: '3 rows valid. 2 rows need fixing.',
@@ -391,18 +383,17 @@ const en: LandingCopy = {
       ] as FragmentRow[],
       position: 'Position updated 20 seconds ago',
     },
-    cod: {
-      title: 'COD reconciliation at day end',
+    settlement: {
+      title: 'Driver earnings settlement',
       rows: [
-        { label: 'COD due', value: '2,450,000 ₫' },
-        { label: 'Not collected, 1 failed delivery', value: '350,000 ₫', tone: 'warn' },
-        { label: 'COD held by driver', value: '2,100,000 ₫' },
-        { label: 'Counted by cashier', value: '2,050,000 ₫' },
-        { label: 'COD discrepancy', value: '50,000 ₫', tone: 'warn' },
+        { label: 'Completed trips', value: '6 trips', tone: 'ok' },
+        { label: 'Payable distance', value: '42.5 km' },
+        { label: 'Base & distance pay', value: '282,000 ₫' },
+        { label: 'Peak-hour surcharge', value: '30,000 ₫' },
       ] as FragmentRow[],
-      earnings: 'Driver earnings, calculated separately',
+      earnings: 'Total driver earnings',
       earningsValue: '312,000 ₫',
-      action: 'Confirm handover slip',
+      action: 'Approve settlement',
     },
   },
   showcase: {
@@ -465,7 +456,7 @@ const en: LandingCopy = {
   },
   capabilities: {
     title: 'What the system does',
-    placeholder: 'Type COD, Excel, time window…',
+    placeholder: 'Type Excel, time window, VietQR…',
     inputLabel: 'Search capabilities',
     empty: 'No capability matches. Try another word.',
     listLabel: 'Capability list',
@@ -476,7 +467,6 @@ const en: LandingCopy = {
       { name: 'Edit routes on the map', detail: 'Drag stops between draft routes and recheck order and arrival before approval.', keywords: 'map drag edit draft' },
       { name: 'Live driver tracking', detail: 'Position updates in real time on the dispatch map.', keywords: 'position gps live tracking' },
       { name: 'Proof of delivery and incidents', detail: 'Photo, signature, failed delivery and returns, with an incident queue for dispatchers.', keywords: 'pod photo signature incident return' },
-      { name: 'COD handover and reconciliation', detail: 'Handover slips to the cashier, counting and recorded COD discrepancies.', keywords: 'cod cash cashier discrepancy reconcile' },
       { name: 'Driver earnings and settlement', detail: 'Earnings policy, settlement periods and a VietQR code for payment.', keywords: 'earnings pay vietqr settlement driver' },
       { name: 'Public order tracking', detail: 'Recipients open a link by code, no sign-in needed.', keywords: 'tracking recipient link code' },
       { name: 'Periodic delivery report', detail: 'Delivery results by period to check against operations.', keywords: 'report periodic results' },
@@ -484,7 +474,7 @@ const en: LandingCopy = {
   },
   tracking: {
     title: 'Recipients follow their own order',
-    lead: 'Every order has a tracking link. Recipients see progress and the cash to prepare without calling the dispatcher.',
+    lead: 'Every order has a tracking link. Recipients see delivery progress without calling the dispatcher.',
     inputLabel: 'Order tracking code',
     placeholder: 'Paste the code from the order message',
     action: 'Track',
@@ -493,8 +483,6 @@ const en: LandingCopy = {
     steps: ['Order received', 'Dispatched', 'Out for delivery', 'Delivered'],
     sample: {
       parcel: 'Parcel',
-      cod: 'COD to prepare',
-      codValue: '350,000 ₫',
       details: [
         'The order is recorded. No driver is assigned yet.',
         'The order is on a route. The driver will start on schedule.',
@@ -520,16 +508,12 @@ const en: LandingCopy = {
         a: 'Not yet. You create an account, verify your email, declare the business and pickup points, then submit for review. Operations also need eligible drivers.',
       },
       {
-        q: 'How is COD different from driver earnings?',
-        a: 'COD is cash drivers collect on your behalf, handed to the cashier who counts it and records any discrepancy. Earnings follow the policy and are approved per period.',
-      },
-      {
         q: 'What if an urgent order arrives mid-shift?',
         a: 'The dispatcher adds a stop to the part of the route not yet delivered. The position chosen adds the least time, within the allowed limit.',
       },
       {
         q: 'What do drivers use in the field?',
-        a: 'The SwiftRoute Driver phone app. Drivers receive routes, record deliveries with proof, report incidents and hand over COD.',
+        a: 'The SwiftRoute Driver phone app. Drivers receive routes, record deliveries with proof and report incidents.',
       },
     ],
   },

@@ -23,22 +23,11 @@ import lombok.extern.slf4j.Slf4j;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class TenantSettingsService {
 
     private final TenantRepository tenantRepository;
     private final DeliveryProofConfigRepository deliveryProofConfigRepository;
-
-    @org.springframework.beans.factory.annotation.Autowired
-    public TenantSettingsService(
-            TenantRepository tenantRepository,
-            DeliveryProofConfigRepository deliveryProofConfigRepository) {
-        this.tenantRepository = tenantRepository;
-        this.deliveryProofConfigRepository = deliveryProofConfigRepository;
-    }
-
-    public TenantSettingsService(TenantRepository tenantRepository) {
-        this(tenantRepository, null);
-    }
 
     @Transactional(readOnly = true)
     public TenantSettingsResponse getSettings(UUID tenantId) {

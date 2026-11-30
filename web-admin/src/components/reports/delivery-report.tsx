@@ -2,6 +2,7 @@
 
 import { formatIncidentType } from '@/application/operations-display';
 import { Button } from '@/components/ui/button';
+import { CustomSelect } from '@/components/ui/select';
 import { useLocale } from '@/i18n/provider';
 import {
   deliveryReportRepository,
@@ -95,13 +96,19 @@ export function DeliveryReportView() {
             <input type="date" required data-sr-input="true" max={today} value={to} aria-invalid={Boolean(validation)}
               aria-describedby={validation ? 'report-date-error' : undefined} onChange={(event) => setTo(event.target.value)} className={fieldClass} />
           </label>
-          <label className="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-            {t('Kho lấy hàng')}
-            <select value={warehouse} onChange={(event) => setWarehouse(event.target.value)} className={fieldClass}>
-              <option value="">{t('Tất cả kho')}</option>
-              {warehouses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-          </label>
+          <div className="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+            <span>{t('Kho lấy hàng')}</span>
+            <CustomSelect
+              aria-label={t('Kho lấy hàng')}
+              value={warehouse}
+              onValueChange={setWarehouse}
+              options={[
+                { value: '', label: t('Tất cả kho') },
+                ...warehouses.map((item) => ({ value: item.id, label: item.name })),
+              ]}
+              className="min-h-11"
+            />
+          </div>
           <Button type="submit" className="min-h-11 bg-slate-900 hover:bg-slate-800">{t('Áp dụng')}</Button>
         </div>
         {validation && <p id="report-date-error" role="alert" className="text-sm text-red-700">{t(validation)}</p>}

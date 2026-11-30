@@ -1,8 +1,20 @@
 package com.swiftroute.orderservice.service;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.Map;
+import java.util.regex.Pattern;
+
+import javax.imageio.ImageIO;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -20,7 +32,11 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class CloudinaryService {
 
+    private static final int MAX_SIGNATURE_BYTES = 1024 * 1024;
     private final Cloudinary cloudinary;
+    private final HttpClient mediaClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(4))
+            .build();
 
     @Autowired
     public CloudinaryService(@Autowired(required = false) Cloudinary cloudinary) {
@@ -41,8 +57,8 @@ public class CloudinaryService {
         if (file.getSize() > 10L * 1024 * 1024
                 || contentType == null
                 || !(contentType.equalsIgnoreCase("image/jpeg")
-                    || contentType.equalsIgnoreCase("image/png")
-                    || contentType.equalsIgnoreCase("image/webp"))) {
+                        || contentType.equalsIgnoreCase("image/png")
+                        || contentType.equalsIgnoreCase("image/webp"))) {
             throw new AppException(ErrorCode.INVALID_EVIDENCE_FILE);
         }
 
@@ -60,9 +76,7 @@ public class CloudinaryService {
                     file.getBytes(),
                     ObjectUtils.asMap(
                             "folder", targetFolder,
-                            "resource_type", "image"
-                    )
-            );
+                            "resource_type", "image"));
 
             String secureUrl = (String) uploadResult.get("secure_url");
             String publicId = (String) uploadResult.get("public_id");
@@ -82,11 +96,126 @@ public class CloudinaryService {
                     format != null ? format : "jpg",
                     bytes != null ? bytes.longValue() : file.getSize(),
                     file.getOriginalFilename(),
-                    Instant.now()
-            );
+                    Instant.now());
         } catch (IOException e) {
             log.error("Failed to upload image to Cloudinary", e);
             throw new AppException(ErrorCode.EVIDENCE_STORAGE_UNAVAILABLE);
+        }
+    }
+
+    public void verifyDeliveryPhoto(String url) {
+        requireStorage();
+        String prefix = "https://res.cloudinary.com/" + cloudinary.config.cloudName + "/image/upload/";
+        if (!url.startsWith(prefix)
+                || !Pattern.matches("v[0-9]+/swiftroute/[A-Za-z0-9_/-]+\\.(?i:jpe?g|png|webp)",
+                        url.substring(prefix.length()))) {
+            throw new AppException(ErrorCode.INVALID_EVIDENCE_FILE);
+        }
+
+        var response = fetch(HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(8))
+                .method("HEAD", HttpRequest.BodyPublishers.noBody())
+                .build(), HttpResponse.BodyHandlers.discarding());
+        if (response.statusCode() == 404) {
+            throw new AppException(ErrorCode.DELIVERY_PROOF_PHOTO_REQUIRED);
+        }
+        if (response.statusCode() != 200
+                || !response.headers().firstValue("Content-Type").orElse("").startsWith("image/")) {
+            throw new AppException(ErrorCode.EVIDENCE_STORAGE_UNAVAILABLE);
+        }
+    }
+
+    public String uploadDeliverySignature(MultipartFile signature, String attemptPath) {
+        requireStorage();
+        if (signature == null || signature.isEmpty() || signature.getSize() > MAX_SIGNATURE_BYTES
+                || !"image/png".equalsIgnoreCase(signature.getContentType())) {
+            throw new AppException(ErrorCode.DELIVERY_PROOF_SIGNATURE_INVALID);
+        }
+        byte[] png;
+        try {
+            png = signature.getBytes();
+            validateSignaturePng(png);
+        } catch (IOException e) {
+            throw new AppException(ErrorCode.DELIVERY_PROOF_SIGNATURE_INVALID);
+        }
+
+        // A retry of the same attempt and PNG writes to the same authenticated asset.
+        String publicId = "swiftroute/delivery-signatures/" + attemptPath + "/" + sha256(png);
+        try {
+            Map<?, ?> result = cloudinary.uploader().upload(png, ObjectUtils.asMap(
+                    "public_id", publicId,
+                    "resource_type", "image",
+                    "type", "authenticated",
+                    "overwrite", true));
+            if (!publicId.equals(result.get("public_id"))
+                    || !"png".equals(result.get("format"))
+                    || !"authenticated".equals(result.get("type"))) {
+                throw new AppException(ErrorCode.EVIDENCE_STORAGE_UNAVAILABLE);
+            }
+            return publicId;
+        } catch (IOException e) {
+            log.warn("Could not upload the delivery signature");
+            throw new AppException(ErrorCode.EVIDENCE_STORAGE_UNAVAILABLE);
+        }
+    }
+
+    public byte[] readDeliverySignature(String publicId) {
+        requireStorage();
+        String url = cloudinary.url().secure(true).type("authenticated").signed(true).format("png").generate(publicId);
+        var response = fetch(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(8)).build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        if (response.statusCode() != 200
+                || !response.headers().firstValue("Content-Type").orElse("").startsWith("image/png")
+                || response.body().length > MAX_SIGNATURE_BYTES) {
+            throw new AppException(ErrorCode.EVIDENCE_STORAGE_UNAVAILABLE);
+        }
+        return response.body();
+    }
+
+    private void requireStorage() {
+        if (cloudinary == null) {
+            throw new AppException(ErrorCode.EVIDENCE_STORAGE_UNAVAILABLE);
+        }
+    }
+
+    private <T> HttpResponse<T> fetch(HttpRequest request, HttpResponse.BodyHandler<T> handler) {
+        try {
+            return mediaClient.send(request, handler);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AppException(ErrorCode.EVIDENCE_STORAGE_UNAVAILABLE);
+        } catch (IOException e) {
+            throw new AppException(ErrorCode.EVIDENCE_STORAGE_UNAVAILABLE);
+        }
+    }
+
+    private static void validateSignaturePng(byte[] bytes) throws IOException {
+        var reader = ImageIO.getImageReadersByFormatName("png").next();
+        try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            reader.setInput(input);
+            if (reader.getWidth(0) > 2048 || reader.getHeight(0) > 2048) {
+                throw new AppException(ErrorCode.DELIVERY_PROOF_SIGNATURE_INVALID);
+            }
+            var image = reader.read(0);
+            int background = image.getRGB(0, 0);
+            for (int y = 0; y < image.getHeight(); y++) {
+                for (int x = 0; x < image.getWidth(); x++) {
+                    if (image.getRGB(x, y) != background && (image.getRGB(x, y) >>> 24) != 0) {
+                        return;
+                    }
+                }
+            }
+            throw new AppException(ErrorCode.DELIVERY_PROOF_SIGNATURE_INVALID);
+        } finally {
+            reader.dispose();
+        }
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
     }
 }

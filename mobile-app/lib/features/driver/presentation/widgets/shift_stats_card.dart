@@ -3,19 +3,13 @@
 import 'package:flutter/material.dart';
 import 'package:swiftroute_app/core/theme/app_colors.dart';
 import 'package:swiftroute_app/core/theme/app_theme.dart';
-import 'package:swiftroute_app/core/utils/formatters.dart';
 import 'package:swiftroute_app/features/order/data/models/order_model.dart';
 
-/// Operational shift progress strip with tabular numerals and remaining COD visibility.
+/// Operational shift progress strip with tabular numerals.
 class ShiftStatsCard extends StatelessWidget {
-  const ShiftStatsCard({
-    super.key,
-    required this.orders,
-    this.pendingCodTotal = 0,
-  });
+  const ShiftStatsCard({super.key, required this.orders});
 
   final List<OrderModel> orders;
-  final double pendingCodTotal;
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +106,7 @@ class ShiftStatsCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Tiền mặt COD đang giữ',
+                      'Đã hoàn tất',
                       style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textSecondary,
@@ -120,12 +114,12 @@ class ShiftStatsCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      AppFormatters.currency(pendingCodTotal),
+                      '$completed điểm dừng',
                       style: AppTheme.numStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        color: pendingCodTotal > 0
-                            ? AppColors.warning
+                        color: completed > 0
+                            ? AppColors.success
                             : AppColors.textPrimary,
                       ),
                     ),

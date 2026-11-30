@@ -5,8 +5,6 @@ enum OfflineActionType {
   deliveryTaskUpdate,
   routeAcknowledgement,
   routeDecline,
-  codCollection,
-  codHandover,
   incident,
   returnProgress,
   locationUpdate,

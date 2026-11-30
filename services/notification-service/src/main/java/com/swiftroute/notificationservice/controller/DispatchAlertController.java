@@ -134,9 +134,6 @@ public class DispatchAlertController {
                       'plan.cancelled',
                       'incident.resolved',
                       'return.approved',
-                      'cod.handover_settled',
-                      'cod.handover_settled_with_variance',
-                      'cod.dispute_resolved',
                       'settlement.approved',
                       'settlement.paid',
                       'driver.profile_reviewed'

@@ -187,7 +187,12 @@ public class TenantPermissionRegistry {
             return Set.of("hub:manage");
         }
 
-        // 2. Tenant Settings, Delivery Zones & Delivery Proof Config
+        // 2. Tenant Settings, Delivery Zones, Delivery Proof and Tracking
+        if (path.equals("/api/tenants/tenant-tracking-config") || path.equals("/api/tenants/me/tracking-config")
+                || path.equals("/api/tenants/tenant-tracking-config/preview")
+                || path.equals("/api/tenants/me/tracking-config/preview")) {
+            return Set.of("PUT".equals(m) ? "tenant:settings:manage" : "tenant:settings:read");
+        }
         if (path.contains("/me/settings")
                 || path.contains("/me/delivery-zone")
                 || path.contains("/me/delivery-proof-config")) {
@@ -265,22 +270,6 @@ public class TenantPermissionRegistry {
                 return Set.of("order:deliver", "order:update", "sla:manage");
             }
             return Set.of("order:update", "hub:manage", "sla:manage");
-        }
-
-        // 7. COD Ledger
-        if (path.startsWith("/api/cod")) {
-            if (path.equals("/api/cod/mine/custody")
-                    || path.endsWith("/collections")
-                    || path.equals("/api/cod/handovers")) {
-                if ("GET".equals(m)) {
-                    return Set.of("order:deliver", "billing:read", "order:read");
-                }
-                return Set.of("order:deliver", "billing:manage", "order:update");
-            }
-            if ("GET".equals(m)) {
-                return Set.of("billing:read", "order:read");
-            }
-            return Set.of("billing:manage", "order:update", "hub:manage");
         }
 
         return Set.of();

@@ -207,7 +207,7 @@ export function DriverSettlementsPanel({
       </section>
 
       <p className="text-xs text-slate-500">
-        {t('Duyệt các khoản thu nhập đã hoàn tất và ghi nhận thanh toán theo kỳ. COD không được tính vào số tiền này.')}
+        {t('Duyệt các khoản thu nhập đã hoàn tất và ghi nhận thanh toán theo kỳ.')}
       </p>
 
       <section>

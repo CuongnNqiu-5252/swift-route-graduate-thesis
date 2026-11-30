@@ -236,7 +236,7 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
         {entryPanel === 'create' && canAddOrder && (
           <OrderCreatePanel
             inModal
-            onCreated={() => {
+            onSaved={() => {
               setEntryPanel(null);
               void refetch();
               onOrdersChanged?.();
@@ -450,7 +450,7 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
                     selectedId={selected?.id}
                     onCancelOrder={hasPermission('order:cancel') ? handleCancelOrder : undefined}
                     onUpdatePriority={canAddOrder ? handleUpdatePriority : undefined}
-                    onStopDurationChanged={() => {
+                    onOrderUpdated={() => {
                       void refetch();
                       onOrdersChanged?.();
                       onStopDurationChanged?.();

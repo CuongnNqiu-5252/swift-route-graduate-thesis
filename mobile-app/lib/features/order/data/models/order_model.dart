@@ -137,7 +137,6 @@ class OrderModel {
   final String? packageDescription;
   final String? notes;
   final String priority;
-  final double codAmount;
   final double deliveryFee;
   final OrderStatus status;
   final DeliveryTaskStatus? deliveryTaskStatus;
@@ -170,7 +169,6 @@ class OrderModel {
     this.packageDescription,
     this.notes,
     required this.priority,
-    this.codAmount = 0,
     this.deliveryFee = 0,
     required this.status,
     this.deliveryTaskStatus,
@@ -250,10 +248,6 @@ class OrderModel {
       packageDescription: json['package_description'] as String?,
       notes: json['notes'] as String?,
       priority: json['priority'] as String? ?? 'NORMAL',
-      codAmount:
-          (json['cod_amount'] as num?)?.toDouble() ??
-          (json['codAmount'] as num?)?.toDouble() ??
-          0,
       deliveryFee: (json['delivery_fee'] as num?)?.toDouble() ?? 0,
       status: OrderStatus.fromString(json['status'] as String?),
       deliveryTaskStatus: DeliveryTaskStatus.fromString(
@@ -298,7 +292,6 @@ class OrderModel {
     'package_description': packageDescription,
     'notes': notes,
     'priority': priority,
-    'cod_amount': codAmount,
     'delivery_fee': deliveryFee,
     'status': status.toServerString(),
     'delivery_task_status': deliveryTaskStatus?.serverValue,
@@ -332,7 +325,6 @@ class OrderModel {
     String? packageDescription,
     String? notes,
     String? priority,
-    double? codAmount,
     double? deliveryFee,
     OrderStatus? status,
     DeliveryTaskStatus? deliveryTaskStatus,
@@ -365,7 +357,6 @@ class OrderModel {
       packageDescription: packageDescription ?? this.packageDescription,
       notes: notes ?? this.notes,
       priority: priority ?? this.priority,
-      codAmount: codAmount ?? this.codAmount,
       deliveryFee: deliveryFee ?? this.deliveryFee,
       status: status ?? this.status,
       deliveryTaskStatus: deliveryTaskStatus ?? this.deliveryTaskStatus,

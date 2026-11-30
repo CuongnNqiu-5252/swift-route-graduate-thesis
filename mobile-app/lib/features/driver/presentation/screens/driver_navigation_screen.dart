@@ -201,7 +201,7 @@ class _DriverNavigationScreenState
               icon: Icons.check_circle_rounded,
               title: 'Đã hoàn thành mọi điểm dừng!',
               message:
-                  'Tất cả đơn trong chuyến hiện tại đã được xử lý. Nếu có tiền mặt COD cần nộp, mở mục Nộp COD trên màn Hôm nay.',
+                  'Tất cả đơn trong chuyến hiện tại đã được xử lý.',
               actionLabel: 'Quay về lộ trình',
               onAction: () => Navigator.of(context).pop(),
             ),
@@ -521,7 +521,6 @@ class _BottomTripCockpit extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
               ],
-              CodBadge(amount: order.codAmount),
               const Spacer(),
               IconButton(
                 tooltip: 'Chi tiết vận đơn',

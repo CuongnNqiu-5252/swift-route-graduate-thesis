@@ -38,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AssistantToolData {
     private static final String ORDER_CREATION_WORKFLOW = "To create an order, use Orders > Add orders > Create order. "
             + "Select a pickup location, enter the recipient, phone, and weight, and select the delivery point on the map. "
-            + "The appointment window and COD are optional. Use Import CSV from Add orders for multiple orders.";
+            + "The appointment window is optional. Use Import CSV from Add orders for multiple orders.";
     private static final int EXAMPLE_LIMIT = 8;
     private static final int RISK_BUFFER_MINUTES = 15;
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -73,7 +73,7 @@ public class AssistantToolData {
                 "canStartPlanning", scope.readOrders() && scope.executeDispatch(),
                 "workflows", List.of(ORDER_CREATION_WORKFLOW,
                         "Dispatch: plan, assign a driver, dispatch, physical pickup, deliveries",
-                        "Operations: investigate failed deliveries and returns, COD settlement",
+                        "Operations: investigate failed deliveries and returns",
                         "Weather: saved ETA forecast, rain >=40%, tight deadline buffer <=15 minutes"),
                 "limits", List.of("Chat looks up data. An authorized user can start planning by clicking a planning action.",
                         "Creating orders, cancelling routes, assigning drivers and dispatching use the workspace controls.",

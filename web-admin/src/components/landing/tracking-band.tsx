@@ -48,10 +48,6 @@ export function TrackingBand({ copy }: { copy: LandingCopy['tracking'] }) {
             ))}
           </ol>
           <p className={styles.trackDetail} role="status">{copy.sample.details[step]}</p>
-          <div className={styles.fragSeparate}>
-            <span>{copy.sample.cod}</span>
-            <strong>{copy.sample.codValue}</strong>
-          </div>
         </div>
       </div>
     </div>

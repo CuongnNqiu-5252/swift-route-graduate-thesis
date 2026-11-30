@@ -6,16 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:swiftroute_app/core/theme/app_colors.dart';
-import 'package:swiftroute_app/core/theme/app_theme.dart';
 import 'package:swiftroute_app/core/utils/formatters.dart';
+import 'package:swiftroute_app/core/utils/location_helper.dart';
 import 'package:swiftroute_app/features/driver/application/driver_provider.dart';
-import 'package:swiftroute_app/features/driver/data/models/delivery_proof_config_model.dart';
+import 'package:swiftroute_app/features/driver/data/models/delivery_confirmation_evidence.dart';
+import 'package:swiftroute_app/features/driver/presentation/widgets/driver_signature_field.dart';
 import 'package:swiftroute_app/features/order/data/datasources/order_remote_data_source.dart';
 import 'package:swiftroute_app/features/order/data/models/order_model.dart';
 
-/// Streamlined 1-step Proof-of-Delivery (POD) & COD confirmation bottom sheet.
-/// Enforces tenant-configured Note and Photo POD policies (REQUIRED / OPTIONAL / DISABLED)
-/// and uploads photo evidence to Cloudinary.
 class DriverDeliveryPodSheet extends ConsumerStatefulWidget {
   const DriverDeliveryPodSheet({super.key, required this.order});
 
@@ -25,6 +23,8 @@ class DriverDeliveryPodSheet extends ConsumerStatefulWidget {
     final result = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
       backgroundColor: Colors.transparent,
       builder: (_) => DriverDeliveryPodSheet(order: order),
     );
@@ -46,30 +46,29 @@ class _DriverDeliveryPodSheetState
 
   final ImagePicker _picker = ImagePicker();
   final TextEditingController _notesController = TextEditingController();
+  final TextEditingController _recipientController = TextEditingController();
 
   Uint8List? _photoBytes;
+  String? _photoFileName;
   String? _uploadedUrl;
+  Uint8List? _signaturePng;
   bool _isUploading = false;
   bool _isSubmitting = false;
   String? _errorText;
 
-  bool get _hasCod => widget.order.codAmount > 0;
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(
-      () => ref.read(deliveryProofConfigProvider.notifier).refresh(),
-    );
-  }
-
   @override
   void dispose() {
     _notesController.dispose();
+    _recipientController.dispose();
     super.dispose();
   }
 
   Future<void> _capturePhoto(ImageSource source) async {
+    if (_isUploading || _isSubmitting) return;
+    setState(() {
+      _isUploading = true;
+      _errorText = null;
+    });
     try {
       final picked = await _picker.pickImage(
         source: source,
@@ -81,41 +80,47 @@ class _DriverDeliveryPodSheetState
       if (!mounted) return;
       setState(() {
         _photoBytes = bytes;
-        _isUploading = true;
-        _errorText = null;
+        _photoFileName = picked.name;
+        _uploadedUrl = null;
       });
-      final url = await ref
-          .read(orderRemoteDataSourceProvider)
-          .uploadEvidenceImage(bytes: bytes, fileName: picked.name);
+      await _uploadPhoto();
+    } catch (_) {
       if (!mounted) return;
-      setState(() {
-        _uploadedUrl = url;
-        _isUploading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isUploading = false;
-        _errorText = 'Không tải được ảnh POD lên máy chủ. Vui lòng chụp lại.';
-      });
+      setState(() => _errorText = 'Chưa tải được ảnh. Vui lòng thử lại.');
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
     }
   }
 
+  Future<String> _uploadPhoto() async {
+    final url = await ref
+        .read(orderRemoteDataSourceProvider)
+        .uploadEvidenceImage(bytes: _photoBytes!, fileName: _photoFileName!);
+    if (mounted) setState(() => _uploadedUrl = url);
+    return url;
+  }
+
   Future<void> _submitCompletion() async {
+    if (_isSubmitting || _isUploading) return;
     final taskId = widget.order.deliveryTaskId;
     if (taskId == null || taskId.isEmpty) {
       setState(() => _errorText = 'Không tìm thấy mã tác vụ giao hàng.');
       return;
     }
-    if (_isUploading) return;
-
-    final proofConfig =
-        ref.read(deliveryProofConfigProvider).valueOrNull ??
-        const DeliveryProofConfigModel();
+    final proofConfig = ref
+        .read(deliveryProofConfigProvider(widget.order.tenantId))
+        .asData
+        ?.value;
+    if (proofConfig == null) return;
     final notePolicy = proofConfig.successNotePolicy;
     final photoPolicy = proofConfig.successPhotoPolicy;
+    final signaturePolicy = proofConfig.successSignaturePolicy;
     final trimmedNotes = _notesController.text.trim();
-    final hasPhoto = _uploadedUrl != null && _uploadedUrl!.trim().isNotEmpty;
+    final recipient = _recipientController.text.trim();
+    if (recipient.isEmpty) {
+      setState(() => _errorText = 'Vui lòng nhập tên người nhận thực tế.');
+      return;
+    }
 
     if (notePolicy.isRequired && trimmedNotes.isEmpty) {
       setState(() {
@@ -124,20 +129,39 @@ class _DriverDeliveryPodSheetState
       });
       return;
     }
-    if (photoPolicy.isRequired && !hasPhoto) {
+    if (photoPolicy.isRequired && _photoBytes == null) {
       setState(() {
         _errorText =
             'Doanh nghiệp yêu cầu bắt buộc đính kèm hình ảnh bằng chứng giao hàng (POD).';
       });
       return;
     }
+    if (signaturePolicy.isRequired && _signaturePng == null) {
+      setState(() => _errorText = 'Vui lòng thu thập chữ ký người nhận.');
+      return;
+    }
 
+    FocusScope.of(context).unfocus();
     setState(() {
       _isSubmitting = true;
       _errorText = null;
     });
 
     try {
+      final location = await LocationHelper.getCurrentPosition();
+      if (!mounted) return;
+      if (location == null) {
+        setState(() {
+          _isSubmitting = false;
+          _errorText =
+              'Chưa lấy được vị trí. Bật GPS và cấp quyền vị trí, sau đó thử lại.';
+        });
+        return;
+      }
+      final proofUrl = photoPolicy.isEnabled && _photoBytes != null
+          ? _uploadedUrl ?? await _uploadPhoto()
+          : null;
+      if (!mounted) return;
       await ref
           .read(driverOrdersProvider.notifier)
           .completeDelivery(
@@ -146,15 +170,19 @@ class _DriverDeliveryPodSheetState
             notes: notePolicy.isDisabled || trimmedNotes.isEmpty
                 ? null
                 : trimmedNotes,
-            proofUrl: photoPolicy.isDisabled ? null : _uploadedUrl,
-            codAmount: _hasCod ? widget.order.codAmount : null,
-            codOutcome: _hasCod ? 'FULL' : null,
-            codReason: null,
+            proofUrl: proofUrl,
+            deliveryProof: DeliveryConfirmationEvidence(
+              actualRecipientName: recipient,
+              latitude: location.latitude,
+              longitude: location.longitude,
+              signaturePng: signaturePolicy.isEnabled ? _signaturePng : null,
+            ),
           );
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
+      ref.invalidate(deliveryProofConfigProvider(widget.order.tenantId));
       setState(() {
         _isSubmitting = false;
         _errorText =
@@ -163,44 +191,24 @@ class _DriverDeliveryPodSheetState
     }
   }
 
-  Widget _buildPolicyBadge(ProofPolicy policy) {
-    final isReq = policy.isRequired;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: isReq ? AppColors.errorSoft : AppColors.surfaceVariant,
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(
-          color: isReq ? AppColors.errorBorder : AppColors.divider,
-        ),
-      ),
-      child: Text(
-        isReq ? 'Bắt buộc' : 'Không bắt buộc',
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: isReq ? AppColors.errorDark : AppColors.textSecondary,
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final bottomInset =
         MediaQuery.viewInsetsOf(context).bottom +
         MediaQuery.paddingOf(context).bottom;
-    final proofConfig =
-        ref.watch(deliveryProofConfigProvider).valueOrNull ??
-        const DeliveryProofConfigModel();
-    final notePolicy = proofConfig.successNotePolicy;
-    final photoPolicy = proofConfig.successPhotoPolicy;
+    final configState = ref.watch(
+      deliveryProofConfigProvider(widget.order.tenantId),
+    );
+    final proofConfig = configState.asData?.value;
+    final notePolicy = proofConfig?.successNotePolicy;
+    final photoPolicy = proofConfig?.successPhotoPolicy;
+    final signaturePolicy = proofConfig?.successSignaturePolicy;
     final currentNotes = _notesController.text.trim();
 
-    return Container(
+    final sheet = Container(
       decoration: const BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(10)),
       ),
       padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
       child: SingleChildScrollView(
@@ -214,7 +222,7 @@ class _DriverDeliveryPodSheetState
                 height: 4,
                 decoration: BoxDecoration(
                   color: AppColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(99),
+                  borderRadius: BorderRadius.circular(8),
                 ),
               ),
             ),
@@ -232,7 +240,9 @@ class _DriverDeliveryPodSheetState
                   ),
                 ),
                 IconButton(
-                  onPressed: () => Navigator.of(context).pop(false),
+                  onPressed: _isSubmitting || _isUploading
+                      ? null
+                      : () => Navigator.of(context).pop(false),
                   icon: const Icon(Icons.close_rounded),
                 ),
               ],
@@ -250,55 +260,45 @@ class _DriverDeliveryPodSheetState
             ),
             const SizedBox(height: 18),
 
-            // 1. COD Collection Box (Clean Amber Card)
-            if (_hasCod) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.warningSoft,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.warningBorder),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(
-                          Icons.payments_rounded,
-                          color: AppColors.warning,
-                          size: 22,
-                        ),
-                        SizedBox(width: 8),
-                        Text(
-                          'Thu tiền mặt COD:',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.warning,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      AppFormatters.currency(widget.order.codAmount),
-                      style: AppTheme.numStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.warning,
-                      ),
-                    ),
-                  ],
+            // 1. Delivery Notes (Controlled by success_note_policy)
+            if (proofConfig == null) ...[
+              if (configState.hasError)
+                TextButton.icon(
+                  onPressed: () => ref.invalidate(
+                    deliveryProofConfigProvider(widget.order.tenantId),
+                  ),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Tải lại chính sách giao hàng'),
+                )
+              else
+                const LinearProgressIndicator(),
+            ] else ...[
+              TextField(
+                controller: _recipientController,
+                enabled: !_isSubmitting,
+                maxLength: 100,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Tên người nhận thực tế',
+                  border: OutlineInputBorder(),
+                  counterText: '',
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+              if (signaturePolicy != null && signaturePolicy.isEnabled) ...[
+                DriverSignatureField(
+                  policy: signaturePolicy,
+                  png: _signaturePng,
+                  enabled: !_isSubmitting,
+                  onChanged: (png) => setState(() {
+                    _signaturePng = png;
+                    _errorText = null;
+                  }),
+                ),
+                const SizedBox(height: 12),
+              ],
             ],
-
-            // 2. Delivery Notes (Controlled by success_note_policy)
-            if (notePolicy.isEnabled) ...[
+            if (notePolicy != null && notePolicy.isEnabled) ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -320,7 +320,11 @@ class _DriverDeliveryPodSheetState
                       ),
                     ],
                   ),
-                  _buildPolicyBadge(notePolicy),
+                  if (notePolicy.isRequired)
+                    Text(
+                      'Bắt buộc',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -330,14 +334,17 @@ class _DriverDeliveryPodSheetState
                 children: _quickNoteSuggestions.map((suggestion) {
                   final selected = currentNotes == suggestion;
                   return InkWell(
-                    borderRadius: BorderRadius.circular(99),
-                    onTap: () {
-                      _notesController.text = suggestion;
-                      _notesController.selection = TextSelection.fromPosition(
-                        TextPosition(offset: suggestion.length),
-                      );
-                      setState(() => _errorText = null);
-                    },
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: _isSubmitting
+                        ? null
+                        : () {
+                            _notesController.text = suggestion;
+                            _notesController.selection =
+                                TextSelection.fromPosition(
+                                  TextPosition(offset: suggestion.length),
+                                );
+                            setState(() => _errorText = null);
+                          },
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -347,12 +354,7 @@ class _DriverDeliveryPodSheetState
                         color: selected
                             ? AppColors.primarySoft
                             : AppColors.surfaceVariant,
-                        borderRadius: BorderRadius.circular(99),
-                        border: Border.all(
-                          color: selected
-                              ? AppColors.primaryBorder
-                              : AppColors.divider,
-                        ),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         suggestion,
@@ -373,6 +375,7 @@ class _DriverDeliveryPodSheetState
               const SizedBox(height: 8),
               TextField(
                 controller: _notesController,
+                enabled: !_isSubmitting,
                 maxLines: 2,
                 textInputAction: TextInputAction.done,
                 onChanged: (_) {
@@ -395,15 +398,15 @@ class _DriverDeliveryPodSheetState
                     vertical: 12,
                   ),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(8),
                     borderSide: const BorderSide(color: AppColors.divider),
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(8),
                     borderSide: const BorderSide(color: AppColors.divider),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(8),
                     borderSide: const BorderSide(
                       color: AppColors.primary,
                       width: 1.5,
@@ -415,7 +418,7 @@ class _DriverDeliveryPodSheetState
             ],
 
             // 3. Photo Proof of Delivery (Cloudinary, controlled by success_photo_policy)
-            if (photoPolicy.isEnabled) ...[
+            if (photoPolicy != null && photoPolicy.isEnabled) ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -437,7 +440,11 @@ class _DriverDeliveryPodSheetState
                       ),
                     ],
                   ),
-                  _buildPolicyBadge(photoPolicy),
+                  if (photoPolicy.isRequired)
+                    Text(
+                      'Bắt buộc',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -445,7 +452,7 @@ class _DriverDeliveryPodSheetState
                 Stack(
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(8),
                       child: Image.memory(
                         _photoBytes!,
                         height: 168,
@@ -458,7 +465,7 @@ class _DriverDeliveryPodSheetState
                         child: Container(
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.48),
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: const Center(
                             child: Column(
@@ -467,7 +474,7 @@ class _DriverDeliveryPodSheetState
                                 CircularProgressIndicator(color: Colors.white),
                                 SizedBox(height: 8),
                                 Text(
-                                  'Đang tải ảnh lên Cloudinary…',
+                                  'Đang tải ảnh…',
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 13,
@@ -490,7 +497,7 @@ class _DriverDeliveryPodSheetState
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.success,
-                            borderRadius: BorderRadius.circular(99),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
@@ -520,7 +527,7 @@ class _DriverDeliveryPodSheetState
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton.filledTonal(
-                            onPressed: _isUploading
+                            onPressed: _isSubmitting || _isUploading
                                 ? null
                                 : () => _capturePhoto(ImageSource.camera),
                             icon: const Icon(
@@ -529,13 +536,17 @@ class _DriverDeliveryPodSheetState
                             ),
                             tooltip: 'Chụp lại',
                           ),
-                          if (!photoPolicy.isRequired && !_isUploading) ...[
+                          if (!photoPolicy.isRequired &&
+                              !_isUploading &&
+                              !_isSubmitting) ...[
                             const SizedBox(width: 4),
                             IconButton.filledTonal(
                               onPressed: () {
                                 setState(() {
                                   _photoBytes = null;
+                                  _photoFileName = null;
                                   _uploadedUrl = null;
+                                  _errorText = null;
                                 });
                               },
                               icon: const Icon(
@@ -556,14 +567,11 @@ class _DriverDeliveryPodSheetState
                     Expanded(
                       flex: 3,
                       child: OutlinedButton.icon(
-                        onPressed: () => _capturePhoto(ImageSource.camera),
+                        onPressed: _isUploading || _isSubmitting
+                            ? null
+                            : () => _capturePhoto(ImageSource.camera),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(54),
-                          backgroundColor: AppColors.primarySoft,
-                          foregroundColor: AppColors.primary,
-                          side: const BorderSide(
-                            color: AppColors.primaryBorder,
-                          ),
                         ),
                         icon: const Icon(Icons.camera_alt_rounded, size: 20),
                         label: const Text('Chụp ảnh kiện hàng'),
@@ -573,7 +581,9 @@ class _DriverDeliveryPodSheetState
                     Expanded(
                       flex: 2,
                       child: OutlinedButton.icon(
-                        onPressed: () => _capturePhoto(ImageSource.gallery),
+                        onPressed: _isUploading || _isSubmitting
+                            ? null
+                            : () => _capturePhoto(ImageSource.gallery),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(54),
                         ),
@@ -586,36 +596,6 @@ class _DriverDeliveryPodSheetState
                     ),
                   ],
                 ),
-            ],
-
-            if (notePolicy.isDisabled && photoPolicy.isDisabled) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.divider),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(
-                      Icons.verified_outlined,
-                      size: 18,
-                      color: AppColors.textSecondary,
-                    ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Doanh nghiệp không yêu cầu ghi chú hoặc hình ảnh bằng chứng khi hoàn tất đơn.',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
 
             if (_errorText != null) ...[
@@ -655,12 +635,10 @@ class _DriverDeliveryPodSheetState
               width: double.infinity,
               height: 54,
               child: FilledButton.icon(
-                onPressed: (_isSubmitting || _isUploading)
+                onPressed:
+                    (_isSubmitting || _isUploading || proofConfig == null)
                     ? null
                     : _submitCompletion,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.success,
-                ),
                 icon: _isSubmitting
                     ? const SizedBox(
                         width: 18,
@@ -672,11 +650,7 @@ class _DriverDeliveryPodSheetState
                       )
                     : const Icon(Icons.check_circle_rounded, size: 20),
                 label: Text(
-                  _isSubmitting
-                      ? 'Đang hoàn tất…'
-                      : (_hasCod
-                          ? 'Xác nhận Đã thu tiền & Giao thành công'
-                          : 'Xác nhận Giao thành công'),
+                  _isSubmitting ? 'Đang hoàn tất…' : 'Xác nhận Giao thành công',
                 ),
               ),
             ),
@@ -684,5 +658,6 @@ class _DriverDeliveryPodSheetState
         ),
       ),
     );
+    return PopScope(canPop: !_isSubmitting && !_isUploading, child: sheet);
   }
 }

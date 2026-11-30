@@ -1,6 +1,5 @@
 package com.swiftroute.orderservice.dto.response;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -30,8 +29,6 @@ public record PublicOrderTrackingResponse(
                 PackageCategory packageCategory,
                 String packageDescription,
                 Double weightKg,
-                BigDecimal codAmount,
-                String codStatus,
                 OffsetDateTime timeWindowStart,
                 OffsetDateTime timeWindowEnd,
                 String latestProofUrl,

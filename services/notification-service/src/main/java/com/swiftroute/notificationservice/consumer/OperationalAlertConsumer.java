@@ -19,13 +19,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.swiftroute.notificationservice.config.TenantNotificationConfig;
+import com.swiftroute.notificationservice.config.NotificationRabbitConfig;
 import com.swiftroute.notificationservice.service.NotificationSseService;
 
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Consumes dispatch, delivery, return, COD, and settlement operational events from RabbitMQ
+ * Consumes dispatch, delivery, return, and settlement operational events from RabbitMQ
  * and records in-app / push notifications for drivers and tenant operators (P2.7).
  * Broadcasts tenant-relevant events in real-time over SSE to connected tenant operators.
  */
@@ -43,9 +43,6 @@ public class OperationalAlertConsumer {
             "plan.dispatched",
             "route.updated",
             "return.approved",
-            "cod.handover_settled",
-            "cod.handover_settled_with_variance",
-            "cod.dispute_resolved",
             "settlement.approved",
             "settlement.paid",
             "driver.profile_reviewed");
@@ -60,7 +57,6 @@ public class OperationalAlertConsumer {
             "assignment.escalated",
             "driver.unavailable_recovery",
             "delivery.delay_detected",
-            "cod.handover_submitted",
             "return.discrepancy");
 
     private final JdbcTemplate jdbc;
@@ -77,7 +73,7 @@ public class OperationalAlertConsumer {
         this(jdbc, null);
     }
 
-    @RabbitListener(queues = TenantNotificationConfig.OPS_ALERT_QUEUE)
+    @RabbitListener(queues = NotificationRabbitConfig.OPS_ALERT_QUEUE)
     @Transactional
     public void onOperationalEvent(Message message) {
         try {
@@ -200,14 +196,9 @@ public class OperationalAlertConsumer {
             case "route.updated" -> "Lộ trình giao hàng của bạn vừa được cập nhật";
             case "return.approved" -> "Yêu cầu hoàn hàng về kho đã được duyệt";
             case "return.discrepancy" -> "Cảnh báo chênh lệch khi nhận hàng hoàn tại kho";
-            case "cod.handover_submitted" -> "Có phiếu nộp COD mới chờ kiểm đếm";
-            case "cod.handover_settled" -> "Phiếu nộp COD đã được quyết toán đủ";
-            case "cod.handover_settled_with_variance" -> "Phiếu nộp COD đã được quyết toán có chênh lệch";
-            case "cod.dispute_resolved" -> "Đã xử lý khoản chênh lệch COD";
             case "settlement.approved" -> "Kỳ đối soát thu nhập đã được phê duyệt";
             case "settlement.paid" -> "Thu nhập đối soát đã được thanh toán";
             case "plan.completed" -> "Lộ trình giao hàng đã hoàn tất";
-            case "cod.collected" -> "Đã thu tiền COD";
             case "driver.profile_reviewed" -> payload.path("approved").asBoolean(true)
                     ? "Hồ sơ tài xế của bạn đã được phê duyệt"
                     : "Hồ sơ tài xế cần bổ sung / chỉnh sửa";
@@ -219,16 +210,12 @@ public class OperationalAlertConsumer {
         if ("order.delivery_completed.v1".equals(routingKey)) {
             String recipient = firstNonBlank(payload, "recipient_name", "recipientName");
             String address = firstNonBlank(payload, "delivery_address", "deliveryAddress");
-            long cod = Math.round(payload.path("codAmount").asDouble(payload.path("cod_amount").asDouble(0)));
             StringBuilder sb = new StringBuilder("Tài xế đã hoàn tất giao hàng");
             if (!recipient.isBlank()) {
                 sb.append(" cho ").append(recipient);
             }
             if (!address.isBlank()) {
                 sb.append(" tại ").append(address);
-            }
-            if (cod > 0) {
-                sb.append(" · COD: ").append(formatVnd(cod));
             }
             return sb.append('.').toString();
         }
@@ -242,12 +229,6 @@ public class OperationalAlertConsumer {
         }
         if ("plan.completed".equals(routingKey)) {
             return "Tài xế đã hoàn thành tất cả các điểm dừng trong lộ trình giao hàng.";
-        }
-        if ("cod.collected".equals(routingKey)) {
-            long cod = Math.round(payload.path("amount").asDouble(payload.path("cod_amount").asDouble(0)));
-            return cod > 0
-                ? "Đã ghi nhận thu hộ tiền COD: " + formatVnd(cod) + "."
-                : "Đã ghi nhận thu hộ tiền COD thành công.";
         }
         if ("plan.cancelled".equals(routingKey)) {
             int count = payload.path("order_count").asInt(0);
@@ -285,28 +266,6 @@ public class OperationalAlertConsumer {
             String type = translateDiscrepancyType(payload.path("discrepancy_type").asText(""));
             return "Kho nhận hàng hoàn ghi nhận " + type + ". Đã mở hồ sơ sự cố cần kiểm tra.";
         }
-        if ("cod.handover_submitted".equals(routingKey)) {
-            long declared = Math.round(payload.path("declared_total").asDouble(0));
-            int count = payload.path("order_count").asInt(1);
-            return "Tài xế vừa lập phiếu nộp " + formatVnd(declared)
-                    + " tiền thu hộ COD (" + count + " đơn). Vui lòng kiểm đếm tại quầy.";
-        }
-        if ("cod.handover_settled".equals(routingKey)) {
-            long counted = Math.round(payload.path("counted_total").asDouble(0));
-            return "Quầy thu ngân đã quyết toán đủ " + formatVnd(counted) + " cho phiếu nộp COD của bạn.";
-        }
-        if ("cod.handover_settled_with_variance".equals(routingKey)) {
-            long expected = Math.round(payload.path("ledger_total").asDouble(0));
-            long counted = Math.round(payload.path("counted_total").asDouble(0));
-            return "Phiếu nộp COD đã được quyết toán có chênh lệch (Sổ sách: " + formatVnd(expected)
-                    + " · Thực đếm: " + formatVnd(counted) + "). Xem ghi chú để biết kết luận.";
-        }
-        if ("cod.dispute_resolved".equals(routingKey)) {
-            String resolution = translateCodResolutionType(payload.path("resolution_type").asText("RESOLVED"));
-            String notes = payload.path("notes").asText("");
-            return "Khoản chênh lệch bàn giao COD đã được kết luận: " + resolution
-                    + (notes.isBlank() ? "." : " (" + notes + ").");
-        }
         if ("settlement.approved".equals(routingKey)) {
             long total = Math.round(payload.path("total_amount").asDouble(0));
             int count = payload.path("earning_count").asInt(0);
@@ -342,7 +301,6 @@ public class OperationalAlertConsumer {
     public static String resolveCategory(String routingKey) {
         if (routingKey == null) return "SYSTEM";
         if (routingKey.contains("incident") || "return.discrepancy".equals(routingKey)) return "INCIDENT";
-        if (routingKey.startsWith("cod.")) return "COD";
         if (routingKey.startsWith("settlement.")) return "EARNINGS";
         if ("order.delivery_completed.v1".equals(routingKey) || routingKey.startsWith("return.")) return "DELIVERY";
         if (routingKey.startsWith("plan.") || routingKey.startsWith("assignment.")
@@ -360,8 +318,7 @@ public class OperationalAlertConsumer {
         if (routingKey == null) return "LOW";
         return switch (routingKey) {
             case "assignment.escalated", "driver.unavailable_recovery", "return.discrepancy" -> "HIGH";
-            case "assignment.timeout", "delivery.delay_detected", "plan.cancelled", "cod.handover_submitted",
-                 "cod.handover_settled_with_variance" -> "MEDIUM";
+            case "assignment.timeout", "delivery.delay_detected", "plan.cancelled" -> "MEDIUM";
             default -> "LOW";
         };
     }
@@ -372,8 +329,8 @@ public class OperationalAlertConsumer {
             case "delivery.incident" -> incidentId != null && !incidentId.isBlank()
                     ? "/operations?incident=" + incidentId
                     : "/operations";
-            case "incident.resolved", "cod.handover_submitted", "cod.handover_settled_with_variance", "return.discrepancy" -> "/operations";
-            case "order.delivery_completed.v1", "cod.collected" -> "/orders";
+            case "incident.resolved", "return.discrepancy" -> "/operations";
+            case "order.delivery_completed.v1" -> "/orders";
             case TenantNotificationConsumer.IMPORT_COMPLETED -> "/operation-flow";
             case "plan.acknowledged", "plan.cancelled", "plan.completed", "assignment.timeout", "assignment.escalated",
                  "driver.unavailable_recovery", "delivery.delay_detected" -> "/dispatch";
@@ -440,19 +397,6 @@ public class OperationalAlertConsumer {
             case "CANCELLED", "CANCEL" -> "Hủy đơn hàng";
             case "RESOLVED" -> "Hoàn tất xử lý sự cố";
             default -> "Đã giải quyết theo quy trình";
-        };
-    }
-
-    private static String translateCodResolutionType(String resType) {
-        if (resType == null) return "Đã xử lý đối soát";
-        return switch (resType.toUpperCase(Locale.ROOT)) {
-            case "DRIVER_REIMBURSEMENT", "DRIVER_REIMBURSED", "CASH_RECOVERED" -> "Tài xế bù phần thiếu";
-            case "COMPANY_ADJUSTMENT" -> "Doanh nghiệp ghi nhận điều chỉnh";
-            case "COUNTING_CORRECTION", "COUNT_CORRECTED" -> "Sửa sai số kiểm đếm";
-            case "CUSTOMER_DEBT", "CUSTOMER_SETTLED" -> "Chuyển thành công nợ khách hàng";
-            case "WAIVED", "WRITE_OFF" -> "Miễn / đóng chênh lệch";
-            case "REFUND" -> "Hoàn trả phần thừa";
-            default -> "Đã xử lý đối soát";
         };
     }
 

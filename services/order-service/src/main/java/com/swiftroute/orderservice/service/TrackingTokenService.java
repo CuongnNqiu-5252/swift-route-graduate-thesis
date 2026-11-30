@@ -10,9 +10,10 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
+
+import com.swiftroute.orderservice.exception.AppException;
+import com.swiftroute.orderservice.exception.ErrorCode;
 
 @Service
 public class TrackingTokenService {
@@ -86,8 +87,6 @@ public class TrackingTokenService {
     }
 
     private RuntimeException invalidToken() {
-        return new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                "Invalid tracking link");
+        return new AppException(ErrorCode.ORDER_NOT_FOUND);
     }
 }

@@ -2,7 +2,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,9 +9,9 @@ import 'package:swiftroute_app/core/network/dio.dart';
 import 'package:swiftroute_app/core/offline/offline_action.dart';
 import 'package:swiftroute_app/core/offline/offline_sync_controller.dart';
 import 'package:swiftroute_app/features/order/data/models/order_model.dart';
+import 'package:swiftroute_app/features/driver/data/models/delivery_confirmation_evidence.dart';
 import 'package:swiftroute_app/features/driver/data/models/delivery_proof_config_model.dart';
 import 'package:swiftroute_app/features/driver/data/models/dispatch_plan_model.dart';
-import 'package:swiftroute_app/features/driver/data/models/driver_cod_collection_model.dart';
 
 class OrderRemoteDataSource {
   final Dio _dio;
@@ -139,6 +138,7 @@ class OrderRemoteDataSource {
     String? failureReason,
     String? notes,
     String? proofUrl,
+    DeliveryConfirmationEvidence? deliveryProof,
   }) async {
     final body = <String, dynamic>{
       'status': status.serverValue,
@@ -146,11 +146,19 @@ class OrderRemoteDataSource {
         'failure_reason': failureReason,
       if (notes != null && notes.isNotEmpty) 'notes': notes,
       if (proofUrl != null && proofUrl.isNotEmpty) 'proof_url': proofUrl,
+      if (deliveryProof != null) 'delivery_proof': deliveryProof.toJson(),
     };
     try {
-      await _dio.patch('/delivery-tasks/$taskId', data: body);
+      final data = _withSignature(body, deliveryProof?.signaturePng);
+      await _dio.patch(
+        '/delivery-tasks/$taskId',
+        data: data,
+        options: data is FormData
+            ? Options(contentType: 'multipart/form-data')
+            : null,
+      );
     } catch (error) {
-      if (!_isTransient(error)) rethrow;
+      if (deliveryProof != null || !_isTransient(error)) rethrow;
       await _queue(
         type: OfflineActionType.deliveryTaskUpdate,
         method: 'PATCH',
@@ -160,79 +168,19 @@ class OrderRemoteDataSource {
     }
   }
 
-  String _operationId() {
-    final random = Random.secure();
-    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    final hex = bytes
-        .map((value) => value.toRadixString(16).padLeft(2, '0'))
-        .join();
-    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
-  }
-
-  /// Records the exact COD outcome separately from delivery completion.
-  Future<void> collectCod({
-    required String orderId,
-    required double amount,
-    required String outcome,
-    String? reason,
-    String? evidenceUrl,
-  }) async {
-    final body = <String, dynamic>{
-      'operation_id': _operationId(),
-      'amount': amount,
-      'outcome': outcome,
-      if (reason != null && reason.isNotEmpty) 'reason': reason,
-      if (evidenceUrl != null && evidenceUrl.isNotEmpty)
-        'evidence_url': evidenceUrl,
-    };
-    try {
-      await _dio.post('/cod/orders/$orderId/collections', data: body);
-    } catch (error) {
-      if (!_isTransient(error)) rethrow;
-      await _queue(
-        type: OfflineActionType.codCollection,
-        method: 'POST',
-        path: '/cod/orders/$orderId/collections',
-        entityId: orderId,
-        body: body,
-      );
-    }
-  }
-
-  Future<DriverCodCustodyModel> getCodCustody() async {
-    final response = await _dio.get('/cod/mine/custody');
-    final data = response.data;
-    final raw = data is Map && data['data'] is Map
-        ? data['data'] as Map
-        : (data is Map ? data : <dynamic, dynamic>{});
-    return DriverCodCustodyModel.fromJson(Map<String, dynamic>.from(raw));
-  }
-
-  Future<void> submitCodHandover({
-    required List<String> collectionIds,
-    required double declaredTotal,
-    String? notes,
-  }) async {
-    final body = <String, dynamic>{
-      'operation_id': _operationId(),
-      'collection_ids': collectionIds,
-      'order_ids': collectionIds,
-      'declared_total': declaredTotal,
-      if (notes != null && notes.isNotEmpty) 'notes': notes,
-    };
-    try {
-      await _dio.post('/cod/handovers', data: body);
-    } catch (error) {
-      if (!_isTransient(error)) rethrow;
-      await _queue(
-        type: OfflineActionType.codHandover,
-        method: 'POST',
-        path: '/cod/handovers',
-        body: body,
-      );
-    }
+  Object _withSignature(Map<String, dynamic> body, Uint8List? png) {
+    if (png == null) return body;
+    return FormData.fromMap({
+      'request': MultipartFile.fromString(
+        jsonEncode(body),
+        contentType: DioMediaType.parse('application/json'),
+      ),
+      'signature': MultipartFile.fromBytes(
+        png,
+        filename: 'signature.png',
+        contentType: DioMediaType.parse('image/png'),
+      ),
+    });
   }
 
   /// Fetches active DISPATCHED route plans assigned to the authenticated driver.
@@ -292,22 +240,31 @@ class OrderRemoteDataSource {
     required String incidentType,
     String? notes,
     List<String>? evidenceUrls,
+    DeliveryConfirmationEvidence? deliveryProof,
   }) async {
-    final payload = <String, dynamic>{
-      'incident_type': incidentType,
-    };
+    final payload = <String, dynamic>{'incident_type': incidentType};
     if (orderId != null) payload['order_id'] = orderId;
     if (planId != null) payload['dispatch_plan_id'] = planId;
     if (notes != null && notes.isNotEmpty) payload['notes'] = notes;
     if (evidenceUrls != null && evidenceUrls.isNotEmpty) {
       payload['evidence_urls'] = evidenceUrls;
     }
+    if (deliveryProof != null) {
+      payload['delivery_proof'] = deliveryProof.toJson();
+    }
 
     Response<dynamic> response;
     try {
-      response = await _dio.post('/operations/incidents', data: payload);
+      final data = _withSignature(payload, deliveryProof?.signaturePng);
+      response = await _dio.post(
+        '/operations/incidents',
+        data: data,
+        options: data is FormData
+            ? Options(contentType: 'multipart/form-data')
+            : null,
+      );
     } catch (error) {
-      if (!_isTransient(error)) rethrow;
+      if (deliveryProof != null || !_isTransient(error)) rethrow;
       await _queue(
         type: OfflineActionType.incident,
         method: 'POST',
@@ -324,11 +281,21 @@ class OrderRemoteDataSource {
     return Map<String, dynamic>.from(map);
   }
 
-  /// Fetches the tenant's Proof of Delivery (POD) configuration for notes and photos.
+  /// Fetches the tenant's Proof of Delivery configuration.
   /// Caches the last known policy locally so offline/poor-network stops still enforce it.
-  Future<DeliveryProofConfigModel> getDeliveryProofConfig() async {
+  Future<DeliveryProofConfigModel> getDeliveryProofConfig(
+    String tenantId,
+  ) async {
+    final cacheKey = tenantId.isEmpty
+        ? null
+        : '$_proofConfigCacheKey.$tenantId';
     try {
-      final response = await _dio.get('/tenants/me/delivery-proof-config');
+      final response = await _dio.get(
+        '/tenants/me/delivery-proof-config',
+        options: tenantId.isEmpty
+            ? null
+            : Options(headers: {'X-Tenant-Id': tenantId}),
+      );
       final resData = response.data;
       final rawMap = resData is Map && resData['data'] is Map
           ? Map<String, dynamic>.from(resData['data'] as Map)
@@ -336,11 +303,13 @@ class OrderRemoteDataSource {
                 ? Map<String, dynamic>.from(resData)
                 : <String, dynamic>{});
       final config = DeliveryProofConfigModel.fromJson(rawMap);
-      await _offline.putCache(_proofConfigCacheKey, jsonEncode(config.toJson()));
+      if (cacheKey != null) {
+        await _offline.putCache(cacheKey, jsonEncode(config.toJson()));
+      }
       return config;
     } catch (e) {
-      debugPrint('[OrderRemoteDataSource] getDeliveryProofConfig fallback: $e');
-      final cached = await _offline.getCache(_proofConfigCacheKey);
+      if (cacheKey == null || !_isTransient(e)) rethrow;
+      final cached = await _offline.getCache(cacheKey);
       if (cached != null) {
         try {
           final decoded = jsonDecode(cached);
@@ -351,7 +320,7 @@ class OrderRemoteDataSource {
           }
         } catch (_) {}
       }
-      return const DeliveryProofConfigModel();
+      rethrow;
     }
   }
 }

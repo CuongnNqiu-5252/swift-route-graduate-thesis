@@ -20,7 +20,7 @@ export interface CustomSelectProps {
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
-  options: SelectOption[];
+  options: readonly SelectOption[];
   placeholder?: string;
   disabled?: boolean;
   required?: boolean;
@@ -88,7 +88,7 @@ export function CustomSelect({
         <SelectPrimitive.Trigger
           id={id}
           aria-label={ariaLabel}
-          className={`inline-flex w-full items-center justify-between gap-2 border border-slate-300 bg-white font-medium text-slate-900 shadow-2xs transition-colors hover:border-slate-400 hover:bg-slate-50/70 focus-visible:border-blue-600 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 data-[placeholder]:text-slate-500 ${sizeStyles} ${className}`}
+          className={`group inline-flex w-full cursor-pointer items-center justify-between gap-2 border border-slate-300 bg-white font-medium text-slate-900 shadow-2xs transition-colors hover:border-slate-400 hover:bg-slate-50/70 focus-visible:border-blue-600 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 data-[placeholder]:text-slate-500 data-[state=open]:border-blue-600 ${sizeStyles} ${className}`}
         >
           <span className="flex min-w-0 items-center gap-2 truncate">
             {leadingIcon ? <span className="shrink-0 text-slate-400">{leadingIcon}</span> : null}
@@ -97,7 +97,7 @@ export function CustomSelect({
           <SelectPrimitive.Icon asChild>
             <ChevronDown
               size={size === 'sm' ? 14 : 15}
-              className="shrink-0 text-slate-500 transition-transform duration-150"
+              className="shrink-0 text-slate-500 transition-transform duration-150 group-data-[state=open]:rotate-180"
               aria-hidden="true"
             />
           </SelectPrimitive.Icon>

@@ -14,7 +14,7 @@ import 'package:swiftroute_app/features/order/data/models/order_model.dart';
 /// Field-Ops card for a single stop on the driver's route timeline (D05).
 ///
 /// For packages already on the vehicle the primary CTA is a one-tap
-/// "Giao xong" that opens the POD/COD sheet directly — no intermediate states.
+/// "Giao xong" that opens the POD sheet directly — no intermediate states.
 class DriverStopCard extends ConsumerWidget {
   const DriverStopCard({super.key, required this.stop, required this.sequence});
 
@@ -31,7 +31,7 @@ class DriverStopCard extends ConsumerWidget {
         stop.status == OrderStatus.cancelled;
     final isClosed = isDone || isFailed || isCancelled;
     final canDeliver = stop.isOutForDelivery;
-  
+
     final badgeColor = isDone
         ? AppColors.success
         : isFailed
@@ -146,23 +146,19 @@ class DriverStopCard extends ConsumerWidget {
                     icon: Icons.inventory_2_outlined,
                     text: '1 kiện · ${stop.weightKg.toStringAsFixed(1)} kg',
                   ),
-                  CodBadge(amount: stop.codAmount),
                 ],
               ),
               if (!isClosed) ...[
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    PhoneCallButton(
-                      phone: stop.recipientPhone,
-                      compact: true,
-                    ),
+                    PhoneCallButton(phone: stop.recipientPhone, compact: true),
                     const SizedBox(width: 8),
                     SizedBox(
                       width: 48,
                       height: 48,
                       child: IconButton.outlined(
-                        tooltip: 'Mở bản đồ dẫn đường',
+                        tooltip: 'Dẫn đường',
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => DriverNavigationScreen(order: stop),
