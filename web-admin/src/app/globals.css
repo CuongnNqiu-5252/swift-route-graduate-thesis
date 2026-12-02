@@ -4,6 +4,11 @@
   --background: #f7f9f8;
   --foreground: #111111;
   --swift-accent: #17766c;
+  --swift-brand-primary: #1d4ed8;
+  --swift-brand-deep: #1e3a8a;
+  --swift-brand-ink: #0f172a;
+  --swift-brand-ground: #f8fafc;
+  --swift-brand-soft: #eff6ff;
 }
 
 @theme inline {

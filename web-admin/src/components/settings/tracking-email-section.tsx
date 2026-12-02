@@ -1,5 +1,7 @@
 'use client';
 
+import type { CustomField } from '@/domain/entities/custom-field.entity';
+import { customFieldRepository } from '@/infrastructure/repositories/custom-field.repository';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { CustomSelect } from '@/components/ui/select';
@@ -16,6 +18,7 @@ const fieldClass = 'block h-11 w-full min-w-0 rounded-md border border-slate-300
 
 export function TrackingEmailSection({ tenantId, canEdit }: { tenantId: string; canEdit: boolean }) {
   const { t } = useLocale();
+  const [fields, setFields] = useState<CustomField[]>([]);
   const [draft, setDraft] = useState<TrackingConfig>();
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -25,9 +28,13 @@ export function TrackingEmailSection({ tenantId, canEdit }: { tenantId: string; 
 
   useEffect(() => {
     const controller = new AbortController();
-    trackingConfigRepository.get(tenantId, controller.signal).then(
-      (config) => {
+    Promise.all([
+      trackingConfigRepository.get(tenantId, controller.signal),
+      customFieldRepository.list(controller.signal),
+    ]).then(
+      ([config, availableFields]) => {
         if (!controller.signal.aborted) {
+          setFields(availableFields);
           setDraft(config.email_trigger === 'ON_DISPATCH' ? config : { ...config, email_trigger: 'NONE' });
         }
       },
@@ -133,7 +140,7 @@ export function TrackingEmailSection({ tenantId, canEdit }: { tenantId: string; 
       </fieldset>
       <div className="space-y-2">
         <p id="tracking-email-content-label" className="text-sm font-medium text-slate-900">{t('Nội dung email')}</p>
-        <TrackingEmailEditor key={revision} html={draft.email_body} disabled={!editable}
+        <TrackingEmailEditor key={revision} fields={fields} html={draft.email_body} disabled={!editable}
           onChange={(email_body) => update({ email_body })} />
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4">

@@ -52,10 +52,11 @@ public class TenantTrackingConfigController {
 
     @PostMapping("/preview")
     public ApiResponse<TenantTrackingConfigService.EmailPreview> preview(
+            @RequestAttribute("authorizedTenantId") UUID tenantId,
             @RequestAttribute("effectiveRole") String role,
             @Valid @RequestBody TenantTrackingConfigRequest request) {
         requirePermission(role, "tenant:settings:read");
-        return ApiResponse.success(tenantTrackingConfigService.preview(request));
+        return ApiResponse.success(tenantTrackingConfigService.preview(tenantId, request));
     }
 
     private static void requirePermission(String role, String permission) {

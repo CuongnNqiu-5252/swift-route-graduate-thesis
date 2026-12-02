@@ -38,7 +38,7 @@ public class DeliveryTaskController {
         if (includeCompleted) {
             return ResponseEntity.ok(execution.tasksForDriverToday(userId, role, tenantId));
         }
-        return ResponseEntity.ok(execution.activeForDriver(userId, role));
+        return ResponseEntity.ok(execution.activeForDriver(userId, role, tenantId));
     }
 
     @Operation(summary = "Update status of an individual delivery task")

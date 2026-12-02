@@ -9,14 +9,18 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -31,9 +35,9 @@ public class PlanningFlowScheduleService {
     private record StoredSchedule(String mode, String time, int hours,
             @JsonProperty("pickup_location_id") UUID pickupLocationId) {}
     private record RunDetails(String source, String outcome, @JsonProperty("scheduled_for") String scheduledFor, Integer revision,
-            UUID pickupLocationId, int eligibleOrders, List<UUID> planIds) {}
+            UUID pickupLocationId, int eligibleOrders, List<UUID> planIds, Map<UUID, String> planCodes) {}
     public record Run(UUID id, Instant startedAt, String source, String outcome, String scheduledFor,
-            Integer revision, UUID pickupLocationId, int eligibleOrders, List<UUID> planIds) {}
+            Integer revision, UUID pickupLocationId, int eligibleOrders, List<UUID> planIds, Map<UUID, String> planCodes) {}
     public record RunPage(List<Run> content, boolean hasMore) {}
 
     public static final class RunFailure extends IllegalStateException {
@@ -151,15 +155,17 @@ public class PlanningFlowScheduleService {
         try {
             if (pickupLocationId != null && !isActivePickup(tenant, pickupLocationId)) {
                 return record(tenant, actor, now, new RunDetails(type.name(), "PICKUP_UNAVAILABLE",
-                        scheduledFor, revision, pickupLocationId, 0, List.of()));
+                        scheduledFor, revision, pickupLocationId, 0, List.of(), Map.of()));
             }
             var result = orchestration.executeFlowCycle(tenant, type, pickupLocationId);
             return record(tenant, actor, now, new RunDetails(type.name(), result.outcome(), scheduledFor,
                     revision, pickupLocationId, result.eligibleOrders(),
-                    result.plans().stream().map(plan -> plan.getId()).toList()));
+                    result.plans().stream().map(plan -> plan.getId()).toList(),
+                    result.plans().stream().filter(plan -> plan.getRouteCode() != null)
+                            .collect(Collectors.toMap(plan -> plan.getId(), plan -> plan.getRouteCode()))));
         } catch (RuntimeException failure) {
             throw new RunFailure(tenant, actor, now, new RunDetails(type.name(), "FAILED",
-                    scheduledFor, revision, pickupLocationId, 0, List.of()), failure);
+                    scheduledFor, revision, pickupLocationId, 0, List.of(), Map.of()), failure);
         }
     }
 
@@ -196,11 +202,31 @@ public class PlanningFlowScheduleService {
                 ORDER BY created_at DESC, audit_id DESC LIMIT ? OFFSET ?
                 """, (rs, row) -> toRun(rs.getObject("audit_id", UUID.class), rs.getTimestamp("created_at").toInstant(),
                 json.readValue(rs.getString("details"), RunDetails.class)), tenant, tenant, size + 1, (long) page * size);
-        return new RunPage(runs.subList(0, Math.min(size, runs.size())), runs.size() > size);
+        var pageRuns = runs.subList(0, Math.min(size, runs.size()));
+        var uncodedIds = pageRuns.stream().flatMap(run -> run.planIds().stream()
+                .filter(planId -> !run.planCodes().containsKey(planId))).distinct().toList();
+        if (uncodedIds.isEmpty()) return new RunPage(pageRuns, runs.size() > size);
+
+        var codes = new NamedParameterJdbcTemplate(jdbc).query("""
+                SELECT plan_id, route_code FROM dispatch_plans
+                WHERE tenant_id = :tenant AND plan_id IN (:plans)
+                """, Map.of("tenant", tenant, "plans", uncodedIds), (rs, row) ->
+                Map.entry(rs.getObject("plan_id", UUID.class), rs.getString("route_code"))).stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        return new RunPage(pageRuns.stream().map(run -> {
+            var planCodes = new LinkedHashMap<>(run.planCodes());
+            run.planIds().forEach(planId -> {
+                if (codes.containsKey(planId)) planCodes.putIfAbsent(planId, codes.get(planId));
+            });
+            return new Run(run.id(), run.startedAt(), run.source(), run.outcome(), run.scheduledFor(), run.revision(),
+                    run.pickupLocationId(), run.eligibleOrders(), run.planIds(), planCodes);
+        }).toList(), runs.size() > size);
     }
 
     private Run toRun(UUID id, Instant startedAt, RunDetails details) {
         return new Run(id, startedAt, details.source(), details.outcome(), details.scheduledFor(),
-                details.revision(), details.pickupLocationId(), details.eligibleOrders(), details.planIds());
+                details.revision(), details.pickupLocationId(), details.eligibleOrders(),
+                details.planIds() == null ? List.of() : details.planIds(),
+                details.planCodes() == null ? Map.of() : details.planCodes());
     }
 }

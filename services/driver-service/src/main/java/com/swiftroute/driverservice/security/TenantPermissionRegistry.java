@@ -201,7 +201,7 @@ public class TenantPermissionRegistry {
             if ("GET".equals(m)) {
                 return Set.of("billing:read", "driver:read", "analytics:read");
             }
-            if (path.endsWith("/approve") || path.endsWith("/mark-paid")) {
+            if (path.equals("/api/settlements/confirm") || path.endsWith("/approve") || path.endsWith("/mark-paid")) {
                 return Set.of("billing:manage");
             }
             return Set.of("billing:manage", "driver:manage");

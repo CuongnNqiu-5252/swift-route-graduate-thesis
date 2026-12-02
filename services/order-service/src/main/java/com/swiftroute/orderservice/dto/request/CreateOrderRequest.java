@@ -2,6 +2,7 @@ package com.swiftroute.orderservice.dto.request;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.Map;
 
 import tools.jackson.databind.annotation.JsonDeserialize;
 import com.swiftroute.orderservice.entity.enums.OrderPriority;
@@ -59,7 +60,20 @@ public record CreateOrderRequest(
         PackageCategory packageCategory,
         @Size(max = 500) String packageDescription,
         @Size(max = 500) String notes,
-        OrderPriority priority) {
+        OrderPriority priority,
+        Map<String, Object> customFields) {
+
+    public CreateOrderRequest(String externalOrderCode, Integer serviceDurationMinutes, String senderName,
+            String senderPhone, String recipientName, String recipientPhone, String recipientEmail,
+            UUID pickupLocationId, Double pickupLat, Double pickupLng, String pickupAddress,
+            Double deliveryLat, Double deliveryLng, String deliveryAddress, OffsetDateTime timeWindowStart,
+            OffsetDateTime timeWindowEnd, Double weightKg, PackageCategory packageCategory,
+            String packageDescription, String notes, OrderPriority priority) {
+        this(externalOrderCode, serviceDurationMinutes, senderName, senderPhone, recipientName, recipientPhone,
+                recipientEmail, pickupLocationId, pickupLat, pickupLng, pickupAddress, deliveryLat, deliveryLng,
+                deliveryAddress, timeWindowStart, timeWindowEnd, weightKg, packageCategory, packageDescription,
+                notes, priority, null);
+    }
 
     public boolean hasValidTimeWindow() {
         if (timeWindowStart == null || timeWindowEnd == null) {

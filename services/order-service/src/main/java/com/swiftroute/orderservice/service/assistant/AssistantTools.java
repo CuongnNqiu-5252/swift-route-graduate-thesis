@@ -29,8 +29,10 @@ public class AssistantTools {
 
     public record OrderLookup(String query, String status, Integer page, Integer limit) {}
     public record RoutePage(Integer page, Integer limit) {}
-    public record RouteLookup(String planId) {}
-    public record WeatherLookup(String planId, String period) {}
+    public record RouteLookup(String planId, String routeCode) {}
+    public record WeatherLookup(String planId, String period, String routeCode) {}
+    private static final String ROUTE_FIELDS = "\"planId\":{\"type\":\"string\",\"format\":\"uuid\"},"
+            + "\"routeCode\":{\"type\":\"string\",\"maxLength\":24}";
     private static final String PAGE_FIELDS = "\"page\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":100},"
             + "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":20}";
     private static String schema(String fields) {
@@ -46,7 +48,7 @@ public class AssistantTools {
                 "Read the user-facing steps for adding or importing orders in the SwiftRoute interface. "
                         + "Use for order creation help and form navigation.", () -> data.orderCreationGuide(scope)));
         if (scope.readOrders()) {
-            tools.add(queryTool("orders_search", "Search tenant orders by order code, UUID, recipient, depot or address. "
+            tools.add(queryTool("orders_search", "Search tenant orders by the displayed order code (DH-...), partner code, UUID, recipient, depot or address. "
                     + "Optional status, zero-based page and limit (1..20). Returns matching count and a page, not all records.",
                     OrderLookup.class, schema("\"query\":{\"type\":\"string\",\"maxLength\":200},"
                             + "\"status\":{\"type\":\"string\",\"enum\":[\"READY_FOR_DISPATCH\",\"PLANNED\",\"IN_TRANSIT\",\"DELIVERED\",\"FAILED\",\"RETURNING\",\"CANCELLED\",\"RETURNED\"]}," + PAGE_FIELDS),
@@ -72,18 +74,32 @@ public class AssistantTools {
                     RoutePage.class, schema(PAGE_FIELDS),
                     args -> data.listRoutes(scope, page(args.page()), limit(args.limit()))));
             if (scope.readOrders()) {
-                tools.add(queryTool("dispatch_get_route", "Get route and up to 50 stop details by full planId UUID. "
-                        + "Omit planId only when a route is selected. Use dispatch_list_routes to resolve an unknown route ID.",
-                        RouteLookup.class, schema("\"planId\":{\"type\":\"string\",\"format\":\"uuid\"}"),
-                        args -> data.routeDetails(scope, planId(args.planId(), scope))));
+                tools.add(queryTool("dispatch_get_route", "Get route and up to 50 stop details by its displayed routeCode (TD-...) or full planId UUID. "
+                        + "Omit both identifiers only when a route is selected.",
+                        RouteLookup.class, schema(ROUTE_FIELDS),
+                        args -> args.routeCode() == null ? data.routeDetails(scope, planId(args.planId(), scope))
+                                : data.routeDetailsByCode(scope, args.routeCode())));
                 tools.add(queryTool(WEATHER_RISKS, "Find routes whose undelivered stops may encounter rain at saved ETA. "
-                        + "period: today_afternoon (12:00..18:00 Vietnam today), today, tomorrow or next_24_hours (default). "
-                        + "Optional planId restricts to one route; omit to scan all active tenant routes. Returns affected orders, "
+                        + "Choose the required period from the requested Vietnam calendar time. "
+                        + "tomorrow covers the next calendar day from midnight to midnight. "
+                        + "next_24_hours covers a rolling 24-hour window from now. "
+                        + "today_afternoon covers 12:00–18:00 today; today covers the rest of today. "
+                        + "Optional routeCode (TD-...) or planId restricts to one route; omit both to scan all active tenant routes. Returns affected orders, "
                         + "rain probability, appointment buffer, combined urgency, and unknown coverage. Never converts rain to ETA delay.",
-                        WeatherLookup.class, schema("\"planId\":{\"type\":\"string\",\"format\":\"uuid\"},"
-                                + "\"period\":{\"type\":\"string\",\"enum\":[\"today_afternoon\",\"today\",\"tomorrow\",\"next_24_hours\"]}"),
-                        args -> data.weatherRisks(scope, args.planId() == null ? null : UUID.fromString(args.planId()),
-                                args.period() == null ? "next_24_hours" : args.period())));
+                        WeatherLookup.class, """
+                                {"type":"object","additionalProperties":false,"required":["period"],"properties":{
+                                  %s,
+                                  "period":{"type":"string","enum":["today_afternoon","today","tomorrow","next_24_hours"]}
+                                }}
+                                """.formatted(ROUTE_FIELDS),
+                        args -> {
+                            if (args.period() == null || args.period().isBlank()) {
+                                throw new IllegalArgumentException("Forecast period is required");
+                            }
+                            if (args.routeCode() != null) return data.weatherRisksByCode(scope, args.routeCode(), args.period());
+                            return data.weatherRisks(scope, args.planId() == null ? null : UUID.fromString(args.planId()),
+                                    args.period());
+                        }));
             }
             tools.add(readTool(ROUTE_HANDOFFS,
                     "Returns active route counts by dispatch stage. "

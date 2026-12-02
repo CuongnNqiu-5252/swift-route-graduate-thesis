@@ -49,7 +49,7 @@ export function getAppointmentSlack(orders: readonly Order[], plans: readonly Di
     }
     const buffer = end - Math.max(now, stop.eta);
     const minutes = Math.floor(buffer / minute);
-    points.push({ id: order.id, label: order.order_code || order.id.slice(0, 8), planId: stop.planId, minutes });
+    points.push({ id: order.id, label: order.order_code || '—', planId: stop.planId, minutes });
   }
   points.sort((a, b) => a.minutes - b.minutes);
   return { points, withoutEta, late: points.filter((point) => point.minutes < 0).length };

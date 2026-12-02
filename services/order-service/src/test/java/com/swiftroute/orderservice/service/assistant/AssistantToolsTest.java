@@ -22,12 +22,38 @@ class AssistantToolsTest {
     }
 
     @Test
+    void routesCanBeLookedUpByTheirDisplayedCode() {
+        var result = new AssistantToolData.Result(Map.of("routeCode", "TD-100001"), List.of());
+        when(data.routeDetailsByCode(scope, "TD-100001")).thenReturn(result);
+        when(data.weatherRisksByCode(scope, "TD-100001", "tomorrow")).thenReturn(result);
+        var callbacks = tools.forScope(scope);
+        var details = callbacks.stream().filter(tool -> tool.getToolDefinition().name().equals("dispatch_get_route"))
+                .findFirst().orElseThrow();
+        var weather = callbacks.stream().filter(tool -> tool.getToolDefinition().name().equals(AssistantTools.WEATHER_RISKS))
+                .findFirst().orElseThrow();
+        assertThat(details.call("{\"routeCode\":\"TD-100001\"}")).contains("TD-100001");
+        assertThat(weather.call("{\"routeCode\":\"TD-100001\",\"period\":\"tomorrow\"}")).contains("TD-100001");
+        verify(data).routeDetailsByCode(scope, "TD-100001");
+        verify(data).weatherRisksByCode(scope, "TD-100001", "tomorrow");
+    }
+
+    @Test
     void weatherToolCarriesServerScopeAndVietnamPeriod() {
         when(data.weatherRisks(scope, null, "today_afternoon")).thenReturn(new AssistantToolData.Result(
                 Map.of("count", 1, "asOf", java.time.Instant.parse("2026-11-19T05:00:00Z")), List.of()));
         var tool = tools.forScope(scope).stream().filter(item -> item.getToolDefinition().name().equals("dispatch_get_weather_risks")).findFirst().orElseThrow();
         assertThat(tool.call("{\"period\":\"today_afternoon\"}")).contains("count");
         verify(data).weatherRisks(scope, null, "today_afternoon");
+    }
+
+    @Test
+    void missingForecastPeriodDoesNotSilentlyQueryTheNext24Hours() throws Exception {
+        var tool = tools.forScope(scope).stream().filter(item -> item.getToolDefinition().name().equals(AssistantTools.WEATHER_RISKS))
+                .findFirst().orElseThrow();
+        assertThat(new ObjectMapper().readTree(tool.getToolDefinition().inputSchema()).path("required").get(0).asText())
+                .isEqualTo("period");
+        assertThat(tool.call("{}")).contains("invalid_arguments");
+        verifyNoInteractions(data);
     }
 
     @Test

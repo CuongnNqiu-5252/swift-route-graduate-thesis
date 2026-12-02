@@ -24,9 +24,14 @@ export const ORDER_PRIORITY_BADGE: Record<OrderPriority, string> = {
   URGENT: 'border border-rose-200 bg-rose-50 text-rose-800',
 };
 
+import type { CustomField, CustomFieldValues } from './custom-field.entity';
+
 export interface Order {
+  custom_fields?: CustomFieldValues;
+  custom_field_definitions?: CustomField[];
   id: string;
   order_code: string;
+  external_order_code?: string | null;
   tracking_token?: string;
   tenant_id: string;
   tenant_name?: string;
@@ -54,6 +59,7 @@ export interface Order {
   time_window_end?: string;
   assigned_driver_id?: string;
   assigned_driver_name?: string;
+  dispatch_plan_id?: string | null;
   total_amount?: number;
   created_at: string;
   updated_at: string;

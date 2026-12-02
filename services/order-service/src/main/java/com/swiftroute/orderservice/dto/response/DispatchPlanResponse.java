@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  */
 public record DispatchPlanResponse(
                 @JsonProperty("plan_id") UUID planId,
+                @JsonProperty("route_code") String routeCode,
                 @JsonProperty("tenant_id") UUID tenantId,
                 @JsonProperty("plan_status") String planStatus,
                 @JsonProperty("driver_id") UUID driverId,

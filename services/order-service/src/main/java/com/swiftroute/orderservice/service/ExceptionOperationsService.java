@@ -341,7 +341,7 @@ public class ExceptionOperationsService {
         resolvedPayload.put("driver_id", incident.getDriverId() != null ? incident.getDriverId().toString() : "");
         resolvedPayload.put("order_id", order != null && order.getId() != null ? order.getId().toString() : "");
         resolvedPayload.put("order_code",
-                order != null && order.getExternalOrderCode() != null ? order.getExternalOrderCode() : "");
+                order != null && order.getOrderCode() != null ? order.getOrderCode() : "");
         resolvedPayload.put("resolution_type", resType);
         resolvedPayload.put("notes", request.notes() != null ? request.notes() : "");
         resolvedPayload.put("status", incident.getStatus());
@@ -498,7 +498,7 @@ public class ExceptionOperationsService {
                 payload.put("incident_id", inc.getId());
                 payload.put("driver_id", inc.getDriverId() != null ? inc.getDriverId().toString() : "");
                 payload.put("order_id", order.getId().toString());
-                payload.put("order_code", order.getExternalOrderCode() != null ? order.getExternalOrderCode() : "");
+                payload.put("order_code", order.getOrderCode() != null ? order.getOrderCode() : "");
                 payload.put("resolution_type", resolutionType);
                 payload.put("notes", resolutionNotes != null ? resolutionNotes : "");
                 payload.put("status", "RESOLVED");
@@ -516,7 +516,7 @@ public class ExceptionOperationsService {
                 .map(i -> new OperationsReviewResponse.IncidentItem(
                         i.getId(),
                         i.getOrder() != null ? i.getOrder().getId() : null,
-                        i.getOrder() != null ? i.getOrder().getExternalOrderCode() : null,
+                        i.getOrder() != null ? i.getOrder().getOrderCode() : null,
                         i.getDispatchPlan() != null ? i.getDispatchPlan().getId() : null,
                         i.getDriverId(),
                         i.getIncidentType(),
@@ -531,7 +531,7 @@ public class ExceptionOperationsService {
                 .map(o -> new OperationsReviewResponse.ReturnItem(
                         o.getId(),
                         o.getId(),
-                        o.getExternalOrderCode(),
+                        o.getOrderCode(),
                         o.getNotes(),
                         o.getStatus().name(),
                         o.getAssignedDriverId(),

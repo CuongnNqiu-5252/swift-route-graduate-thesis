@@ -17,6 +17,8 @@ public interface DriverDeviceRepository extends JpaRepository<DriverDevice, UUID
 
     Optional<DriverDevice> findBySessionId(UUID sessionId);
 
+    Optional<DriverDevice> findByTenantIdAndUserIdAndRevokedAtIsNull(UUID tenantId, UUID userId);
+
     List<DriverDevice> findByTenantIdAndDriverIdOrderByActivatedAtDesc(UUID tenantId, UUID driverId);
 
     List<DriverDevice> findByTenantIdAndDriverIdInOrderByActivatedAtDesc(UUID tenantId, Collection<UUID> driverIds);

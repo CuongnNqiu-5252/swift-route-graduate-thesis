@@ -16,8 +16,8 @@ public class RecipientDeliveryStartLookup {
 
     public Optional<Details> findCurrent(UUID tenantId, UUID eventId) {
         return jdbc.query("""
-                SELECT o.recipient_phone, o.tracking_token, o.external_order_code,
-                       o.order_id, t.business_name, o.time_window_start, o.time_window_end, e.event_type
+                SELECT o.recipient_phone, o.tracking_token, o.order_code,
+                       t.business_name, o.time_window_start, o.time_window_end, e.event_type
                 FROM outbox_events e
                 JOIN delivery_tasks d ON d.task_id = e.aggregate_id
                 JOIN orders o ON o.order_id = d.order_id AND o.tenant_id = d.tenant_id
@@ -50,16 +50,11 @@ public class RecipientDeliveryStartLookup {
                                 )))
                     )
                   )
-                """, (rs, row) -> {
-            String code = rs.getString("external_order_code");
-            if (code == null || code.isBlank()) {
-                code = "#" + rs.getObject("order_id", UUID.class).toString().substring(0, 8)
-                        .toUpperCase(java.util.Locale.ROOT);
-            }
-            return new Details(rs.getString("recipient_phone"), rs.getString("tracking_token"), code.trim(),
+                """, (rs, row) -> new Details(rs.getString("recipient_phone"), rs.getString("tracking_token"),
+                    rs.getString("order_code"),
                     rs.getString("business_name"), rs.getObject("time_window_start", OffsetDateTime.class),
-                    rs.getObject("time_window_end", OffsetDateTime.class), rs.getString("event_type"));
-        }, eventId, tenantId).stream().findFirst();
+                    rs.getObject("time_window_end", OffsetDateTime.class), rs.getString("event_type")),
+                eventId, tenantId).stream().findFirst();
     }
 
     public record Details(String recipientPhone, String trackingToken, String orderCode, String carrierName,

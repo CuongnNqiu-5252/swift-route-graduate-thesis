@@ -4,6 +4,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.Map;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.swiftroute.orderservice.entity.enums.OrderPriority;
@@ -59,6 +62,9 @@ public class Order {
     private Tenant tenant;
 
     /** Mã vận đơn riêng từ hệ thống của Shop / POS / ERP đối tác */
+    @Column(name = "order_code", nullable = false, updatable = false, length = 24)
+    private String orderCode;
+
     @Column(name = "external_order_code", length = 100)
     private String externalOrderCode;
 
@@ -134,6 +140,11 @@ public class Order {
     /** Special instructions for the delivery driver */
     @Column(name = "notes", length = 500)
     private String notes;
+
+    @Builder.Default
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "custom_fields", columnDefinition = "jsonb", nullable = false)
+    private Map<String, Object> customFields = Map.of();
 
     @Enumerated(EnumType.STRING)
     @Column(name = "priority", nullable = false, length = 20)

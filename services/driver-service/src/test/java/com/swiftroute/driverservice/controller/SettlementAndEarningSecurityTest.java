@@ -3,10 +3,15 @@ package com.swiftroute.driverservice.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Method;
+import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+
+import com.swiftroute.driverservice.dto.request.CreateSettlementRequest;
+import com.swiftroute.driverservice.security.TenantPermissionRegistry;
 
 class SettlementAndEarningSecurityTest {
 
@@ -51,6 +56,16 @@ class SettlementAndEarningSecurityTest {
         assertThat(markPaidAuth.value()).isEqualTo("hasAnyRole('SYSTEM_ADMIN','TENANT_ADMIN','OWNER')");
         assertThat(markPaidAuth.value()).doesNotContain("OPERATOR");
         assertThat(markPaidAuth.value()).doesNotContain("VIEWER");
+    }
+
+    @Test
+    void confirmSettlementRequiresTheSameRoleAsApproval() throws NoSuchMethodException {
+        Method confirm = SettlementController.class.getMethod(
+                "confirm", UUID.class, Authentication.class, CreateSettlementRequest.class);
+        assertThat(confirm.getAnnotation(PreAuthorize.class).value())
+                .isEqualTo("hasAnyRole('SYSTEM_ADMIN','TENANT_ADMIN','OWNER')");
+        assertThat(TenantPermissionRegistry.requiredPermissionsForEndpoint("POST", "/api/settlements/confirm"))
+                .containsExactly("billing:manage");
     }
 
     @Test

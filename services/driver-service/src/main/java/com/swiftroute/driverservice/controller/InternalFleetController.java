@@ -3,9 +3,12 @@ import java.util.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import com.swiftroute.driverservice.repository.DriverRepository;
 import com.swiftroute.driverservice.entity.enums.*;
+import com.swiftroute.driverservice.service.DriverPushRegistrations;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -14,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 public class InternalFleetController {
     private final DriverRepository drivers;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final DriverPushRegistrations pushRegistrations;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.swiftroute.driverservice.service.DriverActivationManagementService activationManagementService;
     @Value("${tenant.internal-key:}") private String key;
@@ -21,6 +25,17 @@ public class InternalFleetController {
     private void authenticate(String supplied) {
         if (key.isBlank() || !MessageDigest.isEqual(key.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8)))
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
+    }
+
+    @GetMapping("/{tenantId}/driver-push-registrations/{userId}")
+    public ResponseEntity<DriverActivationController.PushRegistration> findDriverPushRegistration(
+            @PathVariable UUID tenantId, @PathVariable UUID userId,
+            @RequestHeader("X-Service-Key") String supplied) {
+        authenticate(supplied);
+        return pushRegistrations.findCurrent(tenantId, userId)
+                .map(id -> ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                        .body(new DriverActivationController.PushRegistration(id)))
+                .orElseGet(() -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build());
     }
     public record LinkProfile(UUID userId) {}
     @GetMapping("/{tenantId}/simulation-profile/{driverId}")

@@ -21,6 +21,13 @@ export const earningRepository = {
       period_end: periodEnd,
     })).data;
   },
+  async confirmSettlement(driverId: string, periodStart: string, periodEnd: string): Promise<DriverSettlement> {
+    return (await api.post<DriverSettlement>('/settlements/confirm', {
+      driver_id: driverId,
+      period_start: periodStart,
+      period_end: periodEnd,
+    })).data;
+  },
   async approve(settlementId: string): Promise<DriverSettlement> {
     return (await api.post<DriverSettlement>(`/settlements/${settlementId}/approve`)).data;
   },

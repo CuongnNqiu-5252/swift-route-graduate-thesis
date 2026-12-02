@@ -6,7 +6,7 @@
 |---|---|---|
 | Trọng số thời gian và quãng đường | Cài đặt doanh nghiệp | Giá trị mặc định cho lập tuyến, chèn đơn và tối ưu lại. Luồng ưu tiên SLA có thể đặt giá trị riêng khi backend hỗ trợ. |
 | Số đơn tối đa mỗi tài xế | Cài đặt doanh nghiệp | Ràng buộc mặc định cho node lập kế hoạch. |
-| Ngưỡng gom đơn, thời gian chờ và tự động gom | Cài đặt doanh nghiệp trong giai đoạn chuyển tiếp | Giữ cho các lượt điều phối tự động hiện có. Khi một luồng tiếp quản cùng phạm vi, chuyển điều kiện sang luồng và ngừng nguồn kích hoạt cũ cho phạm vi đó. |
+| Lịch tự động lập tuyến | Luồng vận hành | Kích hoạt lịch theo giờ cố định hoặc lặp theo khoảng thời gian. Khi chọn tất cả kho, mỗi lượt lập tuyến riêng cho từng kho đủ điều kiện. |
 | Điểm lấy hàng và vùng giao | Màn hình Điểm lấy hàng và Vùng giao hàng | Node chọn các bản ghi theo ID trong cùng doanh nghiệp. Trình nhập đơn dùng điểm lấy hàng mặc định khi phù hợp. |
 
 Điểm lấy hàng đầu tiên và các điểm thêm sau đều thuộc `pickup_locations`. Cờ `is_default` nằm trên bản ghi điểm lấy hàng. `tenants.pickup_lat/pickup_lng` vẫn hỗ trợ dữ liệu cũ trong tạo đơn, lập tuyến và kiểm tra sẵn sàng. Chỉ bỏ fallback sau khi kiểm kê, chuyển các tọa độ còn dùng sang bản ghi điểm lấy hàng và kiểm tra lại đơn cũ.
@@ -18,7 +18,7 @@
 - Thêm **Lịch sử chạy** với thời điểm, nguồn kích hoạt, phiên bản, kết quả và liên kết sang các tuyến được tạo. Phân biệt thành công, bỏ qua vì không có đơn hoặc tài xế, và lỗi kỹ thuật.
 - Dùng định danh ổn định cho từng lượt giờ hoặc sự kiện. Bảo đảm nhiều worker và thao tác thử lại chỉ tạo một bộ kết quả cho cùng đầu vào. Giữ việc ghi kết quả và tác động nghiệp vụ trong cùng giao dịch khi cùng cơ sở dữ liệu.
 
-**Điều kiện nghiệm thu** — Chỉnh bản nháp không làm đổi lịch đang chạy. Tạm dừng chặn lượt kế tiếp. Hai worker gặp cùng một lượt chỉ tạo một bộ kết quả. Điều phối viên tra được lý do bỏ qua.
+**Điều kiện nghiệm thu** — Luồng vận hành là nguồn duy nhất tự động tạo tuyến mới. Chỉnh bản nháp không làm đổi lịch đang chạy. Tạm dừng chặn lượt kế tiếp. Hai worker gặp cùng một lượt chỉ tạo một bộ kết quả. Điều phối viên tra được lý do bỏ qua.
 
 ## 2. Nhập đơn theo ca từ Google Drive hoặc Sheets
 

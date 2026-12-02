@@ -17,6 +17,11 @@ import com.swiftroute.orderservice.entity.enums.PlanStatus;
 
 public interface DispatchPlanRepository extends JpaRepository<DispatchPlan, UUID> {
 
+        @Query(value = "SELECT 'TD-' || nextval('route_code_seq')", nativeQuery = true)
+        String nextRouteCode();
+
+        Optional<DispatchPlan> findByTenantIdAndRouteCode(UUID tenantId, String routeCode);
+
         /** All plans for a tenant, newest first. */
         Page<DispatchPlan> findByTenantId(UUID tenantId, Pageable pageable);
 

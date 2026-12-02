@@ -5,6 +5,7 @@ import { useLocale } from '@/i18n/provider';
 import { useAuth } from '@/application/contexts/auth-context';
 import { AccessDeniedNotice, PermissionGuard } from '@/components/auth/permission-guard';
 import DeliveryZoneSection from '@/components/settings/delivery-zone-section';
+import { CustomFieldSettings } from '@/components/settings/custom-field-settings';
 import { TrackingEmailSection } from '@/components/settings/tracking-email-section';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -170,6 +171,9 @@ export default function SettingsPage() {
               {t('Email theo dõi')}
             </Tabs.Trigger>
           )}
+          <Tabs.Trigger value="custom-fields" className="inline-flex min-h-10 items-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors data-[state=active]:bg-slate-900 data-[state=active]:text-white">
+            {t('Trường tùy chỉnh')}
+          </Tabs.Trigger>
         </Tabs.List>
 
         <Tabs.Content value="general" className="space-y-6 focus:outline-none">
@@ -215,6 +219,9 @@ export default function SettingsPage() {
 
         <Tabs.Content value="delivery-zone" className="focus:outline-none">
           {activeTab === 'delivery-zone' && <DeliveryZoneSection />}
+        </Tabs.Content>
+        <Tabs.Content value="custom-fields" className="focus:outline-none">
+          {user?.tenantId && <CustomFieldSettings key={user.tenantId} canEdit={canEdit} />}
         </Tabs.Content>
         <Tabs.Content value="tracking-email" className="focus:outline-none">
           {activeTab === 'tracking-email' && user?.tenantId

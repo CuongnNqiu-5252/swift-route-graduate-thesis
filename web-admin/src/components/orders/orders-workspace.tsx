@@ -20,6 +20,7 @@ import {
   type OrderSortField,
 } from '@/infrastructure/repositories/order.repository';
 import { pickupLocationRepository } from '@/infrastructure/repositories/pickup-location.repository';
+import { ApiError } from '@/lib/api';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   ArrowUpDown,
@@ -144,8 +145,13 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
       onOrdersChanged?.();
       toast.success(t("Đã huỷ đơn hàng thành công"));
       return true;
-    } catch {
-      toast.error(t("Lỗi khi huỷ đơn hàng"));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        void refetch();
+        toast.error(t(error.message));
+      } else {
+        toast.error(t("Lỗi khi huỷ đơn hàng"));
+      }
       return false;
     }
   };
@@ -215,7 +221,7 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
                   <DropdownMenu.Item onSelect={() => setEntryPanel('import')}
                     className="flex min-h-11 cursor-pointer items-center gap-2 rounded px-3 outline-none data-highlighted:bg-slate-100 sm:min-h-9">
                     <FileSpreadsheet size={16} aria-hidden="true" />
-                    {t('Nhập đơn từ Excel hoặc CSV')}
+                    {t('Nhập đơn từ Excel')}
                   </DropdownMenu.Item>
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
@@ -248,7 +254,7 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
       <Modal
         open={entryPanel === 'import' && canAddOrder}
         onOpenChange={(open) => { if (!open) setEntryPanel(null); }}
-        title={t('Nhập đơn từ Excel hoặc CSV')}
+        title={t('Nhập đơn từ Excel')}
         className="max-w-4xl"
         bodyClassName="p-5 sm:p-6"
       >
@@ -332,7 +338,7 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
                     setQuery(event.target.value);
                     setPage(1);
                   }}
-                  placeholder={t("Tìm mã đơn (#611D...), tên người nhận, địa chỉ, tài xế, biển số…")}
+                  placeholder={t("Tìm mã đơn (DH-100001), tên người nhận, địa chỉ, tài xế, biển số…")}
                   aria-label={t("Tìm kiếm đơn hàng")}
                   className="h-10 w-full rounded-sm border border-slate-300 bg-white pl-9 pr-9 text-sm text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                 />

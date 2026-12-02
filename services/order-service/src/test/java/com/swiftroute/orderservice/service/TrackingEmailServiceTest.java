@@ -10,6 +10,9 @@ import static org.mockito.Mockito.when;
 
 import java.time.OffsetDateTime;
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,6 +28,8 @@ import com.swiftroute.orderservice.entity.OrderTrackingLink;
 import com.swiftroute.orderservice.entity.OutboxEvent;
 import com.swiftroute.orderservice.entity.Tenant;
 import com.swiftroute.orderservice.entity.TenantTrackingConfig;
+import com.swiftroute.orderservice.entity.CustomFieldType;
+import com.swiftroute.orderservice.entity.TenantCustomField;
 import com.swiftroute.orderservice.entity.enums.TrackingEmailTrigger;
 import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.repository.OutboxEventRepository;
@@ -89,6 +94,43 @@ class TrackingEmailServiceTest {
         assertThat(table.select("td[colspan=2]")).hasSize(1);
         assertThat(Jsoup.parseBodyFragment(event.body()).select("a").eachAttr("href"))
                 .containsExactly("https://swift.example/track/signed-token");
+    }
+
+    @Test
+    void selectedImageFieldBecomesClickableImagesInTheQueuedHtml() {
+        var field = new TenantCustomField();
+        field.setId(UUID.randomUUID());
+        field.setLabel("Ảnh kiện hàng");
+        field.setFieldType(CustomFieldType.IMAGE);
+        String variable = "CUSTOM_FIELD_" + field.getId().toString().replace("-", "").toUpperCase(Locale.ROOT);
+        var urls = List.of("https://res.cloudinary.com/demo/image/upload/first.jpg",
+                "https://res.cloudinary.com/demo/image/upload/second.png");
+        var fieldService = mock(TenantCustomFieldService.class);
+        ReflectionTestUtils.setField(emailService, "customFields", fieldService);
+        when(fieldService.list(tenant.getId())).thenReturn(List.of(field));
+        var order = Order.builder().id(UUID.randomUUID()).tenant(tenant).recipientEmail("an@example.com")
+                .customFields(Map.of(field.getId().toString(), List.of(urls.getFirst(), "javascript:unsafe()", urls.getLast())))
+                .build();
+        var trigger = TrackingEmailTrigger.ON_DISPATCH;
+        when(configs.findById(tenant.getId())).thenReturn(Optional.of(TenantTrackingConfig.builder()
+                .discloseEta(true).emailTrigger(trigger).emailSubject("Theo dõi đơn hàng")
+                .emailBody("<p>{PUBLIC_TRACKING}</p><p><a href='https://template.example'>{" + variable
+                        + "}</a></p><img src='https://template.example/untrusted.png'>").build()));
+        var link = OrderTrackingLink.builder().build();
+        when(links.findOrCreateActiveLink(tenant.getId(), order.getId())).thenReturn(Optional.of(link));
+        when(links.generateTrackingUrl(link)).thenReturn("https://swift.example/track/signed-token");
+
+        emailService.enqueueTrackingEmail(order, trigger);
+
+        var saved = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outbox).save(saved.capture());
+        var event = (TrackingEmailRequestedEvent) saved.getValue().getPayload();
+        var html = Jsoup.parseBodyFragment(event.body());
+        assertThat(html.select("a > img").eachAttr("src")).containsExactlyElementsOf(urls);
+        assertThat(html.select("img").eachAttr("alt")).containsExactly("Ảnh kiện hàng 1", "Ảnh kiện hàng 2");
+        assertThat(html.select("a:has(img)").eachAttr("href")).containsExactlyElementsOf(urls);
+        assertThat(html.body().text()).doesNotContain(urls.getFirst(), urls.getLast());
+        assertThat(event.body()).doesNotContain("javascript:", "template.example");
     }
 
     @Test

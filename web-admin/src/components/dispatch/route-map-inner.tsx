@@ -572,11 +572,15 @@ export default function RouteMapInner({
     });
     map.on('error', (e) => {
       if ('sourceId' in e && e.sourceId === TRAFFIC_LAYER_ID) return;
-      console.error('[MapLibre error]', e);
+      if ('name' in e.error && e.error.name === 'AbortError') return;
+      console.warn('[Dispatch map] MapLibre reported a map error', {
+        basemap: appliedBasemapRef.current,
+        status: 'status' in e.error ? e.error.status : undefined,
+      });
       setMapError(
         appliedBasemapRef.current === 'osm'
           ? translateRef.current('Không tải được nền bản đồ OpenStreetMap. Kiểm tra kết nối mạng hoặc chuyển sang nền khác.')
-          : 'Không tải được nền bản đồ Goong. Kiểm tra Map Key và kết nối mạng.',
+          : translateRef.current('Không tải được nền bản đồ Goong. Kiểm tra Map Key và kết nối mạng.'),
       );
     });
     mapRef.current = map;
@@ -857,6 +861,14 @@ export default function RouteMapInner({
   if (!hasMapOrigin) return <div className="flex h-full items-center justify-center bg-slate-50 px-6 text-center"><div className="max-w-sm"><MapPinned className="mx-auto text-blue-700" size={28} /><p role="status" className="mt-4 font-semibold text-slate-900">{noMatchingRoutes ? t('Không có tuyến phù hợp với bộ lọc.') : t('Chưa có kho xuất phát')}</p>{!noMatchingRoutes && <p className="mt-1 text-sm leading-6 text-slate-600">{t('Chọn đơn hoặc thiết lập kho mặc định để bắt đầu lập tuyến.')}</p>}</div></div>;
   if (!mapKey) return <div role="alert" className="flex h-full items-center justify-center bg-slate-100 px-6 text-center text-sm text-rose-700">{t("Chưa cấu hình NEXT_PUBLIC_GOONG_MAP_KEY cho Web Admin.")}</div>;
 
+  function retryBasemap() {
+    const map = mapRef.current;
+    if (!map || !mapKey) return;
+    styleReadyRef.current = false;
+    setMapError('');
+    map.setStyle(resolveBasemapStyle(appliedBasemapRef.current, mapKey), { diff: false });
+  }
+
   const totalOverviewStops = overviewRoutes.reduce((sum, item) => sum + item.stops.length, 0);
   const isOverviewMode = overviewRoutes.length > 0;
 
@@ -867,6 +879,23 @@ export default function RouteMapInner({
       style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
       aria-label={t("Bản đồ điều phối theo đường phố")}
     />
+    {mapError && (
+      <div className="absolute left-2 right-16 top-2 z-10 max-w-sm rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-900 shadow-sm sm:left-3">
+        <p role="status">{mapError}</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" onClick={retryBasemap}
+            className="min-h-9 rounded-md border border-slate-300 px-2.5 font-medium hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-700">
+            {t('Thử lại')}
+          </button>
+          {basemap !== 'osm' && (
+            <button type="button" onClick={() => setBasemap('osm')}
+              className="min-h-9 rounded-md border border-slate-300 px-2.5 font-medium hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-700">
+              {t('Đổi sang OpenStreetMap')}
+            </button>
+          )}
+        </div>
+      </div>
+    )}
     <div
       aria-hidden={isPlansOpen}
       className={`pointer-events-none absolute inset-x-2 bottom-4 z-10 flex items-end justify-between gap-2 transition-all duration-200 sm:inset-x-3 ${
@@ -882,12 +911,12 @@ export default function RouteMapInner({
               ? `${overviewRoutes.length} ${t('kế hoạch đang hiển thị')}`
               : noMatchingRoutes ? t('Không có tuyến phù hợp với bộ lọc.') : t('Theo dõi đội xe trực tiếp')}
         </div>
-        <p role={mapError ? 'status' : undefined} className="mt-1 text-xs leading-5 text-slate-600">
-          {mapError || (selectedOverviewRoute
+        <p className="mt-1 text-xs leading-5 text-slate-600">
+          {selectedOverviewRoute
             ? `${selectedOverviewRoute.driverName ? `${selectedOverviewRoute.driverName} · ` : ''}${t('Bấm vào tuyến khác để chuyển hoặc Đóng để xem tất cả')}`
             : isOverviewMode
               ? `${totalOverviewStops} ${t('điểm giao')}${fleetDrivers.length > 0 ? ` · ${fleetDrivers.length} ${t('tài xế trực tuyến')}` : ''} · ${t('Bấm vào tuyến để xem chi tiết')}`
-              : noMatchingRoutes ? t('Đổi hoặc xóa bộ lọc để xem tuyến.') : `${fleetDrivers.length} ${t('tài xế đang trực tuyến')}`)}
+              : noMatchingRoutes ? t('Đổi hoặc xóa bộ lọc để xem tuyến.') : `${fleetDrivers.length} ${t('tài xế đang trực tuyến')}`}
         </p>
       </div>
       {readyMap && <RouteMapLayers

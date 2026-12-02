@@ -1,6 +1,7 @@
 package com.swiftroute.apigateway.filter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -42,6 +43,33 @@ class JwtAuthFilterTest {
     @BeforeEach
     void setUp() {
         jwtAuthFilter = new JwtAuthFilter(jwtVerifier);
+    }
+
+    @Test
+    void downstreamStreamFailureDoesNotBecomeAnUnauthorizedResponse() {
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/orders/assistant/query")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer valid.jwt.token").build());
+        exchange.getResponse().setStatusCode(HttpStatus.OK);
+        exchange.getResponse().setComplete().block();
+        var disconnected = new IllegalStateException("Downstream response closed");
+        when(jwtVerifier.verify("valid.jwt.token"))
+                .thenReturn(Mono.just(new JwtClaims("user-123", "USER", UUID.randomUUID().toString(), "OPERATOR")));
+        when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.error(disconnected));
+
+        assertThatThrownBy(() -> jwtAuthFilter.filter(exchange, chain).block()).isSameAs(disconnected);
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void invalidTokenStillReturnsUnauthorizedBeforeOpeningTheStream() {
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/orders/assistant/query")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer invalid.jwt.token").build());
+        when(jwtVerifier.verify("invalid.jwt.token")).thenReturn(Mono.error(new IllegalArgumentException("Invalid JWT")));
+
+        jwtAuthFilter.filter(exchange, chain).block();
+
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verifyNoInteractions(chain);
     }
 
     @Test

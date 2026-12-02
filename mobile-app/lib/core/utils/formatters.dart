@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// Operational Vietnamese formatters and phone call launcher for drivers.
 abstract final class AppFormatters {
+  static const vietnamUtcOffset = Duration(hours: 7);
+
   static final NumberFormat _vndFormat = NumberFormat.currency(
     locale: 'vi_VN',
     symbol: '₫',
@@ -27,8 +29,8 @@ abstract final class AppFormatters {
 
   static String timeWindow(DateTime? start, DateTime? end) {
     if (start == null || end == null) return 'Giao linh hoạt';
-    final from = start.toUtc().add(const Duration(hours: 7));
-    final until = end.toUtc().add(const Duration(hours: 7));
+    final from = start.toUtc().add(vietnamUtcOffset);
+    final until = end.toUtc().add(vietnamUtcOffset);
     final fromDay = _dateFormat.format(from);
     final untilDay = _dateFormat.format(until);
     final endLabel = fromDay == untilDay

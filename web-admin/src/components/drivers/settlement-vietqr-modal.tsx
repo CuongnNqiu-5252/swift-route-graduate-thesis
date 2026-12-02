@@ -2,7 +2,6 @@
 
 import {
   VIETQR_BANKS,
-  buildDefaultPaymentReference,
   buildPayrollTransferNote,
   buildVietQrUrl,
   formatBankDisplay,
@@ -90,9 +89,7 @@ function SettlementVietQrModalContent({
   const [bankError, setBankError] = useState('');
   const [savingBank, setSavingBank] = useState(false);
 
-  const [paymentReference, setPaymentReference] = useState(() =>
-    buildDefaultPaymentReference(settlement.id)
-  );
+  const [paymentReference, setPaymentReference] = useState('');
   const [manualReference, setManualReference] = useState('');
   const [payError, setPayError] = useState('');
   const [submittingPay, setSubmittingPay] = useState(false);
@@ -183,7 +180,7 @@ function SettlementVietQrModalContent({
 
   async function handleConfirmPaid(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!settlement) return;
+    if (submittingPay) return;
     const rawRef = method === 'vietqr' ? paymentReference : manualReference;
     const reference = rawRef.trim();
     if (!reference) {
@@ -194,7 +191,7 @@ function SettlementVietQrModalContent({
     setPayError('');
     try {
       await earningRepository.markPaid(settlement.id, reference);
-      toast.success(t('Đã xác nhận chi trả và gửi thông báo cho tài xế'));
+      toast.success(t('Đã ghi nhận chi trả'));
       await onPaid();
       onClose();
     } catch (err) {
@@ -427,10 +424,14 @@ function SettlementVietQrModalContent({
               <form onSubmit={(event) => void handleConfirmPaid(event)} className="space-y-3 border-t border-slate-100 pt-4">
                 <div>
                   <label htmlFor="vietqr-payment-ref" className="block text-xs font-medium text-slate-700">
-                    {t('Mã giao dịch / Tham chiếu ngân hàng')}
+                    {t('Mã giao dịch ngân hàng')}
                   </label>
+                  <p id="vietqr-payment-ref-hint" className="mt-1 text-xs text-slate-500">
+                    {t('Nhập mã giao dịch từ biên nhận sau khi chuyển khoản.')}
+                  </p>
                   <input
                     id="vietqr-payment-ref"
+                    aria-describedby="vietqr-payment-ref-hint"
                     type="text"
                     maxLength={120}
                     value={paymentReference}

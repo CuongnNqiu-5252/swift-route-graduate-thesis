@@ -11,6 +11,7 @@ export interface WeatherAffectedStop {
 }
 export interface RouteWeatherRisk {
   plan_id: string;
+  route_code?: string;
   stops: WeatherAffectedStop[];
   urgent_stops: number;
 }

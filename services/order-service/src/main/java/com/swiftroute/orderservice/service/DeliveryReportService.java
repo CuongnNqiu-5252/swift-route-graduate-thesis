@@ -39,7 +39,7 @@ public class DeliveryReportService {
             WITH attempts AS (
                 SELECT a.attempt_id, a.order_id, a.attempt_number, a.outcome, a.completed_at,
                     o.time_window_end AS deadline,
-                    COALESCE(NULLIF(o.external_order_code, ''), o.tracking_token) AS order_code,
+                    o.order_code AS order_code,
                     CAST(a.completed_at AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date) AS day,
                     CASE WHEN a.outcome = 'FAILED'
                          THEN COALESCE(NULLIF(UPPER(BTRIM(a.failure_reason)), ''), 'UNSPECIFIED')

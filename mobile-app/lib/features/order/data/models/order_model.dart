@@ -1,6 +1,5 @@
+import 'package:swiftroute_app/features/order/data/models/order_custom_field.dart';
 // features/order/data/models/order_model.dart
-
-import 'package:swiftroute_app/core/utils/formatters.dart';
 
 enum OrderStatus {
   readyForDispatch,
@@ -117,6 +116,7 @@ class OrderModel {
   final String id;
   final String tenantId;
   final String? tenantName;
+  final String? orderCode;
   final String? externalOrderCode;
   final String customerId;
   final String? senderName;
@@ -136,6 +136,8 @@ class OrderModel {
   final double weightKg;
   final String? packageDescription;
   final String? notes;
+  final Map<String, Object?> customFields;
+  final List<OrderCustomField> customFieldDefinitions;
   final String priority;
   final double deliveryFee;
   final OrderStatus status;
@@ -149,6 +151,7 @@ class OrderModel {
     required this.id,
     required this.tenantId,
     this.tenantName,
+    this.orderCode,
     this.externalOrderCode,
     required this.customerId,
     this.senderName,
@@ -168,6 +171,8 @@ class OrderModel {
     required this.weightKg,
     this.packageDescription,
     this.notes,
+    this.customFields = const {},
+    this.customFieldDefinitions = const [],
     required this.priority,
     this.deliveryFee = 0,
     required this.status,
@@ -178,8 +183,7 @@ class OrderModel {
     required this.createdAt,
   });
 
-  /// Human-readable waybill code (uses shop/ERP order code if present).
-  String get displayCode => AppFormatters.shortCode(externalOrderCode, id);
+  String get displayCode => (orderCode ?? externalOrderCode)?.trim() ?? '—';
 
   /// Stable grouping key for grouping multiple orders at the same warehouse/depot.
   String get pickupGroupKey {
@@ -218,13 +222,23 @@ class OrderModel {
   bool get isReturnTask => deliveryTaskType == 'RETURN';
 
   factory OrderModel.fromJson(Map<String, dynamic> json) {
+    final customFields = json['custom_fields'] ?? json['customFields'];
+    final definitions =
+        json['custom_field_definitions'] ?? json['customFieldDefinitions'];
     return OrderModel(
+      customFieldDefinitions: definitions is List
+          ? definitions
+                .whereType<Map<String, dynamic>>()
+                .map(OrderCustomField.fromJson)
+                .where((item) => item.id.isNotEmpty)
+                .toList(growable: false)
+          : const [],
       id: json['order_id'] as String? ?? json['id'] as String? ?? '',
       tenantId: json['tenant_id'] as String? ?? '',
       tenantName: json['tenant_name'] as String?,
+      orderCode: (json['order_code'] ?? json['orderCode']) as String?,
       externalOrderCode:
-          json['external_order_code'] as String? ??
-          json['order_code'] as String?,
+          (json['external_order_code'] ?? json['externalOrderCode']) as String?,
       customerId: json['customer_id'] as String? ?? '',
       senderName: json['sender_name'] as String?,
       senderPhone: json['sender_phone'] as String?,
@@ -247,6 +261,9 @@ class OrderModel {
       weightKg: (json['weight_kg'] as num?)?.toDouble() ?? 1.0,
       packageDescription: json['package_description'] as String?,
       notes: json['notes'] as String?,
+      customFields: customFields is Map<String, dynamic>
+          ? Map<String, Object?>.unmodifiable(customFields)
+          : const {},
       priority: json['priority'] as String? ?? 'NORMAL',
       deliveryFee: (json['delivery_fee'] as num?)?.toDouble() ?? 0,
       status: OrderStatus.fromString(json['status'] as String?),
@@ -272,6 +289,7 @@ class OrderModel {
     'order_id': id,
     'tenant_id': tenantId,
     'tenant_name': tenantName,
+    'order_code': orderCode,
     'external_order_code': externalOrderCode,
     'customer_id': customerId,
     'sender_name': senderName,
@@ -291,6 +309,11 @@ class OrderModel {
     'weight_kg': weightKg,
     'package_description': packageDescription,
     'notes': notes,
+    if (customFields.isNotEmpty) 'custom_fields': customFields,
+    if (customFieldDefinitions.isNotEmpty)
+      'custom_field_definitions': customFieldDefinitions
+          .map((item) => item.toJson())
+          .toList(),
     'priority': priority,
     'delivery_fee': deliveryFee,
     'status': status.toServerString(),
@@ -305,6 +328,7 @@ class OrderModel {
     String? id,
     String? tenantId,
     String? tenantName,
+    String? orderCode,
     String? externalOrderCode,
     String? customerId,
     String? senderName,
@@ -324,6 +348,7 @@ class OrderModel {
     double? weightKg,
     String? packageDescription,
     String? notes,
+    Map<String, Object?>? customFields,
     String? priority,
     double? deliveryFee,
     OrderStatus? status,
@@ -337,6 +362,7 @@ class OrderModel {
       id: id ?? this.id,
       tenantId: tenantId ?? this.tenantId,
       tenantName: tenantName ?? this.tenantName,
+      orderCode: orderCode ?? this.orderCode,
       externalOrderCode: externalOrderCode ?? this.externalOrderCode,
       customerId: customerId ?? this.customerId,
       senderName: senderName ?? this.senderName,
@@ -356,6 +382,8 @@ class OrderModel {
       weightKg: weightKg ?? this.weightKg,
       packageDescription: packageDescription ?? this.packageDescription,
       notes: notes ?? this.notes,
+      customFields: customFields ?? this.customFields,
+      customFieldDefinitions: customFieldDefinitions,
       priority: priority ?? this.priority,
       deliveryFee: deliveryFee ?? this.deliveryFee,
       status: status ?? this.status,

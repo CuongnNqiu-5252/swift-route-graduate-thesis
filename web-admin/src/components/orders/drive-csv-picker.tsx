@@ -1,10 +1,11 @@
 'use client';
 
 import Script from 'next/script';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { CustomSelect } from '@/components/ui/select';
 import { useLocale } from '@/i18n/provider';
+import { cn } from '@/lib/utils';
 import { downloadDriveCsv, downloadSheetTab, GOOGLE_SHEET_MIME, GoogleDriveAuthorizationError, listSheetTabs, type DriveCsvSelection } from '@/infrastructure/google/drive-csv';
 
 const clientId = process.env.NEXT_PUBLIC_GOOGLE_DRIVE_CLIENT_ID;
@@ -57,11 +58,16 @@ function apis() {
 
 export function DriveCsvPicker({
   disabled, onFile, onBusy, onError, buttonLabel = 'Chọn file từ Google Drive', allowAccountSwitch = false, session,
+  className, buttonClassName, buttonSize = 'sm', icon,
 }: {
   disabled: boolean;
   buttonLabel?: string;
   allowAccountSwitch?: boolean;
   session?: RefObject<GoogleDriveSession | null>;
+  className?: string;
+  buttonClassName?: string;
+  buttonSize?: 'sm' | 'md' | 'lg';
+  icon?: ReactNode;
   onFile: (file: File) => Promise<void>;
   onBusy: (busy: boolean) => void;
   onError: (message: string) => void;
@@ -197,11 +203,23 @@ export function DriveCsvPicker({
   }
 
   if (!clientId || !apiKey || !appId) {
-    return <p className="text-xs text-slate-600">{t('Google Drive chưa được cấu hình.')}</p>;
+    return (
+      <Button
+        size={buttonSize}
+        variant="outline"
+        type="button"
+        disabled
+        title={t('Google Drive chưa được cấu hình.')}
+        className={cn(buttonClassName)}
+      >
+        {icon}
+        {t(buttonLabel)}
+      </Button>
+    );
   }
 
   return (
-    <div>
+    <div className={cn(className)} onClick={(event) => event.stopPropagation()}>
       <Script src="https://accounts.google.com/gsi/client" onReady={() => setIdentityReady(true)}
         onError={() => setLoadFailed(true)} />
       <Script src="https://apis.google.com/js/api.js" onReady={() => {
@@ -212,9 +230,11 @@ export function DriveCsvPicker({
           timeout: 10000,
         });
       }} onError={() => setLoadFailed(true)} />
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" type="button"
+      <div className={cn('flex flex-wrap gap-2', buttonClassName && 'w-full')}>
+        <Button size={buttonSize} variant="outline" type="button"
+          className={cn('cursor-pointer', buttonClassName)}
           disabled={disabled || loadFailed || !identityReady || !pickerReady} onClick={() => open()}>
+          {icon}
           {t(buttonLabel)}
         </Button>
         {allowAccountSwitch && (

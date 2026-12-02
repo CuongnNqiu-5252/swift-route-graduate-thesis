@@ -10,23 +10,36 @@ import 'package:swiftroute_app/core/utils/formatters.dart';
 import 'package:swiftroute_app/core/utils/location_helper.dart';
 import 'package:swiftroute_app/features/driver/application/driver_provider.dart';
 import 'package:swiftroute_app/features/driver/data/models/delivery_confirmation_evidence.dart';
+import 'package:swiftroute_app/features/driver/data/pending_camera_capture.dart';
 import 'package:swiftroute_app/features/driver/presentation/widgets/driver_signature_field.dart';
 import 'package:swiftroute_app/features/order/data/datasources/order_remote_data_source.dart';
 import 'package:swiftroute_app/features/order/data/models/order_model.dart';
 
 class DriverDeliveryPodSheet extends ConsumerStatefulWidget {
-  const DriverDeliveryPodSheet({super.key, required this.order});
+  const DriverDeliveryPodSheet({
+    super.key,
+    required this.order,
+    this.initialPhoto,
+  });
 
   final OrderModel order;
+  final XFile? initialPhoto;
 
-  static Future<bool> show(BuildContext context, OrderModel order) async {
+  static Future<bool> show(
+    BuildContext context,
+    OrderModel order, {
+    XFile? initialPhoto,
+  }) async {
     final result = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       isDismissible: false,
       enableDrag: false,
       backgroundColor: Colors.transparent,
-      builder: (_) => DriverDeliveryPodSheet(order: order),
+      builder: (_) => DriverDeliveryPodSheet(
+        order: order,
+        initialPhoto: initialPhoto,
+      ),
     );
     return result == true;
   }
@@ -46,7 +59,6 @@ class _DriverDeliveryPodSheetState
 
   final ImagePicker _picker = ImagePicker();
   final TextEditingController _notesController = TextEditingController();
-  final TextEditingController _recipientController = TextEditingController();
 
   Uint8List? _photoBytes;
   String? _photoFileName;
@@ -57,10 +69,41 @@ class _DriverDeliveryPodSheetState
   String? _errorText;
 
   @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialPhoto;
+    if (initial != null) {
+      Future.microtask(() => _loadAndUploadPickedFile(initial));
+    }
+  }
+
+  @override
   void dispose() {
     _notesController.dispose();
-    _recipientController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadAndUploadPickedFile(XFile picked) async {
+    if (!mounted) return;
+    setState(() {
+      _isUploading = true;
+      _errorText = null;
+    });
+    try {
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _photoBytes = bytes;
+        _photoFileName = picked.name;
+        _uploadedUrl = null;
+      });
+      await _uploadPhoto();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _errorText = 'Chưa tải được ảnh. Vui lòng thử lại.');
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
   }
 
   Future<void> _capturePhoto(ImageSource source) async {
@@ -70,11 +113,18 @@ class _DriverDeliveryPodSheetState
       _errorText = null;
     });
     try {
+      if (source == ImageSource.camera) {
+        await PendingCameraCapture.save(
+          kind: PendingCameraCapture.kindPod,
+          orderId: widget.order.id,
+        );
+      }
       final picked = await _picker.pickImage(
         source: source,
         imageQuality: 75,
         maxWidth: 1600,
       );
+      await PendingCameraCapture.clear();
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
       if (!mounted) return;
@@ -85,6 +135,7 @@ class _DriverDeliveryPodSheetState
       });
       await _uploadPhoto();
     } catch (_) {
+      await PendingCameraCapture.clear();
       if (!mounted) return;
       setState(() => _errorText = 'Chưa tải được ảnh. Vui lòng thử lại.');
     } finally {
@@ -116,11 +167,6 @@ class _DriverDeliveryPodSheetState
     final photoPolicy = proofConfig.successPhotoPolicy;
     final signaturePolicy = proofConfig.successSignaturePolicy;
     final trimmedNotes = _notesController.text.trim();
-    final recipient = _recipientController.text.trim();
-    if (recipient.isEmpty) {
-      setState(() => _errorText = 'Vui lòng nhập tên người nhận thực tế.');
-      return;
-    }
 
     if (notePolicy.isRequired && trimmedNotes.isEmpty) {
       setState(() {
@@ -172,7 +218,6 @@ class _DriverDeliveryPodSheetState
                 : trimmedNotes,
             proofUrl: proofUrl,
             deliveryProof: DeliveryConfirmationEvidence(
-              actualRecipientName: recipient,
               latitude: location.latitude,
               longitude: location.longitude,
               signaturePng: signaturePolicy.isEnabled ? _signaturePng : null,
@@ -273,18 +318,6 @@ class _DriverDeliveryPodSheetState
               else
                 const LinearProgressIndicator(),
             ] else ...[
-              TextField(
-                controller: _recipientController,
-                enabled: !_isSubmitting,
-                maxLength: 100,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Tên người nhận thực tế',
-                  border: OutlineInputBorder(),
-                  counterText: '',
-                ),
-              ),
-              const SizedBox(height: 12),
               if (signaturePolicy != null && signaturePolicy.isEnabled) ...[
                 DriverSignatureField(
                   policy: signaturePolicy,

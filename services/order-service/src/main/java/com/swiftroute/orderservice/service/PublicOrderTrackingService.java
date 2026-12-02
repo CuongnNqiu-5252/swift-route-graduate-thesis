@@ -82,10 +82,7 @@ public class PublicOrderTrackingService {
                         ? order.getTenant().getBusinessName().trim()
                         : "SwiftRoute Express";
 
-        String orderCode = isNonBlank(order.getExternalOrderCode())
-                ? order.getExternalOrderCode().trim()
-                : "#" + order.getId().toString()
-                        .substring(0, 8).toUpperCase(Locale.ROOT);
+        String orderCode = isNonBlank(order.getOrderCode()) ? order.getOrderCode() : order.getExternalOrderCode();
 
         // Tracking information
         Instant estimatedArrivalAt = tenantTrackingConfigService.disclosesEta(order.getTenant().getId())

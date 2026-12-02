@@ -74,15 +74,6 @@ export function buildPayrollTransferNote(driverName: string, settlementId: strin
   return `${prefix}${clippedName ? ` ${clippedName}` : ''}${suffix}`.trim();
 }
 
-/** Generates a suggested reference code so accountants can confirm payout with one click. */
-export function buildDefaultPaymentReference(settlementId: string, now: Date = new Date()): string {
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  const shortId = settlementId.replace(/[^A-Za-z0-9]/g, '').slice(-6).toUpperCase() || 'PAYOUT';
-  return `VIETQR-${yyyy}${mm}${dd}-${shortId}`;
-}
-
 /** Builds a dynamic img.vietqr.io QR image URL with pre-filled amount, memo, and account name. */
 export function buildVietQrUrl({
   bankCode,

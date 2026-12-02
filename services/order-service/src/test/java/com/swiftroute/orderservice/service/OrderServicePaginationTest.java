@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -80,6 +81,18 @@ class OrderServicePaginationTest {
         assertThat(used.getSort()).containsExactly(
                 Sort.Order.asc("timeWindowStart"),
                 Sort.Order.asc("id"));
+    }
+
+    @Test
+    void driverCodeLookupUsesTheTenantAndAssignedDriver() {
+        UUID driverId = UUID.randomUUID();
+        UUID accessible = UUID.randomUUID();
+        var ids = List.of(accessible, UUID.randomUUID());
+        when(orderRepository.findAllByTenantIdAndAssignedDriverIdAndIdIn(tenantId, driverId, ids))
+                .thenReturn(List.of(Order.builder().id(accessible).orderCode("DH-100123").build()));
+
+        assertThat(orderService.getDriverOrderCodes(tenantId, driverId, ids))
+                .isEqualTo(Map.of(accessible, "DH-100123"));
     }
 
     @Test

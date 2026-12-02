@@ -63,6 +63,7 @@ public class OrderService {
     private DispatchOrchestrationService dispatchOrchestration;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private OrderStatusHistoryRecorder statusHistory;
+    private final TenantCustomFieldService customFields;
 
     /**
      * Tạo vận đơn giao hàng mới (Delivery Waybill).
@@ -111,6 +112,7 @@ public class OrderService {
         }
 
         operationalReadiness.requireCreation(tenant);
+        var customValues = customFields.createValues(tenant.getId(), request.customFields());
 
         // Validate time window: end must be strictly after start
         if (!request.hasValidTimeWindow()) {
@@ -180,6 +182,7 @@ public class OrderService {
         String trackingToken = UUID.randomUUID().toString().replace("-", "").substring(0, 24).toUpperCase(Locale.ROOT);
 
         Order order = Order.builder()
+                .orderCode(orderRepository.nextOrderCode())
                 .tenant(tenant)
                 .externalOrderCode(request.externalOrderCode())
                 .trackingToken(trackingToken)
@@ -205,6 +208,7 @@ public class OrderService {
                 .priority(request.priority() != null ? request.priority() : OrderPriority.NORMAL)
                 .packageCategory(request.packageCategory() != null ? request.packageCategory() : PackageCategory.PARCEL)
                 .packageDescription(request.packageDescription())
+                .customFields(customValues)
                 .notes(request.notes())
                 .totalAmount(BigDecimal.ZERO)
                 .status(OrderStatus.READY_FOR_DISPATCH) // Sẵn sàng để điều phối lộ trình
@@ -215,7 +219,7 @@ public class OrderService {
         log.info("Waybill created: orderId={}, tenantId={}, trackingToken={}, recipient={}",
                 saved.getId(), tenantIdFromHeader, trackingToken, request.recipientName());
 
-        return OrderResponse.fromEntity(saved);
+        return OrderResponse.fromEntity(saved, customFields.list(saved.getTenant().getId()));
     }
 
     /**
@@ -224,6 +228,16 @@ public class OrderService {
     @Transactional(readOnly = true)
     public OrderResponse getOrderById(UUID orderId, UUID requesterId, String requesterRole) {
         return getOrderById(orderId, requesterId, requesterRole, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, String> getDriverOrderCodes(UUID tenantId, UUID driverId, List<UUID> ids) {
+        if (tenantId == null || ids == null || ids.size() > 200) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR);
+        }
+        if (ids.isEmpty()) return Map.of();
+        return orderRepository.findAllByTenantIdAndAssignedDriverIdAndIdIn(tenantId, driverId, ids)
+                .stream().collect(Collectors.toMap(Order::getId, Order::getOrderCode));
     }
 
     @Transactional(readOnly = true)
@@ -249,7 +263,7 @@ public class OrderService {
             }
         }
 
-        return OrderResponse.fromEntity(order);
+        return OrderResponse.fromEntity(order, customFields.list(order.getTenant().getId()));
     }
 
     /**
@@ -354,6 +368,9 @@ public class OrderService {
             search = search.substring(1);
         }
         String pattern = "%" + search.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        String orderCode = search.toUpperCase(Locale.ROOT);
+        boolean exactOrderCode = orderCode.matches("DH-[0-9]+")
+                && orderRepository.existsByTenantIdAndOrderCode(tenantId, orderCode);
         boolean searching = !search.isBlank();
         Specification<Order> filters = (order, criteria, cb) -> {
             List<Predicate> conditions = new ArrayList<>();
@@ -364,10 +381,12 @@ public class OrderService {
             if (pickupLocationId != null) {
                 conditions.add(cb.equal(order.get("pickupLocation").get("id"), pickupLocationId));
             }
-            if (searching) {
+            if (exactOrderCode) {
+                conditions.add(cb.equal(order.get("orderCode"), orderCode));
+            } else if (searching) {
                 var pickup = order.join("pickupLocation", JoinType.LEFT);
                 List<Predicate> matches = new ArrayList<>();
-                for (var field : List.of(order.get("externalOrderCode").as(String.class),
+                for (var field : List.of(order.get("orderCode").as(String.class), order.get("externalOrderCode").as(String.class),
                         order.get("id").cast(String.class), order.get("recipientName").as(String.class),
                         order.get("pickupAddress").as(String.class), order.get("deliveryAddress").as(String.class),
                         pickup.get("name").as(String.class))) {
@@ -432,9 +451,13 @@ public class OrderService {
             throw new AppException(ErrorCode.ACCESS_DENIED);
         }
 
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findForUpdate(orderId)
                 .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
         com.swiftroute.orderservice.security.TenantRequestInterceptor.assertRequestTenant(order.getTenant().getId());
+
+        if (order.getDispatchPlan() != null) {
+            throw new AppException(ErrorCode.ORDER_IN_DISPATCH_PLAN);
+        }
 
         if (order.getStatus() == OrderStatus.IN_TRANSIT || order.getStatus() == OrderStatus.DELIVERED
                 || order.getStatus() == OrderStatus.RETURNING || order.getStatus() == OrderStatus.RETURNED) {
@@ -477,6 +500,9 @@ public class OrderService {
             throw new AppException(ErrorCode.INVALID_ORDER_STATUS);
         }
 
+        if (request.customFields() != null && !request.customFields().isEmpty()) {
+            order.setCustomFields(customFields.patchValues(order.getTenant().getId(), order.getCustomFields(), request.customFields()));
+        }
         if (request.externalOrderCode() != null) {
             order.setExternalOrderCode(
                     request.externalOrderCode().isBlank() ? null : request.externalOrderCode().trim());
@@ -549,7 +575,7 @@ public class OrderService {
             dispatchOrchestration.refreshBeforeDispatch(saved.getDispatchPlan());
         }
         log.info("Order updated: orderId={}, priority={}, actor={}", orderId, saved.getPriority(), requesterId);
-        return OrderResponse.fromEntity(saved);
+        return OrderResponse.fromEntity(saved, customFields.list(saved.getTenant().getId()));
     }
 
     private void recordStatusChange(

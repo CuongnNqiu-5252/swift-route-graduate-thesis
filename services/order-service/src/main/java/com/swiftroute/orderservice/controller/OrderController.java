@@ -1,6 +1,7 @@
 package com.swiftroute.orderservice.controller;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -128,6 +129,16 @@ public class OrderController {
         OrderResponse response = orderService.createOrder(request, creatorUserId, tenantId, effectiveRole);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(response));
+    }
+
+    @PostMapping("/driver-codes")
+    public ApiResponse<Map<UUID, String>> getDriverOrderCodes(
+            @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenantId,
+            @RequestAttribute("authorizedUserId") UUID driverId,
+            @RequestAttribute("effectiveRole") String role,
+            @RequestBody List<UUID> orderIds) {
+        if (!"DRIVER".equalsIgnoreCase(role)) throw new AppException(ErrorCode.ACCESS_DENIED);
+        return ApiResponse.success(orderService.getDriverOrderCodes(tenantId, driverId, orderIds));
     }
 
     @GetMapping("/{orderId}")

@@ -26,7 +26,7 @@ public class TrackingEmailConsumer {
     private final EmailNotificationSender emailSender;
     private static final Logger LOGGER = Logger.getLogger(TrackingEmailConsumer.class.getName());
 
-    @RabbitListener(queues = NotificationRabbitConfig.TRACKING_EMAIL_QUEUE, containerFactory = "trackingEmailListenerFactory")
+    @RabbitListener(queues = NotificationRabbitConfig.TRACKING_EMAIL_QUEUE, containerFactory = "retryingNotificationListenerFactory")
     @Transactional
     public void consume(Message message) {
         TrackingEmailRequestedEvent event;

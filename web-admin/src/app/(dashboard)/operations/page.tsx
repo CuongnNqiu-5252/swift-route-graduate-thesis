@@ -412,7 +412,7 @@ export default function OperationsPage() {
                     <tr key={inc.id} className="transition-colors hover:bg-slate-50/75">
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         <div className="font-mono text-sm font-semibold text-slate-900">
-                          {inc.order_code || (inc.order_id ? `#${inc.order_id.slice(0, 8)}` : '—')}
+                          {inc.order_code || '—'}
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
@@ -517,7 +517,7 @@ export default function OperationsPage() {
                       <tr key={item.order_id} className="transition-colors duration-150 hover:bg-slate-50/75">
                         <td className="px-4 py-3.5 whitespace-nowrap">
                           <div className="font-mono text-sm font-semibold text-slate-900">
-                            {item.order_code || `#${item.order_id.slice(0, 8)}`}
+                            {item.order_code || '—'}
                           </div>
                           <div className="mt-0.5 text-xs tabular-nums text-slate-500">
                             {formatDate(item.updated_at, intlLocale)}
@@ -627,7 +627,7 @@ export default function OperationsPage() {
           }
         }}
         title={`${t('Chi tiết đơn giao lỗi:')} ${selectedIncident?.order_code ||
-          (selectedIncident?.order_id ? `#${selectedIncident.order_id.slice(0, 8)}` : '')
+          ''
           }`}
         description={t('Lý do tài xế ghi nhận tại điểm giao và quyết định điều phối cho đơn hàng.')}
         className="max-w-2xl"
@@ -777,10 +777,10 @@ export default function OperationsPage() {
         }}
         title={
           selectedReturnOrder?.action === 'CONFIRM_RETURN'
-            ? `${t('Xác nhận nhập kho hoàn:')} ${selectedReturnOrder.order.order_code || `#${selectedReturnOrder.order.order_id.slice(0, 8)}`
+            ? `${t('Xác nhận nhập kho hoàn:')} ${selectedReturnOrder.order.order_code || '—'
             }`
             : `${t('Đưa lại hàng chờ điều phối:')} ${selectedReturnOrder?.order.order_code ||
-            (selectedReturnOrder ? `#${selectedReturnOrder.order.order_id.slice(0, 8)}` : '')
+            ''
             }`
         }
         description={

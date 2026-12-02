@@ -9,8 +9,12 @@ import '../providers/auth_provider.dart';
 class _TwelveDigitActivationFormatter extends TextInputFormatter {
   const _TwelveDigitActivationFormatter();
 
-  static String formatDigits(String raw) {
-    final digitsOnly = raw.replaceAll(RegExp(r'\D'), '');
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digitsOnly = newValue.text.replaceAll(RegExp(r'\D'), '');
     final capped = digitsOnly.length > 12
         ? digitsOnly.substring(0, 12)
         : digitsOnly;
@@ -21,15 +25,7 @@ class _TwelveDigitActivationFormatter extends TextInputFormatter {
       }
       buffer.write(capped[i]);
     }
-    return buffer.toString();
-  }
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final formatted = formatDigits(newValue.text);
+    final formatted = buffer.toString();
     return TextEditingValue(
       text: formatted,
       selection: TextSelection.collapsed(offset: formatted.length),
@@ -60,28 +56,6 @@ class _DriverActivationScreenState
 
   String _rawDigits(String value) => value.replaceAll(RegExp(r'\D'), '');
 
-  Future<void> _pasteFromClipboard() async {
-    if (_isSubmitting) return;
-    final clip = await Clipboard.getData(Clipboard.kTextPlain);
-    final raw = clip?.text;
-    if (!mounted || raw == null || raw.trim().isEmpty) return;
-    ref.read(authProvider.notifier).clearError();
-    final formatted = _TwelveDigitActivationFormatter.formatDigits(raw);
-    if (formatted.isEmpty) {
-      setState(() {
-        _error = 'Nội dung trong bộ nhớ tạm không chứa chữ số hợp lệ.';
-      });
-      return;
-    }
-    setState(() {
-      _error = null;
-      _codeController.value = TextEditingValue(
-        text: formatted,
-        selection: TextSelection.collapsed(offset: formatted.length),
-      );
-    });
-  }
-
   Future<void> _submitActivation() async {
     if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
@@ -111,68 +85,56 @@ class _DriverActivationScreenState
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final error =
         _error ?? ref.watch(authProvider.select((state) => state.errorMessage));
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Kích hoạt bằng mã'),
-        automaticallyImplyLeading: false,
-      ),
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
+              constraints: const BoxConstraints(maxWidth: 440),
               child: Form(
                 key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Align(
-                      alignment: Alignment.center,
-                      child: Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          color: AppColors.primarySoft,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: const Icon(
+                    Row(
+                      children: [
+                        const Icon(
                           Icons.route_rounded,
-                          size: 34,
+                          size: 28,
                           color: AppColors.primary,
                         ),
-                      ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            'SwiftRoute Driver',
+                            style: textTheme.titleMedium?.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      'SwiftRoute Driver',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 24,
+                    const SizedBox(height: 24),
+                    Text(
+                      'Kích hoạt tài xế',
+                      style: textTheme.headlineMedium?.copyWith(
                         fontWeight: FontWeight.w800,
-                        letterSpacing: -0.3,
                         color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Nhập hoặc dán mã kích hoạt 12 chữ số do quản trị viên doanh nghiệp cấp để vào ứng dụng.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        height: 1.5,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 20),
                     TextFormField(
                       controller: _codeController,
                       enabled: !_isSubmitting,
                       keyboardType: TextInputType.number,
                       textInputAction: TextInputAction.done,
-                      textAlign: TextAlign.center,
                       inputFormatters: const [
                         _TwelveDigitActivationFormatter(),
                       ],
@@ -183,28 +145,15 @@ class _DriverActivationScreenState
                         }
                       },
                       onFieldSubmitted: (_) => _submitActivation(),
-                      style: const TextStyle(
-                        fontSize: 20,
+                      style: textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                         color: AppColors.textPrimary,
                       ),
                       decoration: InputDecoration(
                         labelText: 'Mã kích hoạt 12 chữ số',
-                        hintText: '0000 - 0000 - 0000',
-                        hintStyle: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: 1.0,
-                          color: AppColors.textSecondary,
-                        ),
-                        prefixIcon: const Icon(Icons.key_rounded),
-                        suffixIcon: IconButton(
-                          tooltip: 'Dán từ bộ nhớ tạm',
-                          onPressed: _isSubmitting ? null : _pasteFromClipboard,
-                          icon: const Icon(Icons.content_paste_rounded),
-                        ),
+                        filled: true,
+                        fillColor: AppColors.card,
                       ),
                       validator: (value) {
                         final digits = _rawDigits(value ?? '');
@@ -217,81 +166,42 @@ class _DriverActivationScreenState
                         return null;
                       },
                     ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'Mã kích hoạt chỉ sử dụng một lần và mặc định hết hạn sau 24 giờ.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
+                    const SizedBox(height: 16),
                     if (error != null) ...[
-                      const SizedBox(height: 18),
                       Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
+                        padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: AppColors.errorSoft,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: AppColors.errorBorder),
                         ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(
-                              Icons.error_outline_rounded,
-                              size: 20,
-                              color: AppColors.error,
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            error,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: AppColors.errorDark,
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  error,
-                                  style: const TextStyle(
-                                    color: AppColors.error,
-                                    fontSize: 13,
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    SizedBox(
-                      height: 56,
-                      child: FilledButton.icon(
-                        onPressed: _isSubmitting ? null : _submitActivation,
-                        icon: _isSubmitting
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.verified_user_outlined),
-                        label: Text(
-                          _isSubmitting
-                              ? 'Đang kích hoạt…'
-                              : 'Kích hoạt ứng dụng',
-                        ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                       ),
+                      const SizedBox(height: 12),
+                    ],
+                    FilledButton(
+                      onPressed: _isSubmitting ? null : _submitActivation,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: _isSubmitting
+                          ? const Text('Đang kích hoạt…')
+                          : const Text('Kích hoạt ứng dụng'),
                     ),
                   ],
                 ),

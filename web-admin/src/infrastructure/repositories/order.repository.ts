@@ -1,3 +1,4 @@
+import type { CustomFieldValues } from '@/domain/entities/custom-field.entity';
 import {
   DeliveryProof,
   Order,
@@ -61,6 +62,7 @@ export interface OperationsQueue {
 }
 
 export interface CreateOrderPayload {
+  customFields?: CustomFieldValues;
   recipientName:string; recipientPhone:string; pickupLocationId:string; pickupLat:number; pickupLng:number; pickupAddress:string;
   deliveryLat:number; deliveryLng:number; deliveryAddress:string; timeWindowStart:string | null; timeWindowEnd:string | null; weightKg:number;
   packageCategory:string; priority:string;
@@ -69,6 +71,7 @@ export interface CreateOrderPayload {
 }
 
 export interface UpdateOrderPayload {
+  customFields?: CustomFieldValues;
   externalOrderCode?: string | null;
   recipientName?: string;
   recipientPhone?: string;
@@ -84,6 +87,7 @@ export interface UpdateOrderPayload {
 }
 
 interface CreateOrderRequest {
+  custom_fields?: CustomFieldValues;
   recipient_name: string;
   recipient_phone: string;
   recipient_email?: string;
@@ -104,6 +108,7 @@ interface CreateOrderRequest {
 
 export function toCreateOrderRequest(payload: CreateOrderPayload): CreateOrderRequest {
   return {
+    custom_fields: payload.customFields,
     recipient_name: payload.recipientName.trim(),
     recipient_phone: payload.recipientPhone.trim(),
     recipient_email: payload.recipientEmail?.trim() || undefined,
@@ -128,7 +133,10 @@ function mapOrder(raw: any): Order {
   const rawId = raw.orderId || raw.order_id || raw.id || '';
   return {
     id: rawId,
-    order_code: raw.externalOrderCode || raw.external_order_code || raw.order_code || rawId,
+    custom_fields: raw.custom_fields ?? raw.customFields,
+    custom_field_definitions: raw.custom_field_definitions ?? raw.customFieldDefinitions,
+    order_code: raw.orderCode ?? raw.order_code ?? '',
+    external_order_code: raw.externalOrderCode ?? raw.external_order_code,
     tracking_token: raw.trackingToken || raw.tracking_token,
     tenant_id: raw.tenantId || raw.tenant_id || '',
     tenant_name: raw.tenantName || raw.tenant_name,
@@ -156,6 +164,7 @@ function mapOrder(raw: any): Order {
     time_window_end: raw.timeWindowEnd || raw.time_window_end,
     assigned_driver_id: raw.assignedDriverId || raw.assigned_driver_id,
     assigned_driver_name: raw.assignedDriverName || raw.assigned_driver_name,
+    dispatch_plan_id: raw.dispatchPlanId ?? raw.dispatch_plan_id ?? null,
     total_amount: raw.totalAmount ?? raw.total_amount,
     created_at: raw.createdAt || raw.created_at || '',
     updated_at: raw.updatedAt || raw.updated_at || '',
@@ -373,6 +382,7 @@ export const orderRepository = {
 
   async updateOrder(orderId: string, payload: UpdateOrderPayload): Promise<Order> {
     const body: Record<string, unknown> = {};
+    if (payload.customFields !== undefined) body.custom_fields = payload.customFields;
     if (payload.externalOrderCode !== undefined) body.external_order_code = payload.externalOrderCode;
     if (payload.recipientName !== undefined) body.recipient_name = payload.recipientName;
     if (payload.recipientPhone !== undefined) body.recipient_phone = payload.recipientPhone;

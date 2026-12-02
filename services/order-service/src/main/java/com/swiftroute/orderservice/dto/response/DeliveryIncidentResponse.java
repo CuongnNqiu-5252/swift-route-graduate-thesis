@@ -40,7 +40,7 @@ public record DeliveryIncidentResponse(
         }
 
         UUID orderId = incident.getOrder() != null ? incident.getOrder().getId() : null;
-        String orderCode = incident.getOrder() != null ? incident.getOrder().getExternalOrderCode() : null;
+        String orderCode = incident.getOrder() != null ? incident.getOrder().getOrderCode() : null;
         UUID planId = incident.getDispatchPlan() != null ? incident.getDispatchPlan().getId() : null;
 
         return new DeliveryIncidentResponse(

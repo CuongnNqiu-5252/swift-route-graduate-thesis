@@ -1,10 +1,12 @@
 'use client';
 
+import { useAuth } from '@/application/contexts/auth-context';
 import { maskAccountNumber } from '@/application/vietqr';
 import { Button } from '@/components/ui/button';
 import { DriverEarning, DriverSettlement, SettlementStatus } from '@/domain/entities/earning.entity';
 import { useLocale } from '@/i18n/provider';
 import { earningRepository } from '@/infrastructure/repositories/earning.repository';
+import { isSystemAdmin } from '@/lib/portal-access';
 import { ChevronDown, ChevronRight, Landmark, QrCode } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -30,8 +32,8 @@ type StatusFilter = 'ALL' | SettlementStatus;
 function StatusBadge({ status }: { status: SettlementStatus }) {
   const { t } = useLocale();
   const meta: Record<SettlementStatus, { label: string; dot: string }> = {
-    DRAFT: { label: t('Chờ duyệt'), dot: 'bg-amber-500' },
-    APPROVED: { label: t('Đã duyệt'), dot: 'bg-blue-600' },
+    DRAFT: { label: t('Chờ xác nhận'), dot: 'bg-amber-500' },
+    APPROVED: { label: t('Chờ chi trả'), dot: 'bg-blue-600' },
     PAID: { label: t('Đã trả'), dot: 'bg-emerald-600' },
   };
   const current = meta[status];
@@ -53,6 +55,14 @@ export function DriverSettlementsPanel({
   onBankAccountUpdated,
 }: DriverSettlementsPanelProps) {
   const { t, intlLocale } = useLocale();
+  const { user, hasPermission } = useAuth();
+  const role = user?.tenantRole ?? user?.role;
+  const canManageSettlements = isSystemAdmin(user) || role === 'OWNER';
+  const canApprove = canManageSettlements || hasPermission('billing:manage');
+  const canConfirm = canManageSettlements || (role === 'TENANT_ADMIN' && canApprove);
+  const canCreate = canManageSettlements || (
+    (role === 'TENANT_ADMIN' || role === 'OPERATOR') && hasPermission(['billing:manage', 'driver:manage'])
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [payingSettlement, setPayingSettlement] = useState<DriverSettlement | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
@@ -124,28 +134,32 @@ export function DriverSettlementsPanel({
     [settlements, statusFilter]
   );
 
-  async function createSettlement(driverId: string) {
+  async function submitSettlement(driverId: string) {
     setBusyId(driverId);
     try {
-      const range = getCurrentSettlementMonthRange();
-      await earningRepository.createSettlement(driverId, range.start, range.end);
-      toast.success(t('Đã lập kỳ đối soát'));
+      if (canConfirm) {
+        await earningRepository.confirmSettlement(driverId, monthRange.start, monthRange.end);
+        toast.success(t('Đã xác nhận đối soát'));
+      } else {
+        await earningRepository.createSettlement(driverId, monthRange.start, monthRange.end);
+        toast.success(t('Đã lập kỳ đối soát'));
+      }
       await onReload();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('Không thể lập đối soát'));
+      toast.error(err instanceof Error ? err.message : t(canConfirm ? 'Không thể xác nhận đối soát' : 'Không thể lập đối soát'));
     } finally {
       setBusyId(null);
     }
   }
 
-  async function approve(id: string) {
+  async function confirmExistingSettlement(id: string) {
     setBusyId(id);
     try {
       await earningRepository.approve(id);
-      toast.success(t('Đã duyệt kỳ đối soát'));
+      toast.success(t('Đã xác nhận đối soát'));
       await onReload();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('Không thể duyệt'));
+      toast.error(err instanceof Error ? err.message : t('Không thể xác nhận đối soát'));
     } finally {
       setBusyId(null);
     }
@@ -157,8 +171,8 @@ export function DriverSettlementsPanel({
 
   const filterOptions: Array<{ key: StatusFilter; label: string; count: number }> = [
     { key: 'ALL', label: t('Tất cả'), count: settlementCounts.ALL },
-    { key: 'DRAFT', label: t('Chờ duyệt'), count: settlementCounts.DRAFT },
-    { key: 'APPROVED', label: t('Đã duyệt'), count: settlementCounts.APPROVED },
+    { key: 'DRAFT', label: t('Chờ xác nhận'), count: settlementCounts.DRAFT },
+    { key: 'APPROVED', label: t('Chờ chi trả'), count: settlementCounts.APPROVED },
     { key: 'PAID', label: t('Đã trả'), count: settlementCounts.PAID },
   ];
 
@@ -183,11 +197,11 @@ export function DriverSettlementsPanel({
             {loading ? '—' : formatVnd(totals.pendingAmount, intlLocale)}
           </p>
           <p className="mt-1 text-xs tabular-nums text-slate-500">
-            {totals.pendingCount} {t('khoản')} · {pendingByDriver.length} {t('tài xế sẵn sàng lập kỳ')}
+            {totals.pendingCount} {t('khoản')} · {pendingByDriver.length} {t('tài xế sẵn sàng đối soát')}
           </p>
         </div>
         <div className="px-5 py-4">
-          <p className="text-xs text-slate-500">{t('Đã duyệt')}</p>
+          <p className="text-xs text-slate-500">{t('Chờ chi trả')}</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-950">
             {loading ? '—' : formatVnd(totals.approvedAmount, intlLocale)}
           </p>
@@ -207,12 +221,12 @@ export function DriverSettlementsPanel({
       </section>
 
       <p className="text-xs text-slate-500">
-        {t('Duyệt các khoản thu nhập đã hoàn tất và ghi nhận thanh toán theo kỳ.')}
+        {t('Đối soát thu nhập và ghi nhận thanh toán theo kỳ.')}
       </p>
 
       <section>
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-base font-semibold text-slate-950">{t('Sẵn sàng lập kỳ')}</h2>
+          <h2 className="text-base font-semibold text-slate-950">{t('Sẵn sàng đối soát')}</h2>
           <span className="text-xs tabular-nums text-slate-500">
             {t('Tháng hiện tại')} ({monthRangeLabel})
           </span>
@@ -227,7 +241,7 @@ export function DriverSettlementsPanel({
             </div>
           ) : pendingByDriver.length === 0 ? (
             <div className="px-5 py-4 text-sm text-slate-500">
-              {t('Không có khoản thu nhập nào đang chờ lập kỳ.')}
+              {t('Không có khoản thu nhập nào cần đối soát.')}
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
@@ -257,13 +271,16 @@ export function DriverSettlementsPanel({
                         <p className="font-semibold tabular-nums text-slate-950">
                           {formatVnd(row.amount, intlLocale)}
                         </p>
-                        <Button
-                          size="sm"
-                          isLoading={busyId === row.driverId}
-                          onClick={() => void createSettlement(row.driverId)}
-                        >
-                          {t('Lập đối soát')}
-                        </Button>
+                        {canCreate && (
+                          <Button
+                            size="sm"
+                            disabled={busyId !== null}
+                            isLoading={busyId === row.driverId}
+                            onClick={() => void submitSettlement(row.driverId)}
+                          >
+                            {t(canConfirm ? 'Xác nhận đối soát' : 'Lập đối soát')}
+                          </Button>
+                        )}
                       </div>
                     </div>
                     {expanded && <EarningBreakdown rows={row.entries} intlLocale={intlLocale} />}
@@ -379,20 +396,21 @@ export function DriverSettlementsPanel({
                           {formatVnd(item.total_amount, intlLocale)}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                          {item.status === 'DRAFT' && (
+                          {canApprove && item.status === 'DRAFT' && (
                             <Button
                               size="sm"
                               variant="outline"
+                              disabled={busyId !== null}
                               isLoading={busyId === item.id}
-                              onClick={() => void approve(item.id)}
+                              onClick={() => void confirmExistingSettlement(item.id)}
                             >
-                              {t('Duyệt')}
+                              {t('Xác nhận đối soát')}
                             </Button>
                           )}
-                          {item.status === 'APPROVED' && (
+                          {canApprove && item.status === 'APPROVED' && (
                             <Button
                               size="sm"
-                              disabled={busyId === item.id}
+                              disabled={busyId !== null}
                               onClick={() => setPayingSettlement(item)}
                             >
                               <QrCode size={14} />

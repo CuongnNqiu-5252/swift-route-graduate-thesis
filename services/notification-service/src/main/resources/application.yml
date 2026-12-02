@@ -52,3 +52,6 @@ jwt:
 recipient-notifications:
   delivery-started:
     enabled: ${RECIPIENT_DELIVERY_STARTED_ENABLED:false}
+
+driver-push:
+  enabled: ${DRIVER_PUSH_ENABLED:false}

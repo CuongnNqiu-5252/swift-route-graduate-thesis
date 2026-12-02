@@ -21,7 +21,7 @@ public class WeatherPlanData {
     private final DispatchPlanRepository plans;
     private final ObjectMapper json;
 
-    public record Stop(UUID planId, UUID orderId, String orderCode, Double lat, Double lng,
+    public record Stop(UUID planId, String routeCode, UUID orderId, String orderCode, Double lat, Double lng,
             Instant eta, Instant deadline) {}
 
     @Transactional(readOnly = true)
@@ -58,9 +58,7 @@ public class WeatherPlanData {
             }
             for (var order : plan.getOrdersInStopOrder()) {
                 if (!List.of(OrderStatus.READY_FOR_DISPATCH, OrderStatus.PLANNED, OrderStatus.IN_TRANSIT).contains(order.getStatus())) continue;
-                String code = order.getExternalOrderCode();
-                result.add(new Stop(plan.getId(), order.getId(), code == null || code.isBlank()
-                        ? "#" + order.getId().toString().substring(0, 8) : code.substring(0, Math.min(code.length(), 80)),
+                result.add(new Stop(plan.getId(), plan.getRouteCode(), order.getId(), order.getOrderCode(),
                         order.getDeliveryLat(), order.getDeliveryLng(), arrivals.get(order.getId()),
                         order.getTimeWindowStart() != null && order.getTimeWindowEnd() != null
                                 && order.getTimeWindowEnd().isAfter(order.getTimeWindowStart())

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { AlertCircle, Cloud, Download, FileSpreadsheet, Loader2, Upload } from 'lucide-react';
 
 import { readOrderCsv } from '@/application/order-import-csv';
 import LocationMapPicker from '@/components/locations/location-map-picker';
@@ -70,6 +71,9 @@ export function OrderImportPanel({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [driveBusy, setDriveBusy] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dragDepthRef = useRef(0);
 
   const shouldResolve = Boolean(resolveCoordinates && preview?.rows.some((row) =>
     !hasCoordinates(row) && row.deliveryAddress.length >= 3 && row.deliveryAddress.length <= 500));
@@ -160,39 +164,191 @@ export function OrderImportPanel({
     }
   }
 
+  function handleDragEnter(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (busy || driveBusy) return;
+    dragDepthRef.current += 1;
+    setIsDragging(true);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (busy || driveBusy) return;
+    event.dataTransfer.dropEffect = 'copy';
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setIsDragging(false);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = 0;
+    setIsDragging(false);
+    if (busy || driveBusy) return;
+    const file = event.dataTransfer.files?.[0];
+    if (!file) return;
+    if (!/\.xlsx$/i.test(file.name)) {
+      setError('Vui lòng chọn file Excel định dạng .xlsx.');
+      return;
+    }
+    void choose(file);
+  }
+
   return (
     <section className={inModal ? 'space-y-4' : panel} aria-labelledby={inModal ? undefined : 'order-import-heading'}>
       <div className={inModal ? 'flex flex-wrap items-center justify-end gap-2' : 'flex flex-wrap items-center justify-between gap-2'}>
         {!inModal && (
           <h2 id="order-import-heading" className="font-semibold text-slate-950">
-            {t('Nhập đơn từ Excel hoặc CSV')}
+            {t('Nhập đơn từ Excel')}
           </h2>
         )}
-        <div className="flex items-center gap-3">
-          <a href="/templates/order-import.xlsx" download className="text-sm font-medium text-blue-700 underline">{t('Tải file Excel mẫu (.xlsx)')}</a>
-          <span className="text-slate-300">|</span>
-          <a href="/templates/order-import.csv" download className="text-sm font-medium text-slate-600 underline">{t('CSV')}</a>
-        </div>
+        <a
+          href="/templates/order-import.xlsx"
+          download
+          className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-[#17766c] transition-colors hover:text-[#125d55] hover:underline underline-offset-4"
+        >
+          <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {t('Tải file Excel mẫu')}
+        </a>
       </div>
-      {!prepared && <div>
-        <div className="flex flex-wrap items-center gap-3">
-          <input id="order-import-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.csv,text/csv" disabled={busy || driveBusy}
+      {!prepared && (
+        <div>
+          <input
+            ref={fileInputRef}
+            id="order-import-file"
+            type="file"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            disabled={busy || driveBusy}
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = '';
               if (file) void choose(file);
-            }} className="peer sr-only" />
-          <label htmlFor="order-import-file"
-            className="inline-flex min-h-10 cursor-pointer items-center rounded-sm border border-slate-300 px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 peer-focus-visible:outline-2 peer-focus-visible:outline-blue-600 peer-disabled:cursor-default peer-disabled:opacity-50">
-            {preview ? t('Chọn file khác') : t('Chọn file Excel (.xlsx) hoặc CSV')}
-          </label>
-          <DriveCsvPicker disabled={busy || driveBusy} onFile={choose} onBusy={setDriveBusy} onError={setError} />
+            }}
+            className="sr-only"
+          />
+
+          {!preview ? (
+            <div
+              role="button"
+              tabIndex={busy || driveBusy ? -1 : 0}
+              aria-disabled={busy || driveBusy}
+              onClick={() => {
+                if (!busy && !driveBusy) fileInputRef.current?.click();
+              }}
+              onKeyDown={(event) => {
+                if (busy || driveBusy) return;
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              onDragEnter={handleDragEnter}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#17766c] focus-visible:ring-offset-2 ${
+                busy || driveBusy
+                  ? 'pointer-events-none border-slate-200 bg-slate-50/80 opacity-70'
+                  : isDragging
+                    ? 'cursor-copy border-[#17766c] bg-[#17766c]/[0.06] ring-4 ring-[#17766c]/10'
+                    : 'cursor-pointer border-slate-300 bg-slate-50/70 hover:border-[#17766c]/60 hover:bg-[#17766c]/[0.02]'
+              }`}
+            >
+              <div
+                className={`flex h-12 w-12 items-center justify-center rounded-xl border bg-white transition-colors ${
+                  isDragging
+                    ? 'border-[#17766c]/40 text-[#17766c]'
+                    : 'border-slate-200 text-[#17766c]'
+                }`}
+              >
+                {busy || driveBusy ? (
+                  <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+                ) : isDragging ? (
+                  <Upload className="h-6 w-6" aria-hidden="true" />
+                ) : (
+                  <FileSpreadsheet className="h-6 w-6" aria-hidden="true" />
+                )}
+              </div>
+
+              <p className="mt-3.5 text-sm font-semibold text-slate-900">
+                {driveBusy
+                  ? t('Đang lấy file từ Google Drive…')
+                  : busy
+                    ? t('Đang đọc file vận đơn…')
+                    : isDragging
+                      ? t('Thả file Excel vào đây')
+                      : t('Kéo thả file Excel vào đây')}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {t('hoặc chọn file từ máy tính hay Google Drive')}
+              </p>
+
+              <div
+                className="mt-5 grid w-full max-w-md grid-cols-1 gap-3 sm:grid-cols-2"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <Button
+                  type="button"
+                  size="md"
+                  disabled={busy || driveBusy}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="h-10 w-full cursor-pointer rounded-md bg-[#17766c] text-white hover:bg-[#136159]"
+                >
+                  <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {t('Chọn file Excel')}
+                </Button>
+                <DriveCsvPicker
+                  disabled={busy || driveBusy}
+                  onFile={choose}
+                  onBusy={setDriveBusy}
+                  onError={setError}
+                  className="w-full"
+                  buttonSize="md"
+                  buttonClassName="h-10 w-full rounded-md border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+                  icon={<Cloud className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy || driveBusy}
+                onClick={() => fileInputRef.current?.click()}
+                className="h-9 cursor-pointer rounded-md border-slate-300 text-slate-800 hover:bg-slate-50"
+              >
+                <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {t('Chọn file khác')}
+              </Button>
+              <DriveCsvPicker
+                disabled={busy || driveBusy}
+                onFile={choose}
+                onBusy={setDriveBusy}
+                onError={setError}
+                buttonSize="sm"
+                buttonClassName="h-9 rounded-md border-slate-300 text-slate-800 hover:bg-slate-50"
+                icon={<Cloud className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />}
+              />
+              {driveBusy && <p role="status" className="text-sm text-slate-700">{t('Đang lấy file từ Google Drive…')}</p>}
+            </div>
+          )}
         </div>
-        {driveBusy && <p role="status" className="mt-2 text-sm text-slate-700">{t('Đang lấy file từ Google Drive…')}</p>}
-        {busy && !preview && <p role="status" className="mt-2 text-sm text-slate-700">{t('Đang đọc file vận đơn…')}</p>}
-        {!preview && <p className="mt-2 text-xs text-slate-600">{t('Hỗ trợ .xlsx hoặc .csv, tối đa 200 dòng vận đơn. Các đơn chưa có tọa độ sẽ được đưa vào hàng đợi bổ sung địa chỉ.')}</p>}
-      </div>}
-      {error && <p role="alert" className="text-sm text-red-700">{t(error)}</p>}
+      )}
+      {error && (
+        <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t(error)}</span>
+        </div>
+      )}
       {preview && <OrderImportReview
         key={results ? 'saved' : preview.name}
         fileName={preview.name}

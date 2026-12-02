@@ -62,13 +62,6 @@ interface OrderTableProps {
   pagination?: OrderTablePaginationProps;
 }
 
-export function formatShortOrderCode(orderCode?: string, fallbackId?: string): string {
-  const raw = (orderCode || fallbackId || '').trim();
-  if (!raw) return '—';
-  if (raw.length <= 14) return raw;
-  return `#${raw.slice(0, 8).toUpperCase()}`;
-}
-
 const columnHelper = createColumnHelper<Order>();
 
 function canSelectForPlanning(order: Order) {
@@ -198,7 +191,7 @@ export function OrderTable({
         },
         cell: (info) => {
           const order = info.row.original;
-          const shortCode = formatShortOrderCode(order.order_code, order.id);
+          const orderCode = order.order_code || '—';
           return (
             <div className="whitespace-nowrap">
               {showOrderDetails ? (
@@ -206,17 +199,17 @@ export function OrderTable({
                   type="button"
                   data-order-details
                   className="rounded-sm font-mono text-sm font-semibold text-blue-700 underline decoration-blue-300 underline-offset-4 hover:text-blue-900"
-                  aria-label={`${t('Chi tiết đơn hàng')} ${order.order_code || order.id}`}
+                  aria-label={`${t('Chi tiết đơn hàng')} ${order.order_code || '—'}`}
                   onClick={(event) => {
                     event.stopPropagation();
                     openOrder(order, false, event.currentTarget);
                   }}
                 >
-                  {shortCode}
+                  {orderCode}
                 </button>
               ) : (
                 <div className="font-mono text-sm font-semibold text-slate-900" title={order.order_code}>
-                  {shortCode}
+                  {orderCode}
                 </div>
               )}
               <div className="mt-0.5 text-xs tabular-nums text-slate-500">
@@ -284,7 +277,7 @@ export function OrderTable({
               <div onClick={(event) => event.stopPropagation()}>
                 {canEditPriority ? (
                   <CustomSelect
-                    aria-label={`${t('Mức độ ưu tiên')} ${formatShortOrderCode(order.order_code, order.id)}`}
+                    aria-label={`${t('Mức độ ưu tiên')} ${(order.order_code || '—')}`}
                     size="sm"
                     value={currentPriority}
                     onValueChange={(value) => void onUpdatePriority?.(order.id, value as OrderPriority)}
@@ -343,8 +336,8 @@ export function OrderTable({
             cell: (info) => {
               const order = info.row.original;
               const isSelected = selectedId === order.id;
-              const canCancel = order.status === 'READY_FOR_DISPATCH' || order.status === 'PLANNED';
-              const shortCode = formatShortOrderCode(order.order_code, order.id);
+              const canCancel = !order.dispatch_plan_id && isEditableOrderStatus(order.status);
+              const orderCode = order.order_code || '—';
               return (
                 <div
                   className="inline-flex w-full items-center justify-end gap-1.5 whitespace-nowrap"
@@ -356,7 +349,7 @@ export function OrderTable({
                       variant={isSelected ? 'default' : 'outline'}
                       className="h-8 px-2.5 text-xs font-medium"
                       onClick={() => onViewRoute(order)}
-                      aria-label={`Xem lộ trình đơn ${shortCode}`}
+                      aria-label={`Xem lộ trình đơn ${orderCode}`}
                     >
                       <Navigation size={13} />
                       {isSelected ? t('Đang xem') : t('Lộ trình')}
@@ -365,7 +358,7 @@ export function OrderTable({
                   {canEditOrders && isEditableOrderStatus(order.status) && (
                     <Button type="button" size="sm" variant="outline"
                       className="h-8 px-2.5 text-xs font-medium"
-                      aria-label={`${t('Chỉnh sửa đơn hàng')} ${shortCode}`}
+                      aria-label={`${t('Chỉnh sửa đơn hàng')} ${orderCode}`}
                       onClick={(event) => openOrder(order, true, event.currentTarget)}>
                       <Pencil size={13} aria-hidden="true" />
                       {t('Chỉnh sửa')}
@@ -461,7 +454,7 @@ export function OrderTable({
       {cancelTarget && (
         <ConfirmationDialog
           title={t('Huỷ đơn hàng')}
-          description={`${t('Xác nhận huỷ đơn hàng:')} ${formatShortOrderCode(cancelTarget.order_code, cancelTarget.id)}`}
+          description={`${t('Xác nhận huỷ đơn hàng:')} ${(cancelTarget.order_code || '—')}`}
           confirmLabel={t('Xác nhận huỷ đơn')}
           destructive
           inputLabel={t('Lý do huỷ đơn')}

@@ -24,7 +24,7 @@ class RouteWeatherServiceTest {
     private final RainForecastClient.Point point = RainForecastClient.Point.of(10, 105);
 
     private WeatherPlanData.Stop stop(Instant eta, Instant deadline) {
-        return new WeatherPlanData.Stop(plan, UUID.randomUUID(), "ORDER-1", 10.0, 105.0, eta, deadline);
+        return new WeatherPlanData.Stop(plan, "TD-100001", UUID.randomUUID(), "ORDER-1", 10.0, 105.0, eta, deadline);
     }
 
     @Test
@@ -65,6 +65,16 @@ class RouteWeatherServiceTest {
     void afternoonUsesVietnamDateAndTwelveToEighteen() {
         var interval = RouteWeatherService.interval("today_afternoon", Instant.parse("2026-11-19T01:00:00Z"));
         assertThat(interval).containsExactly(Instant.parse("2026-11-19T05:00:00Z"), Instant.parse("2026-11-19T11:00:00Z"));
+    }
+
+    @Test
+    void tomorrowUsesVietnamMidnightsEvenWhenTheNext24HoursStartAtFivePm() {
+        var fivePm = Instant.parse("2026-11-30T10:00:00Z");
+
+        assertThat(RouteWeatherService.interval("tomorrow", fivePm)).containsExactly(
+                Instant.parse("2026-11-30T17:00:00Z"), Instant.parse("2026-12-01T17:00:00Z"));
+        assertThat(RouteWeatherService.interval("next_24_hours", fivePm)).containsExactly(
+                fivePm, fivePm.plusSeconds(86_400));
     }
 
     @Test

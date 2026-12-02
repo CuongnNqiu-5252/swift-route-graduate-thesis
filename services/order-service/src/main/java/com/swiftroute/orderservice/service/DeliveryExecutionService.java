@@ -53,6 +53,8 @@ public class DeliveryExecutionService {
     private final DispatchPlanRepository dispatchPlans;
     private final RecipientDeliveryEvents recipientDeliveryEvents;
     private final DeliveryProofService proof;
+    @org.springframework.beans.factory.annotation.Autowired
+    private TenantCustomFieldService customFields;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private OrderStatusHistoryRecorder statusHistory;
     @Value("${recipient-notifications.delivery-started.enabled:false}")
@@ -124,13 +126,24 @@ public class DeliveryExecutionService {
     }
 
     @Transactional(readOnly = true)
-    public List<DriverDeliveryTaskResponse> activeForDriver(UUID driverId, String role) {
+    public List<DriverDeliveryTaskResponse> activeForDriver(UUID driverId, String role, UUID tenantId) {
         requireDriver(role);
+        if (tenantId == null) {
+            throw new AppException(ErrorCode.ACCESS_DENIED);
+        }
+        return withDefinitions(activeTasks(driverId).filter(task -> tenantId.equals(task.getTenantId())));
+    }
+
+    private Stream<DeliveryTask> activeTasks(UUID driverId) {
         return tasks.findByDriverIdAndStatusIn(driverId, ACTIVE).stream()
                 .filter(this::matchesCurrentDispatchPlan)
-                .filter(task -> task.getOrder().getStatus() != OrderStatus.CANCELLED)
-                .map(DriverDeliveryTaskResponse::from)
-                .toList();
+                .filter(task -> task.getOrder().getStatus() != OrderStatus.CANCELLED);
+    }
+
+    private List<DriverDeliveryTaskResponse> withDefinitions(Stream<DeliveryTask> tasks) {
+        var byTenant = new java.util.HashMap<UUID, List<com.swiftroute.orderservice.entity.TenantCustomField>>();
+        return tasks.map(task -> DriverDeliveryTaskResponse.from(task,
+                byTenant.computeIfAbsent(task.getTenantId(), customFields::list))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -140,12 +153,11 @@ public class DeliveryExecutionService {
             throw new AppException(ErrorCode.ACCESS_DENIED);
         }
         Instant startOfDay = LocalDate.now(DELIVERY_ZONE).atStartOfDay(DELIVERY_ZONE).toInstant();
-        var active = activeForDriver(driverId, role).stream()
-                .filter(task -> tenantId.equals(task.order().tenantId()));
+        var active = activeTasks(driverId).filter(task -> tenantId.equals(task.getTenantId()));
         var completed = tasks.findByTenantIdAndDriverIdAndStatusAndUpdatedAtGreaterThanEqualOrderByUpdatedAtDesc(
                 tenantId, driverId, DeliveryTaskStatus.COMPLETED, startOfDay)
-                .stream().map(DriverDeliveryTaskResponse::from);
-        return Stream.concat(active, completed).toList();
+                .stream();
+        return withDefinitions(Stream.concat(active, completed));
     }
 
     @Transactional

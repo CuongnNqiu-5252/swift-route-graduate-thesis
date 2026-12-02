@@ -15,11 +15,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.context.request.async.WebAsyncManager;
+import org.springframework.web.context.request.async.WebAsyncUtils;
 
 import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.exception.ErrorCode;
 
 import io.jsonwebtoken.Claims;
+import jakarta.servlet.DispatcherType;
 
 @ExtendWith(MockitoExtension.class)
 class TenantRequestInterceptorTest {
@@ -37,6 +40,33 @@ class TenantRequestInterceptorTest {
         interceptor = new TenantRequestInterceptor(tokens);
         tenantId = UUID.randomUUID();
         userId = UUID.randomUUID();
+    }
+
+    @Test
+    void assistantCanFinishTheSameAuthorizedRequestAfterItsTokenExpires() {
+        var request = new MockHttpServletRequest("POST", "/api/orders/assistant/query");
+        request.addHeader("Authorization", "Bearer expiring.token");
+        var response = new MockHttpServletResponse();
+        var handler = new Object();
+        Claims claims = mock(Claims.class);
+        when(claims.getSubject()).thenReturn(userId.toString());
+        when(claims.get("system_role", String.class)).thenReturn("USER");
+        when(claims.get("tenant_id", String.class)).thenReturn(tenantId.toString());
+        when(claims.get("tenant_role", String.class)).thenReturn("OPERATOR");
+        when(tokens.parseAndValidate("Bearer expiring.token")).thenReturn(claims).thenReturn(null);
+
+        assertThat(interceptor.preHandle(request, response, handler)).isTrue();
+        var asyncManager = mock(WebAsyncManager.class);
+        when(asyncManager.hasConcurrentResult()).thenReturn(true);
+        request.setAttribute(WebAsyncUtils.WEB_ASYNC_MANAGER_ATTRIBUTE, asyncManager);
+        request.setDispatcherType(DispatcherType.ASYNC);
+
+        assertThat(interceptor.preHandle(request, response, handler)).isTrue();
+
+        var newRequest = new MockHttpServletRequest("POST", "/api/orders/assistant/query");
+        newRequest.addHeader("Authorization", "Bearer expiring.token");
+        assertThatThrownBy(() -> interceptor.preHandle(newRequest, new MockHttpServletResponse(), handler))
+                .isInstanceOf(AppException.class);
     }
 
     @Test

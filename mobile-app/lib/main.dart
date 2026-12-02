@@ -1,15 +1,11 @@
 // main.dart
 
-import 'dart:async';
-
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:swiftroute_app/core/theme/app_colors.dart';
 import 'package:swiftroute_app/core/theme/app_theme.dart';
 import 'package:swiftroute_app/features/driver/presentation/screens/driver_main_screen.dart';
-import 'package:swiftroute_app/firebase_options.dart';
 import 'package:swiftroute_app/presentation/providers/auth_provider.dart';
 import 'package:swiftroute_app/presentation/screens/driver_activation_screen.dart';
 
@@ -17,19 +13,6 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = true;
   runApp(const ProviderScope(child: SwiftRouteApp()));
-
-  unawaited(_initializeFirebase());
-}
-
-Future<void> _initializeFirebase() async {
-  try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    ).timeout(const Duration(seconds: 10));
-  } catch (e, stackTrace) {
-    debugPrint('Firebase initialization ignored/failed: $e');
-    debugPrintStack(stackTrace: stackTrace);
-  }
 }
 
 class SwiftRouteApp extends ConsumerStatefulWidget {
@@ -99,7 +82,10 @@ class _AuthGate extends StatelessWidget {
     }
 
     return switch (authState.user!.role) {
-      'DRIVER' => const DriverMainScreen(),
+      'DRIVER' => DriverMainScreen(
+        key: ValueKey(authState.user!.id),
+        userId: authState.user!.id,
+      ),
       _ => const _UnsupportedRoleScreen(),
     };
   }

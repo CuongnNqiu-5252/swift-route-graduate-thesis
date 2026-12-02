@@ -21,6 +21,7 @@ import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.retry.MessageRecoverer;
 import org.springframework.amqp.rabbit.retry.RejectAndDontRequeueRecoverer;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.amqp.autoconfigure.SimpleRabbitListenerContainerFactoryConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -55,6 +56,8 @@ public class NotificationRabbitConfig {
     public static final String TRACKING_EMAIL_FAILED_QUEUE = TRACKING_EMAIL_QUEUE + ".failed";
     public static final String TRACKING_EMAIL_DLX = "swiftroute.tracking-email.dlx";
     public static final String TRACKING_EMAIL_REQUESTED = "order.tracking_email_requested.v1";
+
+    public static final String DRIVER_PUSH_QUEUE = "notification.driver-assignment-push";
 
     @Bean
     public TopicExchange swiftrouteEventsExchange() {
@@ -120,6 +123,18 @@ public class NotificationRabbitConfig {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "driver-push.enabled", havingValue = "true")
+    public Declarables driverPushTopology(TopicExchange swiftrouteEventsExchange) {
+        return durableQueueWithDlq(
+                swiftrouteEventsExchange,
+                DRIVER_PUSH_QUEUE,
+                DRIVER_PUSH_QUEUE + ".failed",
+                "swiftroute.driver-assignment-push.dlx",
+                "plan.dispatched",
+                "route.updated");
+    }
+
+    @Bean
     public SimpleRabbitListenerContainerFactory recipientDeliveryListenerFactory(
             SimpleRabbitListenerContainerFactoryConfigurer configurer,
             ConnectionFactory connectionFactory,
@@ -139,7 +154,7 @@ public class NotificationRabbitConfig {
     }
 
     @Bean
-    public SimpleRabbitListenerContainerFactory trackingEmailListenerFactory(
+    public SimpleRabbitListenerContainerFactory retryingNotificationListenerFactory(
             SimpleRabbitListenerContainerFactoryConfigurer configurer,
             ConnectionFactory connectionFactory) {
         return retryListenerFactory(configurer, connectionFactory, new RejectAndDontRequeueRecoverer());

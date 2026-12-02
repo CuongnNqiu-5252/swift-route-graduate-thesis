@@ -76,7 +76,7 @@ export function PlanningRunHistory({ pickups }: { pickups: PickupLocation[] }) {
                             {run.plan_ids.length ? run.plan_ids.map((id) => <Link key={id}
                               className="font-medium text-blue-700 underline underline-offset-2"
                               href={`/dispatch?plan=${encodeURIComponent(id)}`}>
-                              {t('Tuyến')} #{id.slice(0, 8)}
+                              {run.plan_codes?.[id] || t('Tuyến')}
                             </Link>) : '—'}
                           </div>
                         </td>

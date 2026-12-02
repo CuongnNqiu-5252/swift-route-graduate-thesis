@@ -10,6 +10,9 @@ import type { DeliveryZoneCheckResult, TenantDeliveryZone } from '@/domain/entit
 import { ORDER_PRIORITY_LABEL, type Order, type OrderPriority } from '@/domain/entities/order.entity';
 import { PickupLocation } from '@/domain/entities/pickup-location.entity';
 import { deliveryZoneRepository } from '@/infrastructure/repositories/delivery-zone.repository';
+import { CustomFieldRenderer } from './custom-field-renderer';
+import { invalidFieldValue, sameFieldValue, type CustomField, type CustomFieldValues } from '@/domain/entities/custom-field.entity';
+import { customFieldRepository } from '@/infrastructure/repositories/custom-field.repository';
 import { orderRepository, type UpdateOrderPayload } from '@/infrastructure/repositories/order.repository';
 import { pickupLocationRepository } from '@/infrastructure/repositories/pickup-location.repository';
 import { formatVNDateTimeInput, parseVNDateTimeInput } from '@/lib/utils';
@@ -30,6 +33,19 @@ export function OrderCreatePanel({
 }) {
   const { t } = useLocale();
   const editing = order !== undefined;
+  const [fields, setFields] = useState<CustomField[]>();
+  const [fieldsError, setFieldsError] = useState('');
+  const [fieldsRevision, setFieldsRevision] = useState(0);
+  const [customValues, setCustomValues] = useState<CustomFieldValues>({});
+  const [uploads, setUploads] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    customFieldRepository.list(controller.signal).then(
+      (items) => { if (!controller.signal.aborted) setFields(items.filter((field) => field.active)); },
+      (error) => { if (!controller.signal.aborted) setFieldsError(error.message || 'Không tải được trường tùy chỉnh.'); },
+    );
+    return () => controller.abort();
+  }, [fieldsRevision]);
   const [locations, setLocations] = useState<PickupLocation[]>([]);
   const [pickupId, setPickupId] = useState('');
   const [recipient, setRecipient] = useState(order?.customer_name ?? '');
@@ -133,7 +149,7 @@ export function OrderCreatePanel({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || uploads || !fields) return;
     const pickup = locations.find((location) => location.id === pickupId);
     if (!editing) {
       if (!pickup) return toast.error(t("Hãy chọn điểm lấy hàng."));
@@ -163,10 +179,21 @@ export function OrderCreatePanel({
       return toast.error(t('Khối lượng phải lớn hơn 0.'));
     }
 
+    for (const field of fields) {
+      const supplied = Object.hasOwn(customValues, field.id);
+      if (order && !supplied) continue;
+      const value = supplied ? customValues[field.id] : field.config.defaultValue;
+      if (order && sameFieldValue(value, order.custom_fields?.[field.id])) continue;
+      if (invalidFieldValue(field, value, order?.custom_fields?.[field.id])) return toast.error('Kiểm tra giá trị của trường ' + field.label + '.');
+    }
     setBusy(true);
     try {
       if (order) {
         const payload: UpdateOrderPayload = {};
+        const changes = Object.fromEntries(Object.entries(customValues).filter(
+          ([id, value]) => !sameFieldValue(value, order.custom_fields?.[id]),
+        ));
+        if (Object.keys(changes).length) payload.customFields = changes;
         if (recipient.trim() !== (order.customer_name ?? '')) payload.recipientName = recipient.trim();
         if (phone.trim() !== (order.recipient_phone ?? '')) payload.recipientPhone = phone.trim();
         if (email.trim() !== (order.recipient_email ?? '')) payload.recipientEmail = email.trim();
@@ -192,6 +219,7 @@ export function OrderCreatePanel({
       }
       if (!pickup) return;
       const created = await orderRepository.createOrder({
+        customFields: customValues,
         recipientName: recipient,
         recipientPhone: phone,
         recipientEmail: email,
@@ -379,11 +407,25 @@ export function OrderCreatePanel({
           ) : null}
         </div>
       )}
+      {fieldsError ? <div role="alert" className="space-y-2 text-sm text-rose-700">
+        <p>{fieldsError}</p>
+        <Button type="button" variant="outline" onClick={() => { setFieldsError(''); setFieldsRevision((value) => value + 1); }}>{t('Thử lại')}</Button>
+      </div> : !fields ? <p role="status" className="text-sm text-slate-600">{t('Đang tải trường tùy chỉnh…')}</p> :
+        fields.length > 0 && <fieldset disabled={busy} className="space-y-4 border-t border-slate-200 pt-4">
+          <legend className="text-sm font-semibold text-slate-900">{t('Trường tùy chỉnh')}</legend>
+          {fields.map((field) => (
+            <CustomFieldRenderer key={field.id} field={field} fieldId={field.id}
+              value={Object.hasOwn(customValues, field.id) ? customValues[field.id] : order ? order.custom_fields?.[field.id] : field.config.defaultValue}
+              required={field.required && (!order || Object.hasOwn(customValues, field.id))}
+              onUpload={(active) => setUploads((count) => count + (active ? 1 : -1))}
+              onChange={(value) => setCustomValues((current) => ({ ...current, [field.id]: value }))} />
+          ))}
+        </fieldset>}
       <div className="flex gap-2">
         <Button
           type="submit"
           className="cursor-pointer"
-          disabled={busy || (!editing && (resolvingAddress || checkingZone || !locationSelected || isBlockedByZone))}
+          disabled={busy || uploads > 0 || !fields || (!editing && (resolvingAddress || checkingZone || !locationSelected || isBlockedByZone))}
         >
           {editing ? t(busy ? 'Đang lưu…' : 'Lưu thay đổi') : busy
             ? t("Đang tạo…")

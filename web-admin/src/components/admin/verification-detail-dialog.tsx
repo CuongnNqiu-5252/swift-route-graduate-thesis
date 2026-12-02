@@ -29,7 +29,6 @@ import {
   PlayCircle,
   ShieldCheck,
   Store,
-  Truck,
   UserRoundCheck,
   X,
   XCircle,
@@ -47,35 +46,6 @@ interface VerificationDetailDialogProps {
     nextStatus: 'SUSPENDED' | 'APPROVED',
     reason: string,
   ) => Promise<boolean>;
-}
-
-function SettingChecklistRow({
-  enabled,
-  label,
-  detail,
-}: {
-  enabled: boolean;
-  label: string;
-  detail: string;
-}) {
-  return (
-    <div className="flex gap-3 py-3 first:pt-0 last:pb-0">
-      <span
-        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'
-          }`}
-      >
-        {enabled ? (
-          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-        ) : (
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-        )}
-      </span>
-      <div>
-        <p className="text-sm font-medium text-slate-900">{label}</p>
-        <p className="mt-0.5 text-xs leading-5 text-slate-500">{detail}</p>
-      </div>
-    </div>
-  );
 }
 
 function DecisionIcon({ value, active }: { value: ReviewDecisionValue; active: boolean }) {
@@ -141,7 +111,6 @@ function VerificationDetailContent({
   const [lifecycleReason, setLifecycleReason] = useState('');
 
   const snapshot = parseVerificationSnapshot(detail.request.snapshot);
-  const deliverySettings = snapshot?.delivery_settings ?? {};
   const pickupPoints = Array.isArray(snapshot?.pickup_points) ? snapshot.pickup_points : [];
 
   const statusMeta =
@@ -295,52 +264,6 @@ function VerificationDetailContent({
                     )}
                   </dl>
                 </section>
-
-                {Object.keys(deliverySettings).length > 0 && <section aria-labelledby="admin-operations-info" className="border-t border-slate-200 pt-6">
-                  <div className="flex items-center gap-2">
-                    <Truck className="h-4 w-4 text-[#17766c]" aria-hidden="true" />
-                    <h3 id="admin-operations-info" className="text-sm font-semibold text-slate-950">
-                      {t("Cấu hình đã khai báo")}
-                    </h3>
-                  </div>
-                  <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-                    <div className="rounded-sm border border-slate-200 bg-slate-50/70 p-4">
-                      <p className="text-xs text-slate-500">{t("Ưu tiên điều phối")}</p>
-                      <p className="mt-1.5 text-sm font-semibold text-slate-950">
-                        {deliverySettings.service_priority === 'BALANCED'
-                          ? t("Cân bằng thời gian và chi phí")
-                          : safeText(deliverySettings.service_priority)}
-                      </p>
-                    </div>
-
-                    <div className="divide-y divide-slate-100 rounded-sm border border-slate-200 px-4 py-1">
-                      <SettingChecklistRow
-                        enabled={deliverySettings.preparation_enabled === true}
-                        label={t("Chuẩn bị hàng trước khi lấy")}
-                        detail={
-                          deliverySettings.preparation_enabled === true
-                            ? `Dự kiến ${Number(deliverySettings.preparation_minutes) || 0} phút`
-                            : t("Không khai báo thời gian chuẩn bị riêng")
-                        }
-                      />
-                      <SettingChecklistRow
-                        enabled={deliverySettings.delivery_verification_required === true}
-                        label={t("Xác nhận giao nhận")}
-                        detail={t("Yêu cầu tài xế cung cấp bằng chứng khi hoàn tất đơn")}
-                      />
-                      <SettingChecklistRow
-                        enabled={deliverySettings.sensitive_handling === true}
-                        label={t("Hàng hóa nhạy cảm")}
-                        detail={t("Áp dụng quy trình xử lý đặc biệt khi vận chuyển")}
-                      />
-                      <SettingChecklistRow
-                        enabled={deliverySettings.routing_approval_required === true}
-                        label={t("Duyệt tuyến đường thủ công")}
-                        detail={t("Điều phối viên xác nhận lộ trình trước khi phát chuyến")}
-                      />
-                    </div>
-                  </div>
-                </section>}
 
                 <section aria-labelledby="admin-pickups-info" className="border-t border-slate-200 pt-6">
                   <div className="flex items-center justify-between gap-2">

@@ -24,6 +24,8 @@ import lombok.RequiredArgsConstructor;
 public class TenantTrackingConfigService {
     private final TenantTrackingConfigRepository tenantTrackingConfigRepository;
     private final TrackingEmailTemplateRenderer renderer;
+    @org.springframework.beans.factory.annotation.Autowired
+    private TenantCustomFieldService customFields;
 
     private static final String DEFAULT_SUBJECT = "Theo dõi đơn hàng {ORDER_KEY}";
     private static final String DEFAULT_BODY = """
@@ -58,7 +60,7 @@ public class TenantTrackingConfigService {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Thời điểm gửi email này chưa được hỗ trợ.");
         }
         String sender = renderer.renderSubject(request.emailSenderName(), Map.of());
-        String subject = renderer.renderSubject(request.emailSubject(), Map.of());
+        String subject = renderer.normalizeSubject(request.emailSubject());
         String body = renderer.normalizeBody(request.emailBody());
         if (body.length() > 32000) {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Nội dung email vượt quá độ dài cho phép.");
@@ -74,7 +76,12 @@ public class TenantTrackingConfigService {
     }
 
     public EmailPreview preview(TenantTrackingConfigRequest draft) {
-        var sample = TrackingEmailVariable.examples();
+        return preview(null, draft);
+    }
+
+    public EmailPreview preview(UUID tenantId, TenantTrackingConfigRequest draft) {
+        var sample = new java.util.HashMap<>(TrackingEmailVariable.examples());
+        if (tenantId != null) sample.putAll(CustomFieldEmailVariables.examples(customFields.list(tenantId)));
         return new EmailPreview(renderer.renderSubject(draft.emailSubject(), sample),
                 renderer.renderBody(draft.emailBody(), sample));
     }

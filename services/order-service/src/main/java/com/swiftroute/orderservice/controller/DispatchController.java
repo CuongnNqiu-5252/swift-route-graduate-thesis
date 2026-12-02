@@ -279,13 +279,12 @@ public class DispatchController {
     }
 
     @PostMapping("/plans/{planId}/insert/{orderId}")
-    @Operation(summary = "Dynamically insert a new order into an active DISPATCHED plan using OR-Tools")
+    @Operation(summary = "Insert an order into a route before dispatch")
     public ResponseEntity<ApiResponse<DispatchPlanResponse>> insertOrderIntoPlan(
             @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenantId,
             @PathVariable UUID planId,
             @PathVariable UUID orderId) {
-        findPlanInTenant(planId, requireTenantId(tenantId));
-        DispatchPlan plan = orchestrationService.insertOrderIntoActivePlan(planId, orderId, null, null);
+        DispatchPlan plan = orchestrationService.insertOrderBeforeDispatch(requireTenantId(tenantId), planId, orderId);
         return ResponseEntity.ok(ApiResponse.success(toResponse(plan)));
     }
 
@@ -327,6 +326,7 @@ public class DispatchController {
                 .toList();
         return new DispatchPlanResponse(
                 plan.getId(),
+                plan.getRouteCode(),
                 plan.getTenant().getId(),
                 plan.getPlanStatus().name(),
                 plan.getDriverId(),

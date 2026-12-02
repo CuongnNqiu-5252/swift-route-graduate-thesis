@@ -74,6 +74,7 @@ export type PlanStatus = 'DRAFT' | 'APPROVED' | 'DISPATCHED' | 'COMPLETED';
 
 export interface DispatchPlanRecord {
   plan_id: string;
+  route_code?: string;
   version?: number;
   tenant_id: string;
   plan_status: PlanStatus;

@@ -70,7 +70,7 @@ export function DispatchStopTimeline({
 
   return (
     <aside
-      aria-label={`${t('Chi tiết lộ trình')} #${plan.plan_id.slice(0, 8)}`}
+      aria-label={`${t('Chi tiết lộ trình')} ${plan.route_code ?? ''}`}
       className="pointer-events-auto absolute bottom-3 right-2 top-3 z-30 flex w-[23rem] max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl shadow-slate-900/15 backdrop-blur-md transition-all duration-200 sm:right-14"
     >
       {/* Header */}
@@ -83,7 +83,7 @@ export function DispatchStopTimeline({
               aria-hidden="true"
             />
             <h2 className="truncate font-mono text-sm font-semibold text-slate-950">
-              {t('Kế hoạch')} #{plan.plan_id.slice(0, 8)}
+              {t('Kế hoạch')} {plan.route_code ?? ''}
             </h2>
           </div>
           {(plan.plan_status !== 'DRAFT' || plan.driver_id) && (

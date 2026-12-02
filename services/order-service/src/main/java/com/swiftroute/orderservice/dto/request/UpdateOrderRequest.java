@@ -1,6 +1,7 @@
 package com.swiftroute.orderservice.dto.request;
 
 import java.time.OffsetDateTime;
+import java.util.Map;
 
 import tools.jackson.databind.annotation.JsonDeserialize;
 import com.swiftroute.orderservice.entity.enums.OrderPriority;
@@ -27,5 +28,14 @@ public record UpdateOrderRequest(
                 @Size(max = 500) String packageDescription,
                 @Size(max = 500) String notes,
                 OrderPriority priority,
-                Boolean clearTimeWindow) {
+                Boolean clearTimeWindow,
+                Map<String, Object> customFields) {
+
+    public UpdateOrderRequest(String externalOrderCode, String recipientName, String recipientPhone,
+            String recipientEmail, Integer serviceDurationMinutes, OffsetDateTime timeWindowStart,
+            OffsetDateTime timeWindowEnd, Double weightKg, String packageDescription, String notes,
+            OrderPriority priority, Boolean clearTimeWindow) {
+        this(externalOrderCode, recipientName, recipientPhone, recipientEmail, serviceDurationMinutes,
+                timeWindowStart, timeWindowEnd, weightKg, packageDescription, notes, priority, clearTimeWindow, null);
+    }
 }

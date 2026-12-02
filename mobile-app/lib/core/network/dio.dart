@@ -13,6 +13,7 @@ const String _tokenKey = 'access_token';
 const String _refreshTokenKey = 'refresh_token';
 const String _installationIdKey = 'driver_installation_id';
 const String _syncedAppVersionKey = 'driver_synced_app_version';
+const driverPushRegistrationPath = '/drivers/me/device/push-registration';
 
 /// Incremented whenever an active session is rejected with 401 and refresh fails (e.g. device deactivated).
 final authSessionInvalidatedCounterProvider = StateProvider<int>((ref) => 0);
@@ -67,6 +68,7 @@ class _ApiLogInterceptor extends LogInterceptor {
   bool _shouldSkipBodyLogging(RequestOptions options) =>
       options.path.startsWith('/chat/') ||
       options.path.contains('/auth/') ||
+      options.path == driverPushRegistrationPath ||
       options.path.startsWith('/delivery-tasks/') ||
       options.path == '/operations/incidents';
 

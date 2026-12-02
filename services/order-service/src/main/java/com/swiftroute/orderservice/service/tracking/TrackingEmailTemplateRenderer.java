@@ -17,7 +17,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class TrackingEmailTemplateRenderer {
 
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{([A-Z_]+)\\}");
+    public record ImageField(String label, List<String> urls) {}
+
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{([A-Z_]+|CUSTOM_FIELD_[A-F0-9]{32})\\}");
+    private static final Pattern CUSTOM_FIELD = Pattern.compile("CUSTOM_FIELD_[A-F0-9]{32}");
     private static final Set<String> VARIABLES = TrackingEmailVariable.examples().keySet();
     private static final Cleaner CLEANER = new Cleaner(Safelist.none()
             .addTags("p", "br", "strong", "b", "em", "i", "s", "strike", "del", "u",
@@ -33,7 +36,12 @@ public class TrackingEmailTemplateRenderer {
     public String renderSubject(String template, Map<String, String> values) {
         String result = PLACEHOLDER.matcher(template == null ? "" : template)
                 .replaceAll(match -> Matcher.quoteReplacement(
-                        values.getOrDefault(match.group(1), match.group())));
+                        values.getOrDefault(match.group(1), CUSTOM_FIELD.matcher(match.group(1)).matches() ? "" : match.group())));
+        return normalizeSubject(result);
+    }
+
+    public String normalizeSubject(String template) {
+        String result = template == null ? "" : template;
         return result.replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}]+", " ").trim();
     }
 
@@ -46,11 +54,20 @@ public class TrackingEmailTemplateRenderer {
     }
 
     public String renderBody(String template, Map<String, String> values) {
+        return renderBody(template, values, Map.of());
+    }
+
+    public String renderBody(String template, Map<String, String> values, Map<String, ImageField> images) {
         Element body = normalizedBody(template);
         for (Element chip : body.select("span[data-variable]")) {
             String key = chip.attr("data-variable");
             String value = values.getOrDefault(key, "");
-            if ("PUBLIC_TRACKING".equals(key) && isTrackingUrl(value)) {
+            ImageField imageField = images.get(key);
+            if (imageField != null) {
+                Element link = chip.closest("a");
+                if (link != null) link.unwrap();
+                chip.replaceWith(renderImages(imageField));
+            } else if ("PUBLIC_TRACKING".equals(key) && isTrackingUrl(value)) {
                 chip.replaceWith(new Element("a").attr("href", value).text(value));
             } else {
                 chip.replaceWith(new TextNode(value));
@@ -60,6 +77,19 @@ public class TrackingEmailTemplateRenderer {
         body.select("td, th").attr("style", "border:1px solid #cbd5e1;padding:8px 10px;vertical-align:top;text-align:left");
         body.select("th").forEach(cell -> cell.attr("style", cell.attr("style") + ";background:#f1f5f9;font-weight:bold"));
         return body.html();
+    }
+
+    private static Element renderImages(ImageField field) {
+        Element group = new Element("span").attr("style", "display:block");
+        int index = 1;
+        for (String url : field.urls()) {
+            if (!url.regionMatches(true, 0, "https://", 0, 8) || !isTrackingUrl(url)) continue;
+            group.appendElement("a").attr("href", url)
+                    .attr("style", "display:inline-block;margin:4px 8px 4px 0;max-width:100%")
+                    .appendElement("img").attr("src", url).attr("alt", field.label() + " " + index++)
+                    .attr("width", "320").attr("style", "display:block;max-width:100%;height:auto;border:0");
+        }
+        return group;
     }
 
     private static Element normalizedBody(String template) {
@@ -75,7 +105,7 @@ public class TrackingEmailTemplateRenderer {
         }
         for (Element chip : body.select("span[data-variable]")) {
             String key = chip.attr("data-variable");
-            if (VARIABLES.contains(key)) {
+            if (isVariable(key)) {
                 chip.text(key);
             } else {
                 chip.removeAttr("data-variable");
@@ -89,7 +119,7 @@ public class TrackingEmailTemplateRenderer {
                     int start = 0;
                     while (matcher.find()) {
                         String key = matcher.group(1);
-                        if (!VARIABLES.contains(key)) continue;
+                        if (!isVariable(key)) continue;
                         node.before(new TextNode(node.getWholeText().substring(start, matcher.start())));
                         node.before(new Element("span").attr("data-variable", key).text(key));
                         start = matcher.end();
@@ -102,6 +132,10 @@ public class TrackingEmailTemplateRenderer {
         }
         body.select("a:has(span[data-variable=PUBLIC_TRACKING])").forEach(Element::unwrap);
         return body;
+    }
+
+    private static boolean isVariable(String key) {
+        return VARIABLES.contains(key) || CUSTOM_FIELD.matcher(key).matches();
     }
 
     private static boolean isTrackingUrl(String value) {

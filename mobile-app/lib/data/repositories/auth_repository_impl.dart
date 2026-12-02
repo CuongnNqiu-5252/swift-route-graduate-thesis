@@ -8,6 +8,7 @@ import 'package:swiftroute_app/core/offline/sqlite_offline_store.dart';
 import 'package:swiftroute_app/data/models/auth_model.dart';
 import 'package:swiftroute_app/domain/entities/user.dart';
 import 'package:swiftroute_app/domain/repositories/auth_repository.dart';
+import 'package:swiftroute_app/features/driver/application/driver_push_notifications.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
   final Dio _dio;
@@ -162,6 +163,11 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<void> logout() async {
     try {
+      final accessToken = await _tokenStorage.getAccessToken();
+      if (accessToken != null &&
+          _decodeUserFromToken(accessToken).role == 'DRIVER') {
+        await DriverPushNotifications.unregister(_dio);
+      }
       final refreshToken = await _tokenStorage.getRefreshToken();
       if (refreshToken != null) {
         await _dio.post(

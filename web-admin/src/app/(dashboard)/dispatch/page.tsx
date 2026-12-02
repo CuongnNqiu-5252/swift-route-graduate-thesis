@@ -16,6 +16,7 @@ import { AccessDeniedNotice } from '@/components/auth/permission-guard';
 import type { MapDraggedOrders, MapStopDrop, MapStopTarget } from '@/components/dispatch/dispatch-map-editing';
 import { DispatchStopTimeline } from '@/components/dispatch/dispatch-stop-timeline';
 import { PlanApprovalPanel } from '@/components/dispatch/plan-approval-panel';
+import { ResizableDispatchPanel } from '@/components/dispatch/resizable-dispatch-panel';
 import { RouteMap } from '@/components/dispatch/route-map';
 import { RouteMapFilters } from '@/components/dispatch/route-map-filters';
 import { OrdersWorkspace } from '@/components/orders/orders-workspace';
@@ -357,8 +358,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
       : null;
   }, [pickupLocations]);
 
-  // Eligible orders for inserting into an active plan.
-  const dispatchableOrders = orders.filter((order) => order.status === 'READY_FOR_DISPATCH');
+  const dispatchableOrders = orders.filter((order) => order.status === 'READY_FOR_DISPATCH' && !order.dispatch_plan_id);
 
   const handleTriggerPlanning = async (scope: 'SELECTED' | 'ALL') => {
     if (planningInProgress.current || (scope === 'SELECTED' && selectedOrderIds.size === 0)) return;
@@ -520,13 +520,13 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
   const handleInsertOrderIntoPlan = async (planId: string, orderId: string) => {
     try {
       const updated = await orderRepository.insertOrderIntoPlan(planId, orderId);
-      toast.success(`Đã chèn đơn hàng vào tuyến đang chạy (${updated.order_count} điểm giao)`);
+      toast.success(t('Đã chèn đơn vào tuyến'));
       if (selectedPlan?.plan_id === planId) {
         setSelectedPlanId(updated.plan_id);
       }
       await Promise.all([loadPlans(), refetchOrders()]);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Không thể chèn đơn hàng vào lộ trình');
+      toast.error(t(err instanceof Error ? err.message : 'Không thể chèn đơn vào tuyến'));
     }
   };
   function getPlanDepot(
@@ -584,7 +584,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
         const driver = drivers.find((d) => d.id === plan.driver_id || d.user_id === plan.driver_id);
         return {
           id: plan.plan_id,
-          label: `Kế hoạch #${plan.plan_id.slice(0, 8)}`,
+          label: plan.route_code || t('Tuyến'),
           status: plan.plan_status,
           color: routeColors.get(plan.plan_id) ?? ROUTE_COLORS[0],
           depot,
@@ -949,18 +949,14 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
           {!isPlansOpen && selectedPlanTimeline}
         </div>
 
-        <section
-          id="dispatch-tool-plans"
-          aria-label={t('Kế hoạch điều phối')}
-          className={`absolute inset-x-2 bottom-2 z-30 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white sm:inset-x-4 sm:bottom-4 sm:max-h-[min(65dvh,calc(100%_-_4.5rem))] ${drawingPolygon || selectedMapStops.size > 0 || pendingMapEdit ? 'max-h-[min(65dvh,calc(100%_-_10rem))]' : 'max-h-[min(65dvh,calc(100%_-_4.5rem))]'
-            } ${isPlansOpen ? 'flex' : 'hidden'}`}
-        >
+        <ResizableDispatchPanel open={isPlansOpen}
+          reserveMapControls={drawingPolygon || selectedMapStops.size > 0 || Boolean(pendingMapEdit)}>
           <Tabs.Root value={activeTab} onValueChange={(tab) => {
             setHighlightedPlan(null);
             setIsPlanningMenuOpen(false);
             setIsPlanningPanelOpen(true);
             setDispatchTab(tab);
-          }} className="flex min-h-0 flex-col">
+          }} className="flex min-h-0 flex-1 flex-col">
             <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-slate-200 px-2 sm:px-3">
               <Tabs.List aria-label={t('Kế hoạch điều phối')} className="mr-auto flex items-center gap-1">
                 <Tabs.Trigger value="routes" className={tabClass}>
@@ -981,7 +977,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
               </div>
             </div>
 
-            <Tabs.Content value="routes" forceMount className="min-h-0 overflow-y-auto overscroll-contain data-[state=inactive]:hidden">
+            <Tabs.Content value="routes" forceMount className="min-h-0 flex-1 overflow-hidden data-[state=inactive]:hidden">
               <PlanApprovalPanel
                 key={linkedPlanId ?? 'default'}
                 plans={previewPlans}
@@ -1022,7 +1018,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
               />
             </Tabs.Content>
             {canReadOrders && isPlansOpen && (
-              <Tabs.Content value="orders" forceMount className="min-h-0 overflow-y-auto overscroll-contain p-2.5 data-[state=inactive]:hidden sm:p-4">
+              <Tabs.Content value="orders" forceMount className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5 data-[state=inactive]:hidden sm:p-4">
                 <OrdersWorkspace embedded refreshRevision={orderPageRevision} onOrdersChanged={fetchOrdersForMap}
                   onStopDurationChanged={() => void loadPlans()}
                   headerActions={activeTab === 'orders' ? planningButton : undefined}
@@ -1035,7 +1031,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
               </Tabs.Content>
             )}
           </Tabs.Root>
-        </section>
+        </ResizableDispatchPanel>
       </section>
     </div>
   );

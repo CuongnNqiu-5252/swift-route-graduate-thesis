@@ -49,6 +49,10 @@ spring:
       repositories:
         enabled: false
 
+assistant:
+  gemini:
+    model: ${GEMINI_MODEL:gemini-3.5-flash}
+
 auth-service:
   url: ${AUTH_SERVICE_URL:http://localhost:8081}
 
@@ -63,6 +67,7 @@ logging:
   level:
     org.flywaydb: DEBUG
     com.example.orderservice: DEBUG
+    swiftroute.assistant.trace: ${ASSISTANT_TRACE_LOG_LEVEL:INFO}
 
 tenant:
   internal-key: ${TENANT_INTERNAL_KEY:}

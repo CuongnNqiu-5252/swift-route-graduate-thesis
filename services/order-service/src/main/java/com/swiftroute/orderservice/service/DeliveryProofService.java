@@ -40,10 +40,10 @@ class DeliveryProofService {
         Double latitude = details == null ? null : details.latitude();
         Double longitude = details == null ? null : details.longitude();
         boolean signed = png != null;
-        boolean needsIdentityAndLocation = signed || (delivered && details != null);
-        require(recipient == null ? !needsIdentityAndLocation : recipient.codePointCount(0, recipient.length()) <= 100,
+        boolean needsLocation = signed || (delivered && details != null);
+        require(recipient == null || recipient.codePointCount(0, recipient.length()) <= 100,
                 ErrorCode.DELIVERY_PROOF_RECIPIENT_INVALID);
-        if (needsIdentityAndLocation || latitude != null || longitude != null) {
+        if (needsLocation || latitude != null || longitude != null) {
             require(inRange(latitude, 90) && inRange(longitude, 180), ErrorCode.DELIVERY_PROOF_LOCATION_INVALID);
         }
 

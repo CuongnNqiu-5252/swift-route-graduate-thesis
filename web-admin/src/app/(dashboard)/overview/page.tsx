@@ -122,7 +122,7 @@ export default function DashboardOverviewPage() {
                   const failed = order.status === 'FAILED';
                   return (
                     <li key={order.id} className="grid gap-x-4 gap-y-1 py-3 text-sm sm:grid-cols-[minmax(7rem,auto)_minmax(0,1fr)_auto] sm:items-center">
-                      <span className="font-medium break-all text-slate-950">{order.order_code || order.id.slice(0, 8)}</span>
+                      <span className="font-medium break-all text-slate-950">{order.order_code || '—'}</span>
                       <span className="break-words text-slate-600">{order.delivery_address}</span>
                       <span className="font-medium text-amber-800">{t(failed ? 'Sự cố' : 'Đang hoàn kho')}</span>
                     </li>

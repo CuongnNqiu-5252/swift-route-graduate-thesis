@@ -2,6 +2,7 @@ class DriverEarningModel {
   const DriverEarningModel({
     required this.id,
     required this.orderId,
+    this.orderCode,
     required this.distanceKm,
     required this.baseAmount,
     required this.distanceAmount,
@@ -14,6 +15,7 @@ class DriverEarningModel {
 
   final String id;
   final String orderId;
+  final String? orderCode;
   final double distanceKm;
   final double baseAmount;
   final double distanceAmount;
@@ -23,11 +25,15 @@ class DriverEarningModel {
   final String status;
   final DateTime completedAt;
 
-  factory DriverEarningModel.fromJson(Map<String, dynamic> json) {
+  factory DriverEarningModel.fromJson(
+    Map<String, dynamic> json, {
+    String? orderCode,
+  }) {
     double amount(String key) => (json[key] as num?)?.toDouble() ?? 0;
     return DriverEarningModel(
       id: json['id']?.toString() ?? '',
       orderId: json['order_id']?.toString() ?? '',
+      orderCode: orderCode,
       distanceKm: amount('payable_distance_km'),
       baseAmount: amount('base_amount'),
       distanceAmount: amount('distance_amount'),

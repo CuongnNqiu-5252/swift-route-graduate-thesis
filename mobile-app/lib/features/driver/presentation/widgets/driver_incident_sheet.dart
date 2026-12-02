@@ -7,16 +7,26 @@ import 'package:swiftroute_app/core/utils/formatters.dart';
 import 'package:swiftroute_app/core/utils/location_helper.dart';
 import 'package:swiftroute_app/features/driver/application/driver_provider.dart';
 import 'package:swiftroute_app/features/driver/data/models/delivery_confirmation_evidence.dart';
+import 'package:swiftroute_app/features/driver/data/pending_camera_capture.dart';
 import 'package:swiftroute_app/features/driver/presentation/widgets/driver_signature_field.dart';
 import 'package:swiftroute_app/features/order/data/datasources/order_remote_data_source.dart';
 import 'package:swiftroute_app/features/order/data/models/order_model.dart';
 
 class DriverIncidentSheet extends ConsumerStatefulWidget {
-  const DriverIncidentSheet({super.key, required this.order});
+  const DriverIncidentSheet({
+    super.key,
+    required this.order,
+    this.initialPhoto,
+  });
 
   final OrderModel order;
+  final XFile? initialPhoto;
 
-  static Future<void> show(BuildContext context, OrderModel order) {
+  static Future<void> show(
+    BuildContext context,
+    OrderModel order, {
+    XFile? initialPhoto,
+  }) {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -24,7 +34,10 @@ class DriverIncidentSheet extends ConsumerStatefulWidget {
       isDismissible: false,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => DriverIncidentSheet(order: order),
+      builder: (ctx) => DriverIncidentSheet(
+        order: order,
+        initialPhoto: initialPhoto,
+      ),
     );
   }
 
@@ -52,7 +65,6 @@ class _FailureReasonOption {
 class _DriverIncidentSheetState extends ConsumerState<DriverIncidentSheet> {
   String _selectedType = 'CUSTOMER_UNREACHABLE';
   final _notesController = TextEditingController();
-  final _recipientController = TextEditingController();
   bool _isSubmitting = false;
 
   Uint8List? _evidenceImageBytes;
@@ -100,15 +112,47 @@ class _DriverIncidentSheetState extends ConsumerState<DriverIncidentSheet> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialPhoto;
+    if (initial != null) {
+      Future.microtask(() => _loadAndUploadPickedFile(initial));
+    }
+  }
+
+  @override
   void dispose() {
     _notesController.dispose();
-    _recipientController.dispose();
     super.dispose();
   }
 
   bool get _isImmediateReturn =>
       _selectedType == 'REFUSED_BY_RECIPIENT' ||
       _selectedType == 'PACKAGE_DAMAGED';
+
+  Future<void> _loadAndUploadPickedFile(XFile picked) async {
+    if (!mounted) return;
+    setState(() {
+      _isUploadingImage = true;
+      _errorText = null;
+    });
+    try {
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _evidenceImageBytes = bytes;
+        _evidenceFileName = picked.name;
+        _uploadedEvidenceUrl = null;
+      });
+      await _uploadPhoto();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _errorText = 'Chưa tải được ảnh. Vui lòng thử lại.');
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingImage = false);
+    }
+  }
 
   Future<void> _pickAndUploadImage(ImageSource source) async {
     if (_busy) return;
@@ -117,12 +161,19 @@ class _DriverIncidentSheetState extends ConsumerState<DriverIncidentSheet> {
       _errorText = null;
     });
     try {
+      if (source == ImageSource.camera) {
+        await PendingCameraCapture.save(
+          kind: PendingCameraCapture.kindIncident,
+          orderId: widget.order.id,
+        );
+      }
       final picker = ImagePicker();
       final picked = await picker.pickImage(
         source: source,
         imageQuality: 80,
         maxWidth: 1600,
       );
+      await PendingCameraCapture.clear();
       if (picked == null) return;
 
       final bytes = await picked.readAsBytes();
@@ -134,6 +185,7 @@ class _DriverIncidentSheetState extends ConsumerState<DriverIncidentSheet> {
       });
       await _uploadPhoto();
     } catch (_) {
+      await PendingCameraCapture.clear();
       if (mounted) {
         setState(() => _errorText = 'Chưa tải được ảnh. Vui lòng thử lại.');
       }
@@ -165,7 +217,6 @@ class _DriverIncidentSheetState extends ConsumerState<DriverIncidentSheet> {
     final photoPolicy = config.failedPhotoPolicy;
     final signaturePolicy = config.failedSignaturePolicy;
     final notes = _notesController.text.trim();
-    final recipient = _recipientController.text.trim();
     final signature = signaturePolicy.isEnabled ? _signaturePng : null;
     if (notePolicy.isRequired && notes.isEmpty) {
       setState(() => _errorText = 'Vui lòng nhập ghi chú giao hàng.');
@@ -179,10 +230,6 @@ class _DriverIncidentSheetState extends ConsumerState<DriverIncidentSheet> {
     }
     if (signaturePolicy.isRequired && signature == null) {
       setState(() => _errorText = 'Vui lòng thu thập chữ ký người nhận.');
-      return;
-    }
-    if (signature != null && recipient.isEmpty) {
-      setState(() => _errorText = 'Vui lòng nhập tên người ký.');
       return;
     }
 
@@ -214,7 +261,6 @@ class _DriverIncidentSheetState extends ConsumerState<DriverIncidentSheet> {
             notes: notePolicy.isEnabled && notes.isNotEmpty ? notes : null,
             evidenceUrls: photo == null ? null : [photo],
             deliveryProof: DeliveryConfirmationEvidence(
-              actualRecipientName: signature == null ? null : recipient,
               latitude: location?.latitude,
               longitude: location?.longitude,
               signaturePng: signature,
@@ -545,20 +591,6 @@ class _DriverIncidentSheetState extends ConsumerState<DriverIncidentSheet> {
                           _errorText = null;
                         }),
                       ),
-                      if (_signaturePng != null) ...[
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _recipientController,
-                          enabled: !_isSubmitting,
-                          maxLength: 100,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                            labelText: 'Tên người ký',
-                            border: OutlineInputBorder(),
-                            counterText: '',
-                          ),
-                        ),
-                      ],
                     ],
                     const SizedBox(height: 8),
                   ],

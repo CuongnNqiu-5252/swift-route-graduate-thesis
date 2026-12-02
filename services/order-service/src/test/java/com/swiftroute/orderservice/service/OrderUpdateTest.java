@@ -32,6 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 class OrderUpdateTest {
     @Mock private OrderRepository orders;
     @Mock private DispatchOrchestrationService dispatch;
+    @Mock private TenantCustomFieldService customFields;
     @InjectMocks private OrderService service;
 
     private final JsonMapper mapper = JsonMapper.builder()

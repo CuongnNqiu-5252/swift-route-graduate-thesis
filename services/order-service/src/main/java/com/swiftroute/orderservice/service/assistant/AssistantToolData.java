@@ -74,7 +74,7 @@ public class AssistantToolData {
                 "workflows", List.of(ORDER_CREATION_WORKFLOW,
                         "Dispatch: plan, assign a driver, dispatch, physical pickup, deliveries",
                         "Operations: investigate failed deliveries and returns",
-                        "Weather: saved ETA forecast, rain >=40%, tight deadline buffer <=15 minutes"),
+                        "Weather: saved ETA forecast and orders with rain risk near booked deadlines"),
                 "limits", List.of("Chat looks up data. An authorized user can start planning by clicking a planning action.",
                         "Creating orders, cancelling routes, assigning drivers and dispatching use the workspace controls.",
                         "No live driver location or traffic-delay tool", "Weather never changes ETA",
@@ -97,7 +97,8 @@ public class AssistantToolData {
                 "page", page, "hasMore", !orders.isLast(), "orders", orders.content().stream().map(order -> {
                     Map<String, Object> item = new LinkedHashMap<>();
                     item.put("orderId", order.orderId());
-                    item.put("orderCode", order.externalOrderCode());
+                    item.put("orderCode", order.orderCode());
+                    item.put("externalOrderCode", order.externalOrderCode());
                     item.put("status", order.status());
                     item.put("pickupLocation", order.pickupLocationName());
                     item.put("appointmentStart", order.timeWindowStart());
@@ -113,14 +114,34 @@ public class AssistantToolData {
                 PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt")));
         return new Result(Map.of("asOfVietnam", local(Instant.now()), "totalMatches", result.getTotalElements(),
                 "page", page, "hasMore", result.hasNext(), "routes", result.getContent().stream()
-                        .map(plan -> Map.of("planId", plan.getId(), "stage", stage(plan), "stopCount", plan.getOrders().size(),
+                        .map(plan -> Map.of("planId", plan.getId(), "routeCode", routeCode(plan),
+                                "stage", stage(plan), "stopCount", plan.getOrders().size(),
                                 "driverAssigned", plan.getDriverId() != null)).toList()),
                 result.getContent().stream().map(AssistantToolData::reference).toList());
     }
 
     @Transactional(readOnly = true)
     public Result routeDetails(AssistantScope scope, UUID planId) {
-        var plan = planRepository.findByIdAndTenantId(planId, scope.tenantId()).orElse(null);
+        return describeRoute(planRepository.findByIdAndTenantId(planId, scope.tenantId()).orElse(null));
+    }
+
+    @Transactional(readOnly = true)
+    public Result routeDetailsByCode(AssistantScope scope, String code) {
+        return describeRoute(findRouteByCode(scope, code));
+    }
+
+    public Result weatherRisksByCode(AssistantScope scope, String code, String period) {
+        var plan = findRouteByCode(scope, code);
+        if (plan == null) return new Result(Map.of("route", "unavailable"), List.of());
+        return weatherRisks(scope, plan.getId(), period);
+    }
+
+    private DispatchPlan findRouteByCode(AssistantScope scope, String code) {
+        return planRepository.findByTenantIdAndRouteCode(scope.tenantId(), code.strip().toUpperCase(Locale.ROOT))
+                .orElse(null);
+    }
+
+    private Result describeRoute(DispatchPlan plan) {
         if (plan == null) return new Result(Map.of("route", "unavailable"), List.of());
         Instant now = Instant.now();
         Map<UUID, Stop> timings = new HashMap<>();
@@ -130,13 +151,13 @@ public class AssistantToolData {
         routeStops.stream().limit(50).forEach(order -> {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("orderId", order.getId());
-            item.put("orderCode", order.getExternalOrderCode());
+            item.put("orderCode", order.getOrderCode());
             item.put("status", order.getStatus());
             item.put("eta", timings.containsKey(order.getId()) ? local(timings.get(order.getId()).eta()) : null);
             item.put("deadline", order.getTimeWindowEnd());
             stops.add(item);
         });
-        return new Result(Map.of("asOfVietnam", local(now), "planId", planId, "stage", stage(plan),
+        return new Result(Map.of("asOfVietnam", local(now), "planId", plan.getId(), "routeCode", routeCode(plan), "stage", stage(plan),
                 "totalStops", routeStops.size(), "truncated", routeStops.size() > 50, "stops", stops,
                 "distanceKm", Objects.toString(plan.getTotalDistanceKm(), "unknown"),
                 "estimatedDurationMinutes", Objects.toString(plan.getEstimatedDurationMinutes(), "unknown")), List.of(reference(plan)));
@@ -150,6 +171,10 @@ public class AssistantToolData {
         summary.put("period", report.period());
         summary.put("from", report.from());
         summary.put("to", report.to());
+        summary.put("fromVietnam", local(report.from()));
+        summary.put("toVietnam", local(report.to()));
+        summary.put("rainThreshold", report.rainThreshold());
+        summary.put("tightBufferMinutes", report.tightBufferMinutes());
         summary.put("evaluatedStops", report.evaluatedStops());
         summary.put("unknownStops", report.unknownStops());
         summary.put("outsidePeriodStops", report.outsidePeriodStops());
@@ -157,14 +182,14 @@ public class AssistantToolData {
         summary.put("affectedStops", report.routes().stream().mapToInt(route -> route.stops().size()).sum());
         summary.put("urgentStops", report.routes().stream().mapToInt(RouteWeatherService.RouteRisk::urgentStops).sum());
         summary.put("routeExamples", report.routes().stream().limit(12).map(route -> Map.of(
-                "planId", route.planId(), "affectedStops", route.stops().size(), "urgentStops", route.urgentStops(),
+                "routeCode", Objects.toString(route.routeCode(), ""), "affectedStops", route.stops().size(), "urgentStops", route.urgentStops(),
                 "stopExamples", route.stops().stream().limit(8).toList())).toList());
         summary.put("examplesMayBeTruncated", true);
         var routes = report.routes().stream().limit(20).map(route -> new Reference(route.planId(),
-                "#" + route.planId().toString().substring(0, 8))).toList();
+                Objects.toString(route.routeCode(), "Tuyến"))).toList();
         return new Result(Map.of("weather", summary, "interpretation",
                 "Probability is not rain intensity or delay. Unknown/stale ETA and unavailable forecast are not safe-weather evidence. "
-                        + "Urgent means rain at saved ETA plus <=15-minute appointment buffer; it does not predict extra travel time."),
+                        + "Urgent means rain at saved ETA and an appointment buffer within tightBufferMinutes."),
                 routes, List.of(), routes);
     }
     private record DepotBacklog(@JsonProperty("depot_id") UUID depotId,
@@ -209,7 +234,9 @@ public class AssistantToolData {
         var queue = orderService.getOperationsQueue(scope.tenantId(), scope.userId(), scope.role());
         Instant now = Instant.now();
         Map<UUID, Stop> stops = new HashMap<>();
-        openPlans(scope).forEach(plan -> readStops(plan, stops, now));
+        var plans = openPlans(scope);
+        plans.forEach(plan -> readStops(plan, stops, now));
+        var routeCodes = plans.stream().collect(Collectors.toMap(DispatchPlan::getId, AssistantToolData::routeCode));
         var appointments = Stream.concat(queue.readyForDispatch().stream(), queue.active().stream())
                 .filter(order -> order.timeWindowStart() != null && order.timeWindowEnd() != null)
                 .filter(order -> order.timeWindowStart().isBefore(order.timeWindowEnd()))
@@ -219,12 +246,11 @@ public class AssistantToolData {
                 .sorted(Comparator.comparingLong(Appointment::bufferMinutes)).toList();
         var examples = measured.stream().limit(EXAMPLE_LIMIT).toList();
         var routes = examples.stream().collect(Collectors.toMap(Appointment::planId,
-                item -> new Reference(item.planId(), item.orderCode()), (first, duplicate) -> first,
+                item -> new Reference(item.planId(), routeCodes.get(item.planId())), (first, duplicate) -> first,
                 LinkedHashMap::new)).values();
         var riskyIds = examples.stream().filter(item -> item.bufferMinutes() <= RISK_BUFFER_MINUTES)
                 .map(Appointment::planId).collect(Collectors.toSet());
-        var riskyRoutes = routes.stream().filter(route -> riskyIds.contains(route.planId()))
-                .map(route -> new Reference(route.planId(), "#" + route.planId().toString().substring(0, 8))).toList();
+        var riskyRoutes = routes.stream().filter(route -> riskyIds.contains(route.planId())).toList();
         return new Result(Map.of("asOfVietnam", local(now), "measured", measured.size(),
                 "withoutEta", appointments.size() - measured.size(),
                 "forecastLate", measured.stream().filter(item -> item.bufferMinutes() < 0).count(),
@@ -244,7 +270,7 @@ public class AssistantToolData {
     public Result selectedRoute(AssistantScope scope) {
         var plan = planRepository.findByIdAndTenantId(scope.selectedPlanId(), scope.tenantId()).orElse(null);
         if (plan == null) return new Result(Map.of("selectedRoute", "unavailable"), List.of());
-        return new Result(Map.of("planId", plan.getId(), "stage", stage(plan), "stopCount", plan.getOrders().size(),
+        return new Result(Map.of("planId", plan.getId(), "routeCode", routeCode(plan), "stage", stage(plan), "stopCount", plan.getOrders().size(),
                 "distanceKm", plan.getTotalDistanceKm() == null ? "unknown" : plan.getTotalDistanceKm(),
                 "estimatedDurationMinutes", Objects.toString(plan.getEstimatedDurationMinutes(), "unknown")),
                 List.of(reference(plan)));
@@ -255,7 +281,11 @@ public class AssistantToolData {
     }
 
     private static Reference reference(DispatchPlan plan) {
-        return new Reference(plan.getId(), "#" + plan.getId().toString().substring(0, 8));
+        return new Reference(plan.getId(), routeCode(plan));
+    }
+
+    private static String routeCode(DispatchPlan plan) {
+        return Objects.toString(plan.getRouteCode(), "Tuyến");
     }
 
     private void readStops(DispatchPlan plan, Map<UUID, Stop> stops, Instant now) {
@@ -288,9 +318,7 @@ public class AssistantToolData {
 
     private static Appointment appointment(OrderResponse order, Stop stop, Instant now) {
         Instant deadline = order.timeWindowEnd().toInstant();
-        String externalCode = order.externalOrderCode();
-        String code = externalCode != null && externalCode.matches("[a-zA-Z0-9_-]{1,32}")
-                ? externalCode : order.orderId().toString().substring(0, 8);
+        String code = order.orderCode();
         if (stop == null) return new Appointment(code, null, local(deadline), null, null);
         Instant comparison = stop.eta().isBefore(now) ? now : stop.eta();
         long buffer = Math.floorDiv(Duration.between(comparison, deadline).toMillis(), 60_000);

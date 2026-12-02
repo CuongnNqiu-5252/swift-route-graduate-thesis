@@ -68,9 +68,6 @@ public class DriverEarning {
     @Column(name = "net_amount", nullable = false, precision = 12, scale = 0)
     private BigDecimal netAmount;
 
-    @Column(name = "calculation_snapshot", nullable = false, columnDefinition = "TEXT")
-    private String calculationSnapshot;
-
     @Column(name = "status", nullable = false, length = 20)
     @Enumerated(EnumType.STRING)
     @Builder.Default

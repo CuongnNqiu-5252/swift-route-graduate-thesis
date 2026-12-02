@@ -2,8 +2,12 @@
 
 import 'dart:async';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:swiftroute_app/core/network/dio.dart';
 import 'package:swiftroute_app/core/offline/offline_conflict_sheet.dart';
 import 'package:swiftroute_app/core/offline/offline_sync_controller.dart';
 import 'package:swiftroute_app/core/theme/app_colors.dart';
@@ -11,18 +15,24 @@ import 'package:swiftroute_app/core/utils/location_helper.dart';
 import 'package:swiftroute_app/core/utils/polyline_decoder.dart';
 import 'package:swiftroute_app/core/widgets/field_ops_widgets.dart';
 import 'package:swiftroute_app/features/driver/application/driver_provider.dart';
+import 'package:swiftroute_app/features/driver/application/driver_push_notifications.dart';
 import 'package:swiftroute_app/features/driver/application/driver_route_work.dart';
+import 'package:swiftroute_app/features/driver/data/pending_camera_capture.dart';
 import 'package:swiftroute_app/features/driver/presentation/screens/driver_earnings_tab.dart';
 import 'package:swiftroute_app/features/driver/presentation/screens/driver_home_tab.dart';
 import 'package:swiftroute_app/features/driver/presentation/screens/driver_map_tab.dart';
 import 'package:swiftroute_app/features/driver/presentation/screens/driver_profile_tab.dart';
+import 'package:swiftroute_app/features/driver/presentation/widgets/driver_delivery_pod_sheet.dart';
+import 'package:swiftroute_app/features/driver/presentation/widgets/driver_incident_sheet.dart';
 import 'package:swiftroute_app/features/order/data/models/order_model.dart';
 import 'package:swiftroute_app/presentation/providers/auth_provider.dart';
 
 /// Operational shell for SwiftRoute Driver:
 /// Đơn hàng · Bản đồ · Thu nhập · Tài khoản
 class DriverMainScreen extends ConsumerStatefulWidget {
-  const DriverMainScreen({super.key});
+  const DriverMainScreen({super.key, required this.userId});
+
+  final String userId;
 
   @override
   ConsumerState<DriverMainScreen> createState() => _DriverMainScreenState();
@@ -35,18 +45,68 @@ class _DriverMainScreenState extends ConsumerState<DriverMainScreen>
   bool _locationRequestInFlight = false;
   int _locationFailures = 0;
   int _locationSequence = DateTime.now().millisecondsSinceEpoch;
+  late final DriverPushNotifications _pushNotifications;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _pushNotifications = DriverPushNotifications(
+      dio: ref.read(dioProvider),
+      userId: widget.userId,
+      onAssignment: _onAssignment,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(_pushNotifications.refresh(requestPermission: !kIsWeb));
+      }
+    });
     Future.microtask(() async {
       await ref.read(authProvider.notifier).getCurrentUser();
       await ref.read(driverProvider.notifier).refreshProfile();
       await ref.read(driverOrdersProvider.notifier).refreshOrders();
+      await _recoverLostCameraCapture();
       await ref.read(offlineSyncProvider.notifier).synchronize();
       await _syncLocation();
     });
+  }
+
+  Future<void> _recoverLostCameraCapture() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android || !mounted) {
+      return;
+    }
+    try {
+      final response = await ImagePicker().retrieveLostData();
+      final pending = await PendingCameraCapture.take();
+      final lostFile = response.file ?? response.files?.firstOrNull;
+      if (response.isEmpty || lostFile == null || pending == null || !mounted) {
+        return;
+      }
+      final orders = ref.read(driverOrdersProvider).asData?.value ?? const [];
+      OrderModel? order;
+      for (final item in orders) {
+        if (item.id == pending.orderId) {
+          order = item;
+          break;
+        }
+      }
+      if (order == null || !mounted) return;
+      if (pending.kind == PendingCameraCapture.kindPod) {
+        await DriverDeliveryPodSheet.show(
+          context,
+          order,
+          initialPhoto: lostFile,
+        );
+      } else if (pending.kind == PendingCameraCapture.kindIncident) {
+        await DriverIncidentSheet.show(
+          context,
+          order,
+          initialPhoto: lostFile,
+        );
+      }
+    } catch (_) {
+      // Ignore lost-data recovery errors to avoid blocking startup.
+    }
   }
 
   @override
@@ -55,7 +115,33 @@ class _DriverMainScreenState extends ConsumerState<DriverMainScreen>
       unawaited(ref.read(authProvider.notifier).getCurrentUser());
       unawaited(ref.read(driverOrdersProvider.notifier).refreshOrders());
       unawaited(ref.read(driverDispatchPlansProvider.notifier).refresh());
+      unawaited(ref.read(driverNotificationsProvider.notifier).refresh());
+      unawaited(_pushNotifications.refresh());
     }
+  }
+
+  void _onAssignment(RemoteNotification? notification, bool opened) {
+    if (!mounted) return;
+    unawaited(ref.read(driverOrdersProvider.notifier).refreshOrders());
+    unawaited(ref.read(driverDispatchPlansProvider.notifier).refresh());
+    unawaited(ref.read(driverNotificationsProvider.notifier).refresh());
+
+    if (opened) {
+      _openOrders();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(notification?.body ?? 'Bạn có đơn giao mới.'),
+          action: SnackBarAction(label: 'Xem đơn', onPressed: _openOrders),
+        ),
+      );
+    }
+  }
+
+  void _openOrders() {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (_currentIndex != 0) setState(() => _currentIndex = 0);
   }
 
   void _selectTab(int index) {
@@ -150,6 +236,7 @@ class _DriverMainScreenState extends ConsumerState<DriverMainScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _locationTimer?.cancel();
+    _pushNotifications.dispose();
     super.dispose();
   }
 
@@ -188,6 +275,11 @@ class _DriverMainScreenState extends ConsumerState<DriverMainScreen>
                 DriverHomeTab(
                   onNavigateToEarnings: () => _selectTab(2),
                   onNavigateToProfile: () => _selectTab(3),
+                  onOpenNotifications: kIsWeb
+                      ? () => unawaited(
+                          _pushNotifications.refresh(requestPermission: true),
+                        )
+                      : null,
                 ),
                 if (_currentIndex == 1)
                   const DriverMapTab()

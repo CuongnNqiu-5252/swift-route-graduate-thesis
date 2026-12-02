@@ -10,11 +10,16 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -47,6 +52,44 @@ class OperationsAssistantTest {
     private static ChatResponse call(String id, String name, String arguments) {
         return new ChatResponse(List.of(new Generation(AssistantMessage.builder()
                 .toolCalls(List.of(new AssistantMessage.ToolCall(id, "function", name, arguments))).build())));
+    }
+
+    @Test
+    void typedBriefingLabelUsesNormalToolSelection() {
+        var assistant = assistant();
+        when(model.call(any(Prompt.class))).thenReturn(call("greeting", AssistantTools.NO_LOOKUP, "{}"));
+        try {
+            var events = assistant.stream(List.of(), "Tóm tắt ca trực", false, scope)
+                    .collectList().block(Duration.ofSeconds(5));
+            assertThat(events).extracting(event -> event.event()).containsExactly("ready", "delta", "done");
+            verify(model).call(any(Prompt.class));
+            verifyNoInteractions(data);
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @Test
+    void explicitBriefingUsesServerDataEvenWithDifferentButtonText() {
+        var empty = new AssistantToolData.Result(Map.of(), List.of());
+        when(data.waitingOrders(scope)).thenReturn(empty);
+        when(data.appointmentRisks(scope)).thenReturn(empty);
+        when(data.weatherRisks(scope, null, "next_24_hours")).thenReturn(empty);
+        when(data.routeHandoffs(scope)).thenReturn(new AssistantToolData.Result(
+                Map.of("stageCounts", Map.of("DISPATCHED", 2, "WAITING_TO_DISPATCH", 1)), List.of()));
+        var assistant = new OperationsAssistant(provider, new AssistantTools(data), new ObjectMapper());
+        try {
+            var events = assistant.stream(List.of(), "Bắt đầu ca", false, scope, true)
+                    .collectList().block(Duration.ofSeconds(5));
+            assertThat(events).extracting(event -> event.event()).contains("status", "delta", "done");
+            assertThat(events.stream().filter(event -> "delta".equals(event.event())).findFirst().orElseThrow().data().toString())
+                    .contains("**2** tuyến đã giao cho tài xế");
+            verify(data).routeHandoffs(scope);
+            verify(data).weatherRisks(scope, null, "next_24_hours");
+            verifyNoInteractions(model);
+        } finally {
+            assistant.close();
+        }
     }
 
     @ParameterizedTest
@@ -237,6 +280,46 @@ class OperationsAssistantTest {
             assertThat(transcript).isInstanceOf(UserMessage.class);
             assertThat(transcript.getText()).contains("Client supplied transcript");
         } finally {
+            assistant.close();
+        }
+    }
+
+    @Test
+    void tracesWeatherSelectionAndGeminiReplyUnderOneIdWithoutLoggingContent() {
+        var assistant = assistant();
+        String question = "Kiểm tra rủi ro mưa ngày mai và đơn nào cần ưu tiên xem trước?";
+        when(provider.modelId()).thenReturn("gemini-test");
+        when(model.call(any(Prompt.class))).thenReturn(call("weather", AssistantTools.WEATHER_RISKS,
+                "{\"period\":\"tomorrow\"}"), text("ready"));
+        when(data.weatherRisks(scope, null, "tomorrow")).thenReturn(new AssistantToolData.Result(
+                Map.of("weather", Map.of("period", "tomorrow", "evaluatedStops", 0)), List.of()));
+
+        Logger trace = (Logger) LoggerFactory.getLogger("swiftroute.assistant.trace");
+        Level previous = trace.getLevel();
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        trace.setLevel(Level.INFO);
+        trace.addAppender(appender);
+        try {
+            var events = assistant.stream(List.of(), question, false, scope).collectList().block(Duration.ofSeconds(5));
+            assertThat(events).anySatisfy(event -> {
+                assertThat(event.event()).isEqualTo("delta");
+                assertThat(event.data()).isEqualTo(Map.of("text", "Grounded answer"));
+            });
+            var lines = appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+            String traceId = lines.getFirst().split(" ")[1];
+            assertThat(lines).allSatisfy(line -> assertThat(line)
+                    .contains(traceId).doesNotContain(question, "Grounded answer"));
+            assertThat(lines).anyMatch(line -> line.contains("stage=turn_started mode=operations model=gemini-test"))
+                    .anyMatch(line -> line.contains("stage=gemini_tool_selection_completed round=1 tools=[dispatch_get_weather_risks]"))
+                    .anyMatch(line -> line.contains("stage=weather_selected round=1 period=tomorrow"))
+                    .anyMatch(line -> line.contains("stage=weather_result period=tomorrow") && line.contains("evaluatedStops=0"))
+                    .anyMatch(line -> line.contains("stage=gemini_answer_completed attempt=1"))
+                    .anyMatch(line -> line.contains("stage=reply_emitted source=gemini"));
+        } finally {
+            trace.detachAppender(appender);
+            trace.setLevel(previous);
+            appender.stop();
             assistant.close();
         }
     }

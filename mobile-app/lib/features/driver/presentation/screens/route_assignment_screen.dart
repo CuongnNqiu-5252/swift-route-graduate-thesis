@@ -26,7 +26,7 @@ class RouteAssignmentScreen extends StatelessWidget {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(
-          'Lộ trình #${plan.planId.length > 8 ? plan.planId.substring(0, 8) : plan.planId}',
+          plan.routeCode == null ? 'Lộ trình' : 'Lộ trình ${plan.routeCode}',
           style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,

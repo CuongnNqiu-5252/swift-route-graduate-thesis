@@ -7,6 +7,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.UUID;
@@ -72,7 +73,6 @@ public class DriverEarningService {
         var roadKmOpt = roadDistanceService.getBikeRoadDistanceKm(
                 event.pickupLat(), event.pickupLng(), event.deliveryLat(), event.deliveryLng());
         BigDecimal distance = roadKmOpt.orElse(straightLine);
-        String distanceSource = roadKmOpt.isPresent() ? "GOONG_BIKE_ROAD_DISTANCE" : "GEODESIC_FALLBACK";
 
         BigDecimal distanceAmount = policy.getPerKmAmount().multiply(distance);
         BigDecimal weight = BigDecimal.valueOf(event.weightKg() == null ? 0 : event.weightKg());
@@ -93,7 +93,6 @@ public class DriverEarningService {
                 .distanceAmount(distanceAmount.setScale(0, RoundingMode.HALF_UP))
                 .bonusAmount(bonus)
                 .netAmount(total)
-                .calculationSnapshot(snapshot(policy, straightLine, distance, distanceSource, weight))
                 .completedAt(event.completedAt() == null ? Instant.now() : event.completedAt())
                 .build();
         return earnings.save(earning);
@@ -149,7 +148,8 @@ public class DriverEarningService {
     public DriverSettlementResponse createSettlement(UUID tenantId, CreateSettlementRequest request) {
         if (!request.periodEnd().isAfter(request.periodStart()))
             throw new AppException(ErrorCode.VALIDATION_ERROR);
-        Driver driver = drivers.findById(request.driverId())
+        // Serialize settlement creation for a driver before selecting unassigned earnings.
+        Driver driver = drivers.findLockedById(request.driverId())
                 .filter(item -> item.getTenantId().equals(tenantId))
                 .orElseThrow(() -> new AppException(ErrorCode.DRIVER_NOT_FOUND));
         List<DriverEarning> pending = earnings
@@ -168,18 +168,27 @@ public class DriverEarningService {
     }
 
     @Transactional
+    public DriverSettlementResponse confirmSettlement(UUID tenantId, CreateSettlementRequest request, UUID actorId) {
+        DriverSettlementResponse draft = createSettlement(tenantId, request);
+        return approveSettlement(tenantId, draft.id(), actorId);
+    }
+
+    @Transactional
     public DriverSettlementResponse approveSettlement(UUID tenantId, UUID settlementId, UUID actorId) {
-        DriverSettlement settlement = settlement(tenantId, settlementId);
+        DriverSettlement settlement = settlementForUpdate(tenantId, settlementId);
+        if (settlement.getStatus() == SettlementStatus.APPROVED)
+            return settlementResponse(settlement);
         if (settlement.getStatus() != SettlementStatus.DRAFT)
             throw new AppException(ErrorCode.INVALID_SETTLEMENT_STATUS);
+        Instant approvedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         settlement.setStatus(SettlementStatus.APPROVED);
         settlement.setApprovedBy(actorId);
-        settlement.setApprovedAt(Instant.now());
-        settlement.setUpdatedAt(Instant.now());
+        settlement.setApprovedAt(approvedAt);
+        settlement.setUpdatedAt(approvedAt);
         List<DriverEarning> rows = earnings.findBySettlementIdOrderByCompletedAtAsc(settlementId);
         rows.forEach(item -> {
             item.setStatus(EarningStatus.APPROVED);
-            item.setUpdatedAt(Instant.now());
+            item.setUpdatedAt(approvedAt);
         });
         earnings.saveAll(rows);
         DriverSettlement saved = settlements.save(settlement);
@@ -189,18 +198,22 @@ public class DriverEarningService {
 
     @Transactional
     public DriverSettlementResponse markPaid(UUID tenantId, UUID settlementId, UUID actorId, String reference) {
-        DriverSettlement settlement = settlement(tenantId, settlementId);
+        String paymentReference = reference.trim();
+        DriverSettlement settlement = settlementForUpdate(tenantId, settlementId);
+        if (settlement.getStatus() == SettlementStatus.PAID && paymentReference.equals(settlement.getPaymentReference()))
+            return settlementResponse(settlement);
         if (settlement.getStatus() != SettlementStatus.APPROVED)
             throw new AppException(ErrorCode.INVALID_SETTLEMENT_STATUS);
+        Instant paidAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         settlement.setStatus(SettlementStatus.PAID);
         settlement.setPaidBy(actorId);
-        settlement.setPaidAt(Instant.now());
-        settlement.setPaymentReference(reference.trim());
-        settlement.setUpdatedAt(Instant.now());
+        settlement.setPaidAt(paidAt);
+        settlement.setPaymentReference(paymentReference);
+        settlement.setUpdatedAt(paidAt);
         List<DriverEarning> rows = earnings.findBySettlementIdOrderByCompletedAtAsc(settlementId);
         rows.forEach(item -> {
             item.setStatus(EarningStatus.PAID);
-            item.setUpdatedAt(Instant.now());
+            item.setUpdatedAt(paidAt);
         });
         earnings.saveAll(rows);
         DriverSettlement saved = settlements.save(settlement);
@@ -272,8 +285,8 @@ public class DriverEarningService {
         return drivers.findByUserId(userId).orElseThrow(() -> new AppException(ErrorCode.DRIVER_NOT_FOUND));
     }
 
-    private DriverSettlement settlement(UUID tenantId, UUID id) {
-        return settlements.findById(id).filter(item -> item.getTenantId().equals(tenantId))
+    private DriverSettlement settlementForUpdate(UUID tenantId, UUID id) {
+        return settlements.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new AppException(ErrorCode.SETTLEMENT_NOT_FOUND));
     }
 
@@ -320,22 +333,6 @@ public class DriverEarningService {
 
     private BigDecimal roundToThousand(BigDecimal amount) {
         return amount.divide(new BigDecimal("1000"), 0, RoundingMode.HALF_UP).multiply(new BigDecimal("1000"));
-    }
-
-    private String snapshot(EarningPolicy policy, BigDecimal straightLine, BigDecimal distance,
-            String distanceSource, BigDecimal weight) {
-        return "{" +
-                "\"version\":3," +
-                "\"distance_source\":\"" + distanceSource + "\"," +
-                "\"straight_line_km\":" + straightLine.toPlainString() + "," +
-                "\"payable_distance_km\":" + distance.toPlainString() + "," +
-                "\"base_amount\":" + policy.getBaseAmount().toPlainString() + "," +
-                "\"per_km_amount\":" + policy.getPerKmAmount().toPlainString() + "," +
-                "\"minimum_amount\":" + policy.getMinimumAmount().toPlainString() + "," +
-                "\"weight_kg\":" + weight.toPlainString() + "," +
-                "\"heavy_weight_threshold_kg\":" + policy.getHeavyWeightThresholdKg().toPlainString() + "," +
-                "\"heavy_bonus_amount\":" + policy.getHeavyBonusAmount().toPlainString() + "," +
-                "\"currency\":\"" + policy.getCurrency() + "\"}";
     }
 
     private record Period(Instant from, Instant to) {

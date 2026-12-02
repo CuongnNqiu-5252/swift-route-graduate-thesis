@@ -44,6 +44,6 @@ class DispatchTrackingEmailTest {
 
         service.dispatchPlan(plan);
         assertThatThrownBy(() -> service.dispatchPlan(plan)).isInstanceOf(AppException.class);
-        verify(trackingEmails).enqueueTrackingEmail(order, TrackingEmailTrigger.ON_DISPATCH);
+        verify(trackingEmails).enqueueTrackingEmails(plan.getOrders(), TrackingEmailTrigger.ON_DISPATCH);
     }
 }

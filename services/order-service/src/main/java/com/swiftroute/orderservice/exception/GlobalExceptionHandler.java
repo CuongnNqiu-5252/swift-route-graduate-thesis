@@ -25,6 +25,12 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(CustomFieldException.class)
+    public ResponseEntity<java.util.Map<String, Object>> customFieldValidation(CustomFieldException ex) {
+        return ResponseEntity.badRequest().body(java.util.Map.of(
+                "error", java.util.Map.of("code", "INVALID_CUSTOM_FIELD", "message", ex.getMessage())));
+    }
+
     @ExceptionHandler(AppException.class)
     public ResponseEntity<ApiResponse<Void>> handleAppException(AppException ex) {
         ErrorCode errorCode = ex.getErrorCode();

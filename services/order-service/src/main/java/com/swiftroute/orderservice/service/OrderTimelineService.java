@@ -63,9 +63,7 @@ public class OrderTimelineService {
 
         return new OrderTimelineResponse(
                 order.getId(),
-                order.getExternalOrderCode() != null && !order.getExternalOrderCode().isBlank()
-                        ? order.getExternalOrderCode()
-                        : order.getId().toString(),
+                order.getOrderCode(),
                 order.getTrackingToken(),
                 order.getStatus(),
                 order.getAssignedDriverId(),

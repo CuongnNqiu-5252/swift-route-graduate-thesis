@@ -20,7 +20,7 @@ import { useLocale } from '@/i18n/provider';
 import { formatVNDate } from '@/lib/utils';
 import { Check, Clock, Package, Play, Truck, UserPlus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { RouteRainDetails, WeatherCoverage } from './route-weather-risk';
+import { RouteRainDetails } from './route-weather-risk';
 
 interface PlanApprovalPanelProps {
   plans: DispatchPlanRecord[];
@@ -34,7 +34,6 @@ interface PlanApprovalPanelProps {
   highlightedPlan?: MapPlanHighlight | null;
   editingPlanId: string | null;
   maxOrdersPerDriver?: number;
-  initialFilter?: PlanFilter;
   onSelectPlan: (planId: string | null) => void;
   onHighlightPlan: (highlight: MapPlanHighlight | null) => void;
   onApprovePlan: (planId: string, driverId: string) => Promise<boolean>;
@@ -54,29 +53,11 @@ interface PlanApprovalPanelProps {
   onMoveMapSelection?: (planId: string) => void;
 }
 
-type PlanFilter = 'CURRENT' | 'DRAFT' | 'APPROVED' | 'DISPATCHED';
-
-const FILTERS: Array<{ key: PlanFilter; label: string }> = [
-  { key: 'CURRENT', label: 'Đang vận hành' },
-  { key: 'DRAFT', label: 'Chờ gán tài xế' },
-  { key: 'APPROVED', label: 'Chờ giao tuyến' },
-  { key: 'DISPATCHED', label: 'Đang giao' },
-];
-
 const GRID = 'grid grid-cols-[19rem_minmax(38rem,1fr)] md:grid-cols-[22rem_minmax(40rem,1fr)]';
-
-function matchesFilter(plan: DispatchPlanRecord, filter: PlanFilter): boolean {
-  switch (filter) {
-    case 'DRAFT': return plan.plan_status === 'DRAFT';
-    case 'APPROVED': return plan.plan_status === 'APPROVED';
-    case 'DISPATCHED': return plan.plan_status === 'DISPATCHED';
-    default: return plan.plan_status === 'DRAFT' || plan.plan_status === 'APPROVED' || plan.plan_status === 'DISPATCHED';
-  }
-}
 
 export function PlanApprovalPanel({
   plans, drivers, orders, routeColors, eligibleOrders, canExecute, isLoading,
-  selectedPlanId, highlightedPlan, editingPlanId, maxOrdersPerDriver, initialFilter, onSelectPlan, onHighlightPlan,
+  selectedPlanId, highlightedPlan, editingPlanId, maxOrdersPerDriver, onSelectPlan, onHighlightPlan,
   onApprovePlan, onDispatchPlan, onCancelPlan, onInsertOrderIntoPlan, onReorderStops, onMoveStop,
   selectedStopIds, onToggleStop, dropTargetPlanId, onDragTarget, canDropOn, mapEditPending,
   editablePlanIds, dropCandidatePlanIds, onMoveMapSelection,
@@ -86,7 +67,6 @@ export function PlanApprovalPanel({
     ...plans.map((plan) => `${plan.plan_id}:${plan.version}:${plan.plan_status}`),
     ...orders.map((order) => `${order.id}:${order.status}`),
   ].join(','));
-  const [filter, setFilter] = useState<PlanFilter>(initialFilter ?? 'CURRENT');
   const [busyPlanId, setBusyPlanId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -95,14 +75,7 @@ export function PlanApprovalPanel({
   }, []);
 
   const ordersById = useMemo(() => new Map(orders.map((order) => [order.id, order])), [orders]);
-  const counts = useMemo(() => ({
-    CURRENT: plans.filter((p) => matchesFilter(p, 'CURRENT')).length,
-    DRAFT: plans.filter((p) => matchesFilter(p, 'DRAFT')).length,
-    APPROVED: plans.filter((p) => matchesFilter(p, 'APPROVED')).length,
-    DISPATCHED: plans.filter((p) => matchesFilter(p, 'DISPATCHED')).length,
-  }), [plans]);
-  const activeFilter = filter;
-  const rows = useMemo(() => plans.filter((plan) => matchesFilter(plan, activeFilter))
+  const rows = useMemo(() => plans.slice()
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
     .map((plan) => {
       const timings = readPlanStopTimings(plan);
@@ -116,7 +89,7 @@ export function PlanApprovalPanel({
         const appointment = order && (order.time_window_start && order.time_window_end
           ? `${formatVNDate(order.time_window_start)} – ${formatVNDate(order.time_window_end)}` : null);
         return {
-          id, label: order?.order_code || id.slice(0, 8), address: order?.delivery_address,
+          id, label: order?.order_code || '—', address: order?.delivery_address,
           eta: timing?.eta, lateBy: timing?.lateBy ?? legacyLateness, appointment,
           delivered: order?.status === 'DELIVERED'
         };
@@ -136,7 +109,7 @@ export function PlanApprovalPanel({
         color: routeColors.get(plan.plan_id) ?? '#475569',
         delivered: completeData || plan.plan_status === 'DRAFT' ? stops.filter((stop) => stop.delivered).length : null,
       };
-    }), [plans, activeFilter, ordersById, routeColors, now]);
+    }), [plans, ordersById, routeColors, now]);
 
   const nowMinute = clockMinutes(now);
   const today = dispatchDay(now);
@@ -160,41 +133,13 @@ export function PlanApprovalPanel({
   }
 
   return (
-    <div className="min-w-0">
-      {plans.length > 0 && (
-        <div role="group" aria-label={t('Lọc kế hoạch theo trạng thái')} className="flex gap-1.5 overflow-x-auto border-b border-slate-200/80 bg-slate-50/70 px-3.5 py-2 sm:px-4">
-          {FILTERS.map(({ key, label }) => {
-            const active = activeFilter === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={active}
-                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-sm px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${active
-                  ? 'bg-slate-900 text-white shadow-2xs'
-                  : 'text-slate-700 hover:bg-white hover:text-slate-950'
-                  }`}
-                onClick={() => { onHighlightPlan(null); setFilter(key); }}
-              >
-                {t(label)} <span className={`tabular-nums ${active ? 'text-slate-300' : 'text-slate-500'}`}>({counts[key]})</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {weather.allowed && (
-        <div className="border-b border-slate-100 px-4 py-1.5">
-          {weather.data ? <WeatherCoverage report={weather.data} />
-            : <p role="status" className="text-xs text-slate-600">{t(weather.loading ? 'Đang kiểm tra dự báo theo tuyến…' : 'Chưa kiểm tra được thời tiết. Không thể kết luận tuyến an toàn.')}</p>}
-        </div>
-      )}
+    <div className="flex h-full min-w-0 flex-col">
       {rows.length === 0 ? (
         <p className="px-4 py-8 text-center text-sm text-slate-600" role="status">
-          {t(isLoading ? 'Đang tải kế hoạch…' : plans.length ? 'Không có kế hoạch nào trong nhóm này.' : 'Chưa có kế hoạch điều phối nào.')}
+          {t(isLoading ? 'Đang tải kế hoạch…' : 'Chưa có kế hoạch điều phối nào.')}
         </p>
       ) : (
-        <div className="max-h-[min(36dvh,22rem)] overflow-auto overscroll-contain" data-ui>
+        <div className="min-h-0 flex-1 overflow-auto overscroll-contain" data-ui>
           <div className="min-w-[57rem] md:min-w-[62rem]">
             <div className={`${GRID} sticky top-0 z-20 items-stretch border-b border-slate-200/80 bg-slate-50/95 text-xs text-slate-600 backdrop-blur-xs`}>
               <div className="sticky left-0 z-10 border-r border-slate-200/70 bg-slate-50/95 px-3.5 py-1.5 font-medium">
@@ -229,7 +174,7 @@ export function PlanApprovalPanel({
               const assignableDrivers = drivers.filter((item) => item.onboarding_status === 'ACTIVE' && (item.user_id || item.id));
               const driverChoices = assignableDrivers.length > 0 ? assignableDrivers : drivers.filter((item) => Boolean(item.user_id || item.id));
               return (
-                <section key={id} id={`dispatch-plan-${id}`} aria-label={`${t('Kế hoạch')} #${id.slice(0, 8)}`}
+                <section key={id} id={`dispatch-plan-${id}`} aria-label={`${t('Kế hoạch')} ${plan.route_code ?? ''}`}
                   data-dispatch-drop-plan={canMove ? id : undefined}
                   onPointerEnter={(event) => { if (event.pointerType !== 'touch') onHighlightPlan({ planId: id }); }}
                   onPointerLeave={(event) => { if (event.pointerType !== 'touch') onHighlightPlan(null); }}
@@ -257,7 +202,7 @@ export function PlanApprovalPanel({
                         className="shrink-0 cursor-pointer font-mono text-sm font-semibold text-slate-950 underline-offset-4 hover:underline"
                         onClick={() => onSelectPlan(selected ? null : id)}
                       >
-                        #{id.slice(0, 8)}
+                        {plan.route_code || t('Tuyến')}
                       </button>
                       <PlanStatusBadge status={plan.plan_status} />
                     </div>
@@ -299,7 +244,7 @@ export function PlanApprovalPanel({
                             <button
                               type="button"
                               disabled={busy || driverChoices.length === 0}
-                              aria-label={`${t('Gán tài xế')} #${id.slice(0, 8)}`}
+                              aria-label={`${t('Gán tài xế')} ${plan.route_code ?? ''}`}
                               title={driverChoices.length === 0 ? t('Chưa có tài xế hoạt động') : t('Chọn tài xế để gán ngay')}
                               className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm bg-slate-900 px-2.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                             >
@@ -308,7 +253,7 @@ export function PlanApprovalPanel({
                             </button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="start">
-                            <DropdownMenuLabel>{t('Chọn tài xế cho tuyến')} #{id.slice(0, 8)}</DropdownMenuLabel>
+                            <DropdownMenuLabel>{t('Chọn tài xế cho tuyến')} {plan.route_code || t('Tuyến')}</DropdownMenuLabel>
                             {driverChoices.map((item) => {
                               const driverKey = item.user_id || item.id;
                               return (
@@ -345,12 +290,12 @@ export function PlanApprovalPanel({
                         </button>
                       )}
 
-                      {canExecute && plan.plan_status === 'DISPATCHED' && eligibleOrders.length > 0 && (
+                      {canExecute && (draft || plan.plan_status === 'APPROVED') && eligibleOrders.length > 0 && (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <button
                               type="button"
-                              disabled={busy || (typeof maxOrdersPerDriver === 'number' && plan.order_count >= maxOrdersPerDriver)}
+                              disabled={busy || mapEditPending || (typeof maxOrdersPerDriver === 'number' && plan.order_count >= maxOrdersPerDriver)}
                               title={typeof maxOrdersPerDriver === 'number' && plan.order_count >= maxOrdersPerDriver ? t('Tuyến đích đã đạt số đơn gộp tối đa mỗi chuyến.') : undefined}
                               className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-sm border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >

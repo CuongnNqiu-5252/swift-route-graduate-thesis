@@ -4,6 +4,7 @@ import 'package:swiftroute_app/core/utils/polyline_decoder.dart';
 
 class DispatchPlanModel {
   final String planId;
+  final String? routeCode;
   final String tenantId;
   final String planStatus;
   final String? driverId;
@@ -19,6 +20,7 @@ class DispatchPlanModel {
 
   const DispatchPlanModel({
     required this.planId,
+    this.routeCode,
     required this.tenantId,
     required this.planStatus,
     this.driverId,
@@ -42,6 +44,7 @@ class DispatchPlanModel {
 
     return DispatchPlanModel(
       planId: (json['plan_id'] ?? json['planId'] ?? '').toString(),
+      routeCode: (json['route_code'] ?? json['routeCode'])?.toString(),
       tenantId: (json['tenant_id'] ?? json['tenantId'] ?? '').toString(),
       planStatus: (json['plan_status'] ?? json['planStatus'] ?? 'DISPATCHED')
           .toString(),
@@ -66,6 +69,7 @@ class DispatchPlanModel {
 
   Map<String, dynamic> toJson() => {
     'plan_id': planId,
+    'route_code': routeCode,
     'tenant_id': tenantId,
     'plan_status': planStatus,
     'driver_id': driverId,
@@ -82,6 +86,7 @@ class DispatchPlanModel {
 
   DispatchPlanModel copyWith({String? planStatus}) => DispatchPlanModel(
     planId: planId,
+    routeCode: routeCode,
     tenantId: tenantId,
     planStatus: planStatus ?? this.planStatus,
     driverId: driverId,

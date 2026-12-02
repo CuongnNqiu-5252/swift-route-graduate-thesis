@@ -50,10 +50,9 @@ public enum TrackingEmailVariable {
     }
 
     private static String orderKey(Order order) {
-        String code = order.getExternalOrderCode();
-        return code == null || code.isBlank()
-                ? "#" + order.getId().toString().substring(0, 8).toUpperCase(Locale.ROOT)
-                : code.trim();
+        String code = order.getOrderCode();
+        if (code == null) code = order.getExternalOrderCode();
+        return code == null ? "" : code.trim();
     }
 
     private static String deliveryWindow(Order order) {

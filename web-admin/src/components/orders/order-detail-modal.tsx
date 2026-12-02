@@ -18,6 +18,7 @@ import * as Tabs from '@radix-ui/react-tabs';
 import { Check, Copy, ExternalLink, Link2, Pencil } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import { CustomFieldRenderer } from './custom-field-renderer';
 import { OrderCreatePanel } from './order-create-panel';
 import { OrderDeliveryProof } from './order-delivery-proof';
 import { OrderStatusBadge } from './order-status-badge';
@@ -214,7 +215,7 @@ function OrderDetail({ orderId, editing, onEditingChange, onOrderUpdated }: {
               title={t('Sao chép mã tra cứu')}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-xs tabular-nums text-slate-700 transition-colors duration-150 hover:border-slate-300 hover:bg-slate-100"
             >
-              <span>{trackingToken}</span>
+              <span>{t('Mã theo dõi')} {trackingToken}</span>
               {copiedToken
                 ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
                 : <Copy className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />}
@@ -295,6 +296,9 @@ function OrderDetail({ orderId, editing, onEditingChange, onOrderUpdated }: {
         <section className="space-y-3 rounded-xl border border-slate-200/90 bg-white p-3.5">
           <h3 className="text-xs font-semibold text-slate-900">{t('Vận hành & Giao nhận')}</h3>
           <dl className="grid gap-3 sm:grid-cols-2">
+            {order.external_order_code && (
+              <DetailField label={t('Mã đơn nguồn')}>{order.external_order_code}</DetailField>
+            )}
             <DetailField label={t('Tài xế phụ trách')}>
               {driverLabel || t('Chưa phân công')}
             </DetailField>
@@ -358,6 +362,16 @@ function OrderDetail({ orderId, editing, onEditingChange, onOrderUpdated }: {
 
         </section>
 
+        {!!order.custom_field_definitions?.length && (
+          <section className="space-y-3 rounded-xl border border-slate-200/90 bg-white p-3.5">
+            <h3 className="text-xs font-semibold text-slate-900">{t('Trường tùy chỉnh')}</h3>
+            <dl className="grid gap-4 sm:grid-cols-2">
+              {order.custom_field_definitions.map((field) => (
+                <CustomFieldRenderer key={field.id} field={field} value={order.custom_fields?.[field.id]} />
+              ))}
+            </dl>
+          </section>
+        )}
         {timeline ? <OrderDeliveryProof key={orderId} timeline={timeline} dateTime={dateTime} /> : (
           <section aria-busy={timelineState.loading} className="space-y-2 rounded-xl border border-slate-200/90 bg-white p-3.5">
             <h3 className="text-xs font-semibold text-slate-900">{t('Bằng chứng giao hàng')}</h3>
@@ -415,7 +429,7 @@ export function OrderDetailsDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={t(editing ? 'Chỉnh sửa đơn hàng' : 'Chi tiết đơn hàng')}
-      description={orderCode || orderId}
+      description={orderCode || '—'}
       className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto break-words"
       trigger={trigger}
     >
@@ -452,7 +466,7 @@ export function OrderDetailModal({ orderId, orderCode, shortCode, onOrderUpdated
           <button
             type="button"
             className="rounded-sm font-mono text-sm font-semibold text-blue-700 underline decoration-blue-300 underline-offset-4 hover:text-blue-900"
-            aria-label={`${t('Chi tiết đơn hàng')} ${orderCode || orderId}`}
+            aria-label={`${t('Chi tiết đơn hàng')} ${orderCode || '—'}`}
           >
             {shortCode}
           </button>

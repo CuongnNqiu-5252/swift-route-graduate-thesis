@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  buildDefaultPaymentReference,
   buildPayrollTransferNote,
   buildVietQrUrl,
   formatBankDisplay,
@@ -49,13 +48,9 @@ test('buildVietQrUrl rejects missing bank code or account number', () => {
   assert.throws(() => buildVietQrUrl({ bankCode: 'MB', accountNumber: '   ', amount: 10000 }));
 });
 
-test('formatBankDisplay, maskAccountNumber, and buildDefaultPaymentReference format cleanly', () => {
+test('formatBankDisplay and maskAccountNumber format cleanly', () => {
   assert.equal(formatBankDisplay('mb'), 'MB Bank (MB)');
   assert.equal(formatBankDisplay('CUSTOM'), 'CUSTOM');
   assert.equal(maskAccountNumber('0123456789'), '••••6789');
   assert.equal(maskAccountNumber('1234'), '1234');
-  assert.equal(
-    buildDefaultPaymentReference('00000000-0000-0000-0000-000000a1b2c3', new Date(2026, 10, 19)),
-    'VIETQR-20261119-A1B2C3',
-  );
 });

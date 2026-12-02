@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.async.WebAsyncUtils;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -11,6 +12,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.exception.ErrorCode;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -63,6 +65,17 @@ public class TenantRequestInterceptor implements HandlerInterceptor, WebMvcConfi
             return true;
         if ("GET".equalsIgnoreCase(request.getMethod()) && path != null && path.startsWith("/api/public/tracking/"))
             return true;
+
+        // MVC redispatches the completed assistant stream on the original, authorized request.
+        if (request.getDispatcherType() == DispatcherType.ASYNC
+                && "POST".equals(request.getMethod())
+                && "/api/orders/assistant/query".equals(path)
+                && request.getAttribute("authorizedUserId") instanceof UUID
+                && request.getAttribute("authorizedTenantId") instanceof UUID
+                && WebAsyncUtils.getAsyncManager(request).hasConcurrentResult()) {
+            return true;
+        }
+
         String auth = request.getHeader("Authorization");
         var claims = tokens.parseAndValidate(auth);
         if (claims == null || claims.getSubject() == null || claims.getSubject().isBlank())

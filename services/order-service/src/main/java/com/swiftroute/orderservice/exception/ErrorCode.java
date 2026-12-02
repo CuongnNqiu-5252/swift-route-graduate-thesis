@@ -34,6 +34,7 @@ public enum ErrorCode {
     ORDER_NOT_FOUND(404, "Không tìm thấy đơn hàng", HttpStatus.NOT_FOUND),
     INVALID_ORDER_STATUS(400, "Trạng thái đơn hàng không hợp lệ hoặc không thể chuyển đổi", HttpStatus.BAD_REQUEST),
     ORDER_ALREADY_CANCELLED(400, "Đơn hàng đã bị huỷ, không thể cập nhật", HttpStatus.BAD_REQUEST),
+    ORDER_IN_DISPATCH_PLAN(409, "Không thể hủy đơn hàng đang nằm trong tuyến.", HttpStatus.CONFLICT),
     ORDER_ACCESS_DENIED(403, "Bạn không có quyền truy cập đơn hàng này", HttpStatus.FORBIDDEN),
 
     // ===== Lỗi nghiệp vụ Tenant =====
@@ -59,6 +60,7 @@ public enum ErrorCode {
     DRIVER_CANNOT_DECLINE_PLAN(409, "Lộ trình đã được phân công. Hãy báo sự cố nếu bạn không thể thực hiện chuyến.", HttpStatus.CONFLICT),
     INVALID_PLAN_STATUS(400, "Trạng thái kế hoạch không hợp lệ hoặc không thể chuyển đổi", HttpStatus.BAD_REQUEST),
     PLAN_MAX_ORDERS_EXCEEDED(422, "Tuyến đích đã đạt số đơn gộp tối đa mỗi chuyến", HttpStatus.UNPROCESSABLE_ENTITY),
+    ROUTE_INSERT_NOT_FEASIBLE(422, "Không tìm được vị trí phù hợp để chèn đơn vào tuyến.", HttpStatus.UNPROCESSABLE_ENTITY),
     PLAN_PICKUP_MISMATCH(422, "Chỉ có thể chuyển đơn giữa các tuyến cùng điểm lấy hàng", HttpStatus.UNPROCESSABLE_ENTITY),
 
     // ===== Lỗi nghiệp vụ Pickup Locations =====

@@ -50,6 +50,16 @@ public class SettlementController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(service.createSettlement(requireTenantId(tenantId), request)));
     }
 
+    @PostMapping("/confirm")
+    @PreAuthorize("hasAnyRole('SYSTEM_ADMIN','TENANT_ADMIN','OWNER')")
+    public ResponseEntity<ApiResponse<DriverSettlementResponse>> confirm(
+            @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenantId,
+            Authentication authentication,
+            @Valid @RequestBody CreateSettlementRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
+                service.confirmSettlement(requireTenantId(tenantId), request, UUID.fromString(authentication.getName()))));
+    }
+
     @PostMapping("/{settlementId}/approve")
     @PreAuthorize("hasAnyRole('SYSTEM_ADMIN','TENANT_ADMIN','OWNER')")
     public ResponseEntity<ApiResponse<DriverSettlementResponse>> approve(

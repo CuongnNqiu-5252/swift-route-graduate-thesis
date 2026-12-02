@@ -59,6 +59,9 @@ public class DispatchPlan {
     @JoinColumn(name = "tenant_id", nullable = false)
     private Tenant tenant;
 
+    @Column(name = "route_code", nullable = false, updatable = false, length = 24)
+    private String routeCode;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "plan_status", nullable = false, length = 20)
     @Builder.Default

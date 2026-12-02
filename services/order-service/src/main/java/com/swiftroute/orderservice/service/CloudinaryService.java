@@ -103,6 +103,22 @@ public class CloudinaryService {
         }
     }
 
+    public void deleteCustomFieldImage(String publicId) {
+        requireStorage();
+        if (!publicId.startsWith("swiftroute/custom-fields/")) {
+            throw new AppException(ErrorCode.INVALID_EVIDENCE_FILE);
+        }
+        try {
+            var result = cloudinary.uploader().destroy(publicId, ObjectUtils.asMap(
+                    "resource_type", "image", "invalidate", true));
+            if (!java.util.Set.of("ok", "not found").contains(result.get("result"))) {
+                throw new AppException(ErrorCode.EVIDENCE_STORAGE_UNAVAILABLE);
+            }
+        } catch (IOException e) {
+            throw new AppException(ErrorCode.EVIDENCE_STORAGE_UNAVAILABLE);
+        }
+    }
+
     public void verifyDeliveryPhoto(String url) {
         requireStorage();
         String prefix = "https://res.cloudinary.com/" + cloudinary.config.cloudName + "/image/upload/";

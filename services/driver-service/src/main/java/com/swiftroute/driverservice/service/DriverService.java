@@ -206,6 +206,8 @@ public class DriverService {
 
     @Transactional
     public DriverResponse updateMyLocation(UUID userId, UpdateLocationRequest request) {
+        log.info("Driver location request received userId={} sequence={} recordedAt={}",
+                userId, request.effectiveSequence(), request.effectiveRecordedAt());
         Driver driver = driverRepository.findByUserId(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.DRIVER_NOT_FOUND));
 

@@ -161,6 +161,7 @@ public class DispatchOrchestrationService {
                     .orElseGet(() -> serializeOrdersAsWaypoints(tenant, driverOrders, 0.0));
 
             DispatchPlan plan = dispatchPlanRepository.save(DispatchPlan.builder()
+                    .routeCode(dispatchPlanRepository.nextRouteCode())
                     .tenant(tenant)
                     .driverId(group.getKey())
                     .triggerType(PlanTriggerType.MANUAL)
@@ -302,6 +303,7 @@ public class DispatchOrchestrationService {
             Map<String, Order> eligibleById,
             Instant now) {
         DispatchPlan plan = dispatchPlanRepository.save(DispatchPlan.builder()
+                .routeCode(dispatchPlanRepository.nextRouteCode())
                 .tenant(tenant)
                 .planStatus(PlanStatus.DRAFT)
                 .driverId(null)
@@ -372,8 +374,8 @@ public class DispatchOrchestrationService {
             DeliveryTask task = deliveryExecutionService.assign(order, driverId);
             task.setDispatchPlanId(plan.getId());
             deliveryTaskRepository.save(task);
-            trackingEmailService.enqueueTrackingEmail(order, TrackingEmailTrigger.ON_DISPATCH);
         }
+        trackingEmailService.enqueueTrackingEmails(plan.getOrders(), TrackingEmailTrigger.ON_DISPATCH);
 
         DispatchPlan saved = dispatchPlanRepository.save(plan);
         publishOutboxEvent(saved, "plan.dispatched");
@@ -942,6 +944,7 @@ public class DispatchOrchestrationService {
         }
 
         DispatchPlan plan = DispatchPlan.builder()
+                .routeCode(dispatchPlanRepository.nextRouteCode())
                 .tenant(order.getTenant())
                 .driverId(toDriverId)
                 .triggerType(PlanTriggerType.MANUAL)
@@ -995,7 +998,7 @@ public class DispatchOrchestrationService {
         }
         plan.setUpdatedAt(now);
         dispatchPlanRepository.save(plan);
-        publishOutboxEvent(plan, newlyCreatedTransferPlan ? "plan.dispatched" : "route.updated");
+        publishOutboxEvent(plan, newlyCreatedTransferPlan ? "plan.dispatched" : "route.updated", true);
     }
 
     private void refreshRemainingRoute(DispatchPlan plan, String reason) {
@@ -1060,38 +1063,32 @@ public class DispatchOrchestrationService {
         return new double[] { timeWeight, costWeight };
     }
 
-    /**
-     * Dynamically inserts a new order into an active DISPATCHED plan using OR-Tools
-     * POST /optimize/insert while preserving completed stops (P3.4).
-     */
     @Transactional
-    public DispatchPlan insertOrderIntoActivePlan(
-            UUID planId,
-            UUID newOrderId,
-            Double driverLat,
-            Double driverLng) {
-        DispatchPlan plan = loadPlan(planId);
-        if (plan.getPlanStatus() != PlanStatus.DISPATCHED) {
+    public DispatchPlan insertOrderBeforeDispatch(UUID tenantId, UUID planId, UUID newOrderId) {
+        DispatchPlan plan = dispatchPlanRepository.findByIdAndTenantId(planId, tenantId)
+                .orElseThrow(() -> new AppException(ErrorCode.PLAN_NOT_FOUND));
+        if (plan.getPlanStatus() != PlanStatus.DRAFT && plan.getPlanStatus() != PlanStatus.APPROVED) {
             throw new AppException(ErrorCode.INVALID_PLAN_STATUS);
         }
 
-        Order newOrder = orderRepository.findById(newOrderId)
+        Order newOrder = orderRepository.findByIdAndTenantIdForUpdate(newOrderId, tenantId)
                 .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
-        if (!newOrder.getTenant().getId().equals(plan.getTenant().getId())) {
-            throw new AppException(ErrorCode.ORDER_ACCESS_DENIED);
-        }
         if (!newOrder.canJoinDispatchPlan()) {
             throw new AppException(ErrorCode.INVALID_ORDER_STATUS);
         }
 
         Tenant tenant = plan.getTenant();
-        if (plan.getOrders().size() >= resolveMaxOrdersPerDriver(tenant)) {
+        List<Order> currentOrders = plan.getOrdersInStopOrder();
+        if (currentOrders.size() >= resolveMaxOrdersPerDriver(tenant)) {
             throw new AppException(ErrorCode.PLAN_MAX_ORDERS_EXCEEDED);
         }
-        LocationPoint driverLoc = resolvePlanOrigin(plan, driverLat, driverLng);
+        if (!currentOrders.isEmpty()
+                && !pickupOriginKey(currentOrders.getFirst()).equals(pickupOriginKey(newOrder))) {
+            throw new AppException(ErrorCode.PLAN_PICKUP_MISMATCH);
+        }
 
-        List<RouteStopState> currentStops = buildCurrentStopStates(plan);
-        StopItem newStop = new StopItem(
+        var origin = resolveDepot(tenant, currentOrders.isEmpty() ? List.of(newOrder) : currentOrders);
+        var newStop = new StopItem(
                 newOrder.getId().toString(),
                 newOrder.getRecipientName(),
                 new LocationPoint(newOrder.getDeliveryLat(), newOrder.getDeliveryLng(), newOrder.getDeliveryAddress()),
@@ -1100,60 +1097,26 @@ public class DispatchOrchestrationService {
                 newOrder.getTimeWindowEnd() != null ? newOrder.getTimeWindowEnd().toInstant().toString() : null,
                 (double) newOrder.effectiveServiceDurationMinutes(),
                 resolveOrderPriority(newOrder));
-
-        double timeW = tenant.getOptimizationWeights() != null
-                && tenant.getOptimizationWeights().getTimeWeight() != null
-                        ? tenant.getOptimizationWeights().getTimeWeight()
-                        : 0.5;
-        double costW = tenant.getOptimizationWeights() != null
-                && tenant.getOptimizationWeights().getCostWeight() != null
-                        ? tenant.getOptimizationWeights().getCostWeight()
-                        : 0.5;
-
-        Optional<RouteInsertResponse> insertResOpt = routingEngineClient.optimizeInsert(
-                new RouteInsertRequest(driverLoc, currentStops, newStop, 45.0, timeW, costW));
-
-        if (insertResOpt.isEmpty() || !insertResOpt.get().feasible()) {
-            log.warn("Dynamic insertion of order {} into plan {} is infeasible or failed.", newOrderId, planId);
-            return plan;
-        }
-
-        Instant now = Instant.now();
-        RouteInsertResponse insertRes = insertResOpt.get();
-        applyUpdatedStopSequence(plan, insertRes.orderedStops(), newOrder);
-        synchronizeActivePlanStops(
-                plan,
-                insertRes.orderedStops(),
-                newOrder,
-                insertRes.totalDistanceKm(),
-                insertRes.totalDurationMinutes(),
-                now);
-        plan.setUpdatedAt(now);
+        double[] weights = optimizationWeights(tenant);
+        var insertion = routingEngineClient.optimizeInsert(
+                new RouteInsertRequest(origin, buildCurrentStopStates(plan), newStop, 45.0, weights[0], weights[1]))
+                .filter(RouteInsertResponse::feasible)
+                .orElseThrow(() -> new AppException(ErrorCode.ROUTE_INSERT_NOT_FEASIBLE));
+        applyUpdatedStopSequence(plan, insertion.orderedStops(), newOrder);
+        List<Order> ordered = plan.getOrdersInStopOrder();
+        var measured = measureDraftRoute(plan, ordered);
+        List<String> optimizedIds = plan.getPlanStatus() == PlanStatus.DRAFT
+                ? ordered.stream().map(order -> order.getId().toString()).toList()
+                : List.of();
+        applyMeasuredRoute(plan, ordered, measured, optimizedIds);
 
         OrderStatus previous = newOrder.getStatus();
-        if (plan.getDriverId() != null) {
-            newOrder.setStatus(OrderStatus.IN_TRANSIT);
-            newOrder.setAssignedDriverId(plan.getDriverId());
-            recordStatusChange(newOrder, previous, OrderStatus.IN_TRANSIT, plan.getDriverId(), "SYSTEM",
-                    "Chèn bổ sung vào tuyến đang giao");
-            DeliveryTask task = deliveryExecutionService.assign(newOrder, plan.getDriverId());
-            task.setDispatchPlanId(plan.getId());
-            deliveryTaskRepository.save(task);
-        } else {
-            newOrder.setStatus(OrderStatus.PLANNED);
-            recordStatusChange(newOrder, previous, OrderStatus.PLANNED, null, "SYSTEM",
-                    "Chèn bổ sung vào tuyến điều phối");
-        }
+        newOrder.setStatus(OrderStatus.PLANNED);
+        newOrder.setUpdatedAt(Instant.now());
         orderRepository.save(newOrder);
-        if (newOrder.getStatus() == OrderStatus.IN_TRANSIT) {
-            trackingEmailService.enqueueTrackingEmail(newOrder, TrackingEmailTrigger.ON_DISPATCH);
-        }
-
-        DispatchPlan saved = dispatchPlanRepository.save(plan);
-        publishOutboxEvent(saved, "route.updated");
-        log.info("Order {} dynamically inserted into active plan {} at stopIndex={}",
-                newOrderId, planId, insertRes.insertedStopIndex());
-        return saved;
+        recordStatusChange(newOrder, previous, OrderStatus.PLANNED, null, "SYSTEM",
+                "Chèn đơn vào tuyến trước khi giao tuyến");
+        return dispatchPlanRepository.saveAndFlush(plan);
     }
 
     /**
@@ -1673,17 +1636,25 @@ public class DispatchOrchestrationService {
     }
 
     private void publishOutboxEvent(DispatchPlan plan, String eventType) {
+        publishOutboxEvent(plan, eventType, false);
+    }
+
+    private void publishOutboxEvent(DispatchPlan plan, String eventType, boolean orderAdded) {
+        Map<String, Object> payload = buildPlanEventPayload(plan);
+        if (orderAdded) {
+            payload.put("order_added", true);
+        }
         OutboxEvent event = OutboxEvent.builder()
                 .eventId(UUID.randomUUID())
                 .aggregateType("DispatchPlan")
                 .aggregateId(plan.getId())
                 .eventType(eventType)
-                .payload(buildPlanEventPayload(plan))
+                .payload(payload)
                 .build();
         outboxEventRepository.save(event);
     }
 
-    private Object buildPlanEventPayload(DispatchPlan plan) {
+    private Map<String, Object> buildPlanEventPayload(DispatchPlan plan) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("plan_id", plan.getId().toString());
         payload.put("tenant_id", plan.getTenant().getId().toString());

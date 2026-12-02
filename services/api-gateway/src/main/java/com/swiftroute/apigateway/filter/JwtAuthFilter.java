@@ -87,6 +87,10 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
 
         // Verify và parse JWT
         return jwtVerifier.verify(token)
+                .onErrorResume(e -> {
+                    log.warn("JWT verification failed for path {}: {}", path, e.getMessage());
+                    return writeUnauthorizedResponse(exchange, "Invalid or expired token").then(Mono.empty());
+                })
                 .flatMap(claims -> {
                     String clientTenant = exchange.getRequest().getHeaders().getFirst("X-Tenant-Id");
                     boolean isSystemAdmin = "SYSTEM_ADMIN".equalsIgnoreCase(claims.systemRole());
@@ -158,10 +162,6 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
                     log.debug("JWT verified for user: {}, systemRole: {}, tenantRole: {}, tenant: {}",
                             claims.userId(), claims.systemRole(), claims.tenantRole(), finalTenantId);
                     return chain.filter(exchange.mutate().request(mutatedRequest).build());
-                })
-                .onErrorResume(e -> {
-                    log.warn("JWT verification failed for path {}: {}", path, e.getMessage());
-                    return writeUnauthorizedResponse(exchange, "Invalid or expired token");
                 });
     }
 

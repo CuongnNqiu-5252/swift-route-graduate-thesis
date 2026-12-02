@@ -23,6 +23,7 @@ interface PlanningRun {
   pickup_location_id?: string | null;
   eligible_orders: number;
   plan_ids: string[];
+  plan_codes?: Record<string, string>;
 }
 
 export interface PlanningRunPage {

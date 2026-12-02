@@ -11,7 +11,7 @@ export function WorkspaceCta({ copy, loginLabel }: { copy: LandingCopy['start'];
           <h2 id="start-title" className={styles.startLine}>{copy.title}</h2>
           <p>{copy.lead}</p>
         </div>
-        <div className={styles.dialog} data-ui role="group" aria-labelledby="start-dialog-title">
+        <div className={styles.dialog} role="group" aria-labelledby="start-dialog-title">
           <h3 id="start-dialog-title">{copy.dialogTitle}</h3>
           <ol className={styles.dialogSteps}>
             {copy.steps.map((step) => (

@@ -4,6 +4,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.List;
+import java.util.Map;
+import com.swiftroute.orderservice.entity.TenantCustomField;
 
 import com.swiftroute.orderservice.entity.Order;
 import com.swiftroute.orderservice.entity.enums.OrderPriority;
@@ -16,6 +19,7 @@ import com.swiftroute.orderservice.entity.enums.PackageCategory;
  */
 public record OrderResponse(
         UUID orderId,
+        String orderCode,
         UUID tenantId,
         Integer serviceDurationMinutes,
         String tenantName,
@@ -44,14 +48,22 @@ public record OrderResponse(
         String notes,
         BigDecimal totalAmount,
         UUID assignedDriverId,
+        UUID dispatchPlanId,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        Map<String, Object> customFields,
+        List<TenantCustomField> customFieldDefinitions) {
 
     public static OrderResponse fromEntity(Order order) {
+        return fromEntity(order, List.of());
+    }
+
+    public static OrderResponse fromEntity(Order order, List<TenantCustomField> fields) {
         if (order == null)
             return null;
         return new OrderResponse(
                 order.getId(),
+                order.getOrderCode(),
                 order.getTenant() != null ? order.getTenant().getId() : null,
                 order.effectiveServiceDurationMinutes(),
                 order.getTenant() != null ? order.getTenant().getBusinessName() : null,
@@ -80,7 +92,11 @@ public record OrderResponse(
                 order.getNotes(),
                 order.getTotalAmount(),
                 order.getAssignedDriverId(),
+                order.getPlanId(),
                 order.getCreatedAt(),
-                order.getUpdatedAt());
+                order.getUpdatedAt(),
+                order.getCustomFields(),
+                fields.stream().filter(field -> field.isActive()
+                        || order.getCustomFields().containsKey(field.getId().toString())).toList());
     }
 }

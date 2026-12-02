@@ -17,10 +17,12 @@ class DriverHomeTab extends ConsumerStatefulWidget {
     super.key,
     this.onNavigateToEarnings,
     this.onNavigateToProfile,
+    this.onOpenNotifications,
   });
 
   final VoidCallback? onNavigateToEarnings;
   final VoidCallback? onNavigateToProfile;
+  final VoidCallback? onOpenNotifications;
 
   @override
   ConsumerState<DriverHomeTab> createState() => _DriverHomeTabState();
@@ -49,6 +51,7 @@ class _DriverHomeTabState extends ConsumerState<DriverHomeTab>
     BuildContext context,
     List<DriverNotificationModel> notifications,
   ) {
+    widget.onOpenNotifications?.call();
     final ids = notifications.map((n) => n.id).toSet();
     if (ids.isNotEmpty) {
       ref.read(driverReadNotificationIdsProvider.notifier).markAllRead(ids);

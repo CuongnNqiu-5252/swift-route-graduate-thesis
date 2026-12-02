@@ -1,9 +1,11 @@
 'use client';
 
+import { AuthFrame } from '@/components/auth/auth-frame';
+import styles from '@/components/auth/auth-frame.module.css';
 import { useLocale } from '@/i18n/provider';
 
 import { authRepository } from '@/infrastructure/repositories/auth.repository';
-import { CheckCircle2, LoaderCircle, MailWarning, Route } from 'lucide-react';
+import { CheckCircle2, LoaderCircle, MailWarning } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
@@ -42,7 +44,7 @@ export default function VerifyEmailPage() {
     <Suspense
       fallback={
         <main className="flex min-h-dvh items-center justify-center bg-[#eef1f4]">
-          <LoaderCircle className="animate-spin text-[#17766c]" aria-hidden="true" />
+          <LoaderCircle className="animate-spin text-[var(--swift-brand-primary)]" aria-hidden="true" />
         </main>
       }
     >
@@ -97,45 +99,41 @@ function VerificationContent() {
   const Icon = state === 'checking' ? LoaderCircle : state === 'verified' ? CheckCircle2 : MailWarning;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[#eef1f4] p-4">
-      <section className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-8 text-center sm:p-12">
-        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-slate-950 text-white">
-          <Route size={22} aria-hidden="true" />
-        </div>
+    <AuthFrame>
         <div
-          className={`mx-auto mt-8 flex h-16 w-16 items-center justify-center rounded-full ${state === 'verified'
-              ? 'bg-emerald-50 text-emerald-700'
+          className={`mb-4 flex h-11 w-11 items-center justify-start ${state === 'verified'
+              ? 'text-emerald-700'
               : state === 'invalid'
-                ? 'bg-red-50 text-red-700'
-                : 'bg-teal-50 text-[#17766c]'
+                ? 'text-red-700'
+                : 'text-[var(--swift-brand-primary)]'
             }`}
         >
           <Icon size={30} aria-hidden="true" className={state === 'checking' ? 'animate-spin' : ''} />
         </div>
-        <h1 className="mt-6 text-3xl font-semibold tracking-tight text-slate-950">
+        <h1 id="auth-title" className={styles.title}>
           {state === 'checking'
             ? t('Xác minh email')
             : state === 'verified'
               ? t('Xác minh thành công')
               : t('Chưa thể xác minh')}
         </h1>
-        <p role="status" className="mt-3 text-sm leading-6 text-slate-600">
+        <p role="status" className={styles.lead}>
           {t(message)}
         </p>
         {state === 'verified' && (
           <Link
             href="/login"
-            className="mt-8 inline-flex min-h-11 cursor-pointer items-center rounded-sm bg-[#17766c] px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#136058]"
+            className="mt-8 inline-flex min-h-11 cursor-pointer items-center rounded-sm bg-[var(--swift-brand-primary)] px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[var(--swift-brand-deep)]"
           >
             {t('Đăng nhập và tiếp tục')}
           </Link>
         )}
         {state === 'invalid' && (
           <div className="mt-8 space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
+            <div className="flex flex-col gap-3 sm:flex-row">
               <Link
                 href="/login"
-                className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-sm bg-[#17766c] px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#136058]"
+                className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-sm bg-[var(--swift-brand-primary)] px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[var(--swift-brand-deep)]"
               >
                 {t('Đi đến đăng nhập')}
               </Link>
@@ -151,7 +149,6 @@ function VerificationContent() {
             </p>
           </div>
         )}
-      </section>
-    </main>
+      </AuthFrame>
   );
 }

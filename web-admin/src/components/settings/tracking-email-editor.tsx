@@ -2,8 +2,9 @@
 
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { fieldVariable, type CustomField } from '@/domain/entities/custom-field.entity';
 import { useLocale } from '@/i18n/provider';
 import { Node } from '@tiptap/core';
 import { TableKit } from '@tiptap/extension-table';
@@ -28,8 +29,9 @@ const variableLabels = {
 
 type Variable = keyof typeof variableLabels;
 const variables = Object.keys(variableLabels) as Variable[];
+const customVariable = /^CUSTOM_FIELD_[A-F0-9]{32}$/;
 
-function createVariableNode(label: (variable: Variable) => string) {
+function createVariableNode(label: (variable: string) => string) {
   return Node.create({
     name: 'orderVariable',
     group: 'inline',
@@ -42,25 +44,29 @@ function createVariableNode(label: (variable: Variable) => string) {
       return [{
         tag: 'span[data-variable]',
         getAttrs: (element) => {
-          const variable = element.getAttribute('data-variable') as Variable;
-          return variables.includes(variable) ? { variable } : false;
+          const variable = element.getAttribute('data-variable') ?? '';
+          return variables.includes(variable as Variable) || customVariable.test(variable) ? { variable } : false;
         },
       }];
     },
     renderHTML({ node }) {
-      const variable = node.attrs.variable as Variable;
+      const variable = node.attrs.variable as string;
       return ['span', { 'data-variable': variable }, label(variable)];
     },
   });
 }
 
-export function TrackingEmailEditor({ html, disabled, onChange }: {
+export function TrackingEmailEditor({ html, disabled, onChange, fields }: {
   html: string;
+  fields: CustomField[];
   disabled: boolean;
   onChange: (html: string) => void;
 }) {
   const { t } = useLocale();
-  const variableExtension = useMemo(() => createVariableNode((variable) => t(variableLabels[variable])), [t]);
+  const fieldLabels = useMemo(() => new Map(fields.map((field) => [fieldVariable(field), field.label])), [fields]);
+  const variableExtension = useMemo(() => createVariableNode((variable) =>
+    fieldLabels.get(variable) ?? (customVariable.test(variable) ? t('Trường tùy chỉnh') : t(variableLabels[variable as Variable]))
+  ), [t, fieldLabels]);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -167,7 +173,17 @@ export function TrackingEmailEditor({ html, disabled, onChange }: {
               <Braces size={16} aria-hidden="true" />{t('Chèn biến')}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
+          <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
+            {fields.some((field) => field.active) && <DropdownMenuLabel>{t('Trường tùy chỉnh')}</DropdownMenuLabel>}
+            {fields.filter((field) => field.active).map((field) => (
+              <DropdownMenuItem key={field.id}
+                onSelect={() => editor?.chain().focus().insertContent({
+                  type: 'orderVariable', attrs: { variable: fieldVariable(field) },
+                }).run()}>
+                {field.label}
+              </DropdownMenuItem>
+            ))}
+            {fields.some((field) => field.active) && <DropdownMenuSeparator />}
             {variables.map((variable) => (
               <DropdownMenuItem key={variable}
                 onSelect={() => editor?.chain().focus().insertContent({ type: 'orderVariable', attrs: { variable } }).run()}>

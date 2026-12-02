@@ -122,6 +122,8 @@ services:
       - SPRING_FLYWAY_BASELINE_ON_MIGRATE=${SPRING_FLYWAY_BASELINE_ON_MIGRATE:-false}
       - ORDER_FLYWAY_BASELINE_VERSION=${ORDER_FLYWAY_BASELINE_VERSION:-1}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL
+      - ASSISTANT_TRACE_LOG_LEVEL
       - OPEN_METEO_API_KEY=${OPEN_METEO_API_KEY:-}
       - TENANT_INTERNAL_KEY=${TENANT_INTERNAL_KEY:-}
       - RECIPIENT_DELIVERY_STARTED_ENABLED=${RECIPIENT_DELIVERY_STARTED_ENABLED:-false}
@@ -221,6 +223,9 @@ services:
       - TENANT_INTERNAL_KEY=${TENANT_INTERNAL_KEY:-}
       - ORDER_SERVICE_URL=http://order-service:8082
       - RECIPIENT_DELIVERY_STARTED_ENABLED=${RECIPIENT_DELIVERY_STARTED_ENABLED:-false}
+      - DRIVER_SERVICE_URL=http://driver-service:8083
+      - DRIVER_PUSH_ENABLED=${DRIVER_PUSH_ENABLED:-false}
+      - GOOGLE_APPLICATION_CREDENTIALS=/run/firebase/${FIREBASE_CREDENTIALS_FILENAME:-service-account.json}
       - WEB_APP_URL=${WEB_APP_URL:-http://localhost:3000}
       - CHAT_ALLOWED_ORIGINS=${CHAT_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:4200,http://127.0.0.1:4200}
       - RABBITMQ_HOST=rabbitmq
@@ -232,6 +237,11 @@ services:
       - SMTP_AUTH=${SMTP_AUTH:-true}
       - SMTP_STARTTLS=${SMTP_STARTTLS:-true}
       - SMTP_FROM=${SMTP_FROM:-}
+    volumes:
+      - type: bind
+        source: ${FIREBASE_CREDENTIALS_DIR:-./data/firebase}
+        target: /run/firebase
+        read_only: true
     depends_on:
       postgres:
         condition: service_healthy

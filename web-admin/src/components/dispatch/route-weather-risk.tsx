@@ -63,7 +63,7 @@ export function OperationsWeatherRisks() {
                 : <ul className="divide-y divide-slate-100">
                   {urgent.map((risk) => <li key={risk.plan_id} className="py-3 first:pt-0">
                     <Link href={`/dispatch?plan=${encodeURIComponent(risk.plan_id)}`} className="text-sm font-semibold text-blue-800 underline underline-offset-4">
-                      {t('Mở tuyến')} #{risk.plan_id.slice(0, 8)}
+                      {t('Mở tuyến')} {risk.route_code}
                     </Link>
                     <RouteRainDetails risk={risk} />
                   </li>)}

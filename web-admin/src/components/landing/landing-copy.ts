@@ -21,12 +21,15 @@ const vi = {
     language: 'Ngôn ngữ',
   },
   hero: {
-    title: 'Điều phối đội giao hàng của bạn',
+    title: 'Điều phối giao hàng',
+    imageAlt: 'Nhân viên giao hàng mang kiện hàng trên phố',
     lead: 'Nhập đơn từ Excel, chia tuyến theo giờ giao và tải trọng, theo dõi tài xế và đối soát thu nhập sau ca giao.',
     primary: 'Tạo không gian doanh nghiệp',
-    secondary: 'Xem quy trình',
+    secondary: 'Thử lập tuyến',
   },
   sim: {
+    title: 'Thử lập tuyến',
+    lead: 'Đổi cách chia tuyến, số tài xế hoặc thêm một đơn gấp để xem các điểm giao thay đổi ra sao.',
     groupMode: 'Cách chia tuyến',
     manual: 'Thủ công',
     optimized: 'Tối ưu',
@@ -122,7 +125,7 @@ const vi = {
         { label: 'Số chuyến hoàn tất', value: '6 chuyến', tone: 'ok' },
         { label: 'Quãng đường tính phí', value: '42,5 km' },
         { label: 'Phí cơ bản và khoảng cách', value: '282.000 ₫' },
-        { label: 'Phụ phí khung giờ cao điểm', value: '30.000 ₫' },
+        { label: 'Thưởng kiện hàng nặng', value: '30.000 ₫' },
       ] as FragmentRow[],
       earnings: 'Tổng thu nhập tài xế',
       earningsValue: '312.000 ₫',
@@ -131,13 +134,11 @@ const vi = {
   },
   showcase: {
     title: 'Tình huống điều phối thực tế',
-    previous: 'Mục trước',
-    next: 'Mục sau',
     region: 'Các tình huống điều phối',
     panels: [
       {
         name: 'Vùng giao hàng',
-        summary: 'Khoanh vùng phục vụ trên bản đồ. Đơn nằm ngoài vùng bị chặn trước khi lập kế hoạch.',
+        summary: 'Khoanh vùng phục vụ trên bản đồ. Chọn cảnh báo hoặc chặn tạo đơn ngoài vùng.',
         rows: [
           { label: 'Trong vùng', value: '41 đơn', tone: 'ok' },
           { label: 'Ngoài vùng', value: '3 đơn', tone: 'warn' },
@@ -170,9 +171,9 @@ const vi = {
           { label: 'Phí cơ bản', value: '12.000 ₫' },
           { label: 'Đơn giá mỗi km', value: '3.500 ₫' },
           { label: 'Mức tối thiểu', value: '15.000 ₫' },
-          { label: 'Nhiệm vụ 8,4 km, giờ cao điểm', value: '46.400 ₫', tone: 'ok' },
+          { label: 'Nhiệm vụ 8,4 km, kiện hàng nặng', value: '46.000 ₫', tone: 'ok' },
         ] as FragmentRow[],
-        note: '12.000 + 8,4 x 3.500 + 5.000 phụ phí = 46.400 ₫.',
+        note: '12.000 + 8,4 × 3.500 + 5.000 thưởng, làm tròn thành 46.000 ₫.',
       },
       {
         name: 'Thành viên và điểm lấy hàng',
@@ -288,12 +289,15 @@ const en: LandingCopy = {
     language: 'Language',
   },
   hero: {
-    title: 'Dispatch your own delivery fleet',
+    title: 'Manage your deliveries',
+    imageAlt: 'A courier carrying a parcel on a city street',
     lead: 'Import orders from Excel, split routes by delivery window and load, track drivers and settle earnings after each shift.',
     primary: 'Create your workspace',
-    secondary: 'See the workflow',
+    secondary: 'Try route planning',
   },
   sim: {
+    title: 'Try route planning',
+    lead: 'Change the planning mode or driver count, or add an urgent order to see how the stops move.',
     groupMode: 'Route planning',
     manual: 'Manual',
     optimized: 'Optimized',
@@ -389,7 +393,7 @@ const en: LandingCopy = {
         { label: 'Completed trips', value: '6 trips', tone: 'ok' },
         { label: 'Payable distance', value: '42.5 km' },
         { label: 'Base & distance pay', value: '282,000 ₫' },
-        { label: 'Peak-hour surcharge', value: '30,000 ₫' },
+        { label: 'Heavy-parcel bonus', value: '30,000 ₫' },
       ] as FragmentRow[],
       earnings: 'Total driver earnings',
       earningsValue: '312,000 ₫',
@@ -398,13 +402,11 @@ const en: LandingCopy = {
   },
   showcase: {
     title: 'Dispatch situations, as they happen',
-    previous: 'Previous item',
-    next: 'Next item',
     region: 'Dispatch situations',
     panels: [
       {
         name: 'Delivery zone',
-        summary: 'Draw the service area on the map. Orders outside it are stopped before planning.',
+        summary: 'Set the service area on the map. Choose whether to warn or block orders outside it.',
         rows: [
           { label: 'Inside the zone', value: '41 orders', tone: 'ok' },
           { label: 'Outside the zone', value: '3 orders', tone: 'warn' },
@@ -437,9 +439,9 @@ const en: LandingCopy = {
           { label: 'Base fee', value: '12,000 ₫' },
           { label: 'Rate per km', value: '3,500 ₫' },
           { label: 'Minimum', value: '15,000 ₫' },
-          { label: 'Task of 8.4 km, peak hour', value: '46,400 ₫', tone: 'ok' },
+          { label: 'Task of 8.4 km, heavy parcel', value: '46,000 ₫', tone: 'ok' },
         ] as FragmentRow[],
-        note: '12,000 + 8.4 x 3,500 + 5,000 surcharge = 46,400 ₫.',
+        note: '12,000 + 8.4 × 3,500 + 5,000 bonus, rounded to 46,000 ₫.',
       },
       {
         name: 'Members and pickup points',

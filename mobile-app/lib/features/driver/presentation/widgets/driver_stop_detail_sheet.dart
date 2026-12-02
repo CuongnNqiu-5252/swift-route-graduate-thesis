@@ -10,7 +10,7 @@ import 'package:swiftroute_app/features/driver/presentation/widgets/driver_plan_
 import 'package:swiftroute_app/features/order/data/models/order_model.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-class DriverStopDetailSheet extends StatelessWidget {
+class DriverStopDetailSheet extends ConsumerWidget {
   const DriverStopDetailSheet({
     super.key,
     required this.order,
@@ -34,15 +34,21 @@ class DriverStopDetailSheet extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current =
+        ref.watch(driverRouteWorkProvider).latestFor(order) ?? order;
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.82,
       ),
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          child: _StopDetails(order: order, sequenceNumber: sequenceNumber),
+        child: _TabbedStopDetails(
+          order: current,
+          summary: SingleChildScrollView(
+            key: const PageStorageKey('stop-summary'),
+            child: _StopDetails(order: current, sequenceNumber: sequenceNumber),
+          ),
         ),
       ),
     );
@@ -68,25 +74,166 @@ class DriverStopDetailsScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(current.displayCode)),
       body: SafeArea(
         top: false,
-        child: ListView(
-          children: [
-            SizedBox(
-              height: (MediaQuery.sizeOf(context).height * 0.34).clamp(
-                184.0,
-                340.0,
+        child: _TabbedStopDetails(
+          order: current,
+          summary: ListView(
+            key: const PageStorageKey('stop-summary'),
+            children: [
+              SizedBox(
+                height: (MediaQuery.sizeOf(context).height * 0.34).clamp(
+                  184.0,
+                  340.0,
+                ),
+                child: DriverPlanMap(
+                  stops: [current],
+                  selectedId: current.id,
+                  driverPosition: position,
+                ),
               ),
-              child: DriverPlanMap(
-                stops: [current],
-                selectedId: current.id,
-                driverPosition: position,
-              ),
-            ),
-            _StopDetails(order: current, sequenceNumber: sequenceNumber),
-          ],
+              _StopDetails(order: current, sequenceNumber: sequenceNumber),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+class _TabbedStopDetails extends StatelessWidget {
+  const _TabbedStopDetails({required this.order, required this.summary});
+
+  final OrderModel order;
+  final Widget summary;
+
+  @override
+  Widget build(BuildContext context) {
+    if (order.customFields.isEmpty && order.customFieldDefinitions.isEmpty) {
+      return summary;
+    }
+    final definitions = {
+      for (final item in order.customFieldDefinitions) item.id: item,
+    };
+    final fields = {
+      ...definitions.keys,
+      ...order.customFields.keys,
+    }.toList(growable: false);
+
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        children: [
+          const Material(
+            color: AppColors.card,
+            child: TabBar(
+              tabs: [
+                Tab(child: Text('Thông tin đơn', textAlign: TextAlign.center)),
+                Tab(
+                  child: Text('Trường tùy chỉnh', textAlign: TextAlign.center),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                summary,
+                ListView.builder(
+                  key: const PageStorageKey('stop-custom-fields'),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  itemCount: fields.length,
+                  itemBuilder: (context, index) {
+                    final key = fields[index];
+                    final field = definitions[key];
+                    final value = order.customFields[key];
+                    final label = field?.label ?? key.replaceAll('_', ' ');
+                    if (field?.type == 'IMAGE' &&
+                        value is List &&
+                        value.isNotEmpty) {
+                      return _FieldImages(
+                        label: label,
+                        urls: value.whereType<String>().toList(),
+                      );
+                    }
+                    return _InfoRow(
+                      label: label,
+                      value: field?.displayValue(value) ?? _displayValue(value),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _displayValue(Object? value) => switch (value) {
+    null => '—',
+    true => 'Có',
+    false => 'Không',
+    String text => text.trim().isEmpty ? '—' : text,
+    List<Object?> items =>
+      items.isEmpty ? '—' : items.map(_displayValue).join(', '),
+    _ => value.toString(),
+  };
+}
+
+class _FieldImages extends StatelessWidget {
+  const _FieldImages({required this.label, required this.urls});
+
+  final String label;
+  final List<String> urls;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (index, url) in urls.indexed)
+              InkWell(
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => Dialog.fullscreen(
+                    child: Scaffold(
+                      appBar: AppBar(title: Text(label)),
+                      body: Center(
+                        child: InteractiveViewer(
+                          child: Image.network(
+                            url,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) =>
+                                const Text('Không tải được ảnh'),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                child: Image.network(
+                  url,
+                  width: 76,
+                  height: 76,
+                  fit: BoxFit.cover,
+                  semanticLabel: '$label ${index + 1}',
+                  errorBuilder: (_, _, _) => const SizedBox.square(
+                    dimension: 76,
+                    child: Icon(Icons.broken_image_outlined),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
 }
 
 class _StopDetails extends ConsumerWidget {

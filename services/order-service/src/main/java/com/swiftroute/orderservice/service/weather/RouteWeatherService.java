@@ -24,7 +24,7 @@ public class RouteWeatherService {
 
     public record AffectedStop(UUID orderId, String orderCode, Instant eta, int rainProbability,
             Long bufferMinutes, boolean urgent, Instant forecastFetchedAt) {}
-    public record RouteRisk(UUID planId, List<AffectedStop> stops, int urgentStops) {}
+    public record RouteRisk(UUID planId, String routeCode, List<AffectedStop> stops, int urgentStops) {}
     public record Report(String source, Instant asOf, String period, Instant from, Instant to,
             int rainThreshold, int tightBufferMinutes, int evaluatedStops, int unknownStops,
             int outsidePeriodStops, List<RouteRisk> routes) {}
@@ -40,6 +40,7 @@ public class RouteWeatherService {
                 && stop.eta().isBefore(interval[1]) && validCoordinate(stop)).toList();
         var values = forecasts.forecasts(candidates.stream().map(stop -> RainForecastClient.Point.of(stop.lat(), stop.lng())).toList(), now);
         Map<UUID, List<AffectedStop>> routes = new LinkedHashMap<>();
+        Map<UUID, String> routeCodes = new LinkedHashMap<>();
         int evaluated = 0;
         int unknown = (int) stops.stream().filter(stop -> stop.eta() == null || stop.eta().isBefore(now)
                 || (!validCoordinate(stop) && !stop.eta().isBefore(interval[0]) && stop.eta().isBefore(interval[1]))).count();
@@ -52,13 +53,14 @@ public class RouteWeatherService {
             if (probability < RAIN_THRESHOLD) continue;
             Long buffer = stop.deadline() == null ? null : Math.floorDiv(Duration.between(stop.eta(), stop.deadline()).toSeconds(), 60);
             boolean urgent = buffer != null && buffer <= TIGHT_BUFFER_MINUTES;
+            routeCodes.put(stop.planId(), stop.routeCode());
             routes.computeIfAbsent(stop.planId(), key -> new ArrayList<>()).add(new AffectedStop(stop.orderId(),
                     stop.orderCode(), stop.eta(), probability, buffer, urgent, forecast.fetchedAt()));
         }
         int outside = stops.size() - evaluated - unknown;
         return new Report("Open-Meteo", now, period, interval[0], interval[1], RAIN_THRESHOLD,
                 TIGHT_BUFFER_MINUTES, evaluated, unknown, Math.max(0, outside), routes.entrySet().stream()
-                .map(entry -> new RouteRisk(entry.getKey(), List.copyOf(entry.getValue()),
+                .map(entry -> new RouteRisk(entry.getKey(), routeCodes.get(entry.getKey()), List.copyOf(entry.getValue()),
                         (int) entry.getValue().stream().filter(AffectedStop::urgent).count()))
                 .sorted(Comparator.comparingInt(RouteRisk::urgentStops).reversed()).toList());
     }

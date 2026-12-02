@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
+import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { formatLocale, localeCookie, resolveLocale } from '@/i18n/locale';
@@ -35,20 +36,41 @@ export default async function LandingPage() {
 
       <main>
         <section className={styles.hero} aria-labelledby="landing-title">
-          <div className={styles.heroCopy}>
-            <h1 id="landing-title">{copy.hero.title}</h1>
-            <p>{copy.hero.lead}</p>
-            <div className={styles.heroActions}>
-              <Link className={styles.button} href="/register">
-                {copy.hero.primary} <ArrowRight aria-hidden="true" size={18} />
-              </Link>
-              <a className={styles.textLink} href="#workflow">{copy.hero.secondary}</a>
+          <div className={`${styles.frame} ${styles.heroGrid}`}>
+            <div className={styles.heroCopy}>
+              <h1 id="landing-title">{copy.hero.title}</h1>
+              <p>{copy.hero.lead}</p>
+              <div className={styles.heroActions}>
+                <Link className={styles.button} href="/register">
+                  {copy.hero.primary} <ArrowRight aria-hidden="true" size={18} />
+                </Link>
+                <a className={styles.textLink} href="#route-demo">{copy.hero.secondary}</a>
+              </div>
             </div>
+            <figure className={styles.heroPhoto}>
+              <Image
+                src="/images/landing/parcel-loading.webp"
+                alt={copy.hero.imageAlt}
+                fill
+                preload
+                sizes="(max-width: 900px) 100vw, 58vw"
+              />
+              <figcaption>
+                <a href="https://www.pexels.com/photo/courier-carrying-cardboard-package-6699423/">
+                  Gustavo Fring / Pexels
+                </a>
+              </figcaption>
+            </figure>
           </div>
-          <div className={styles.stageWrap}>
-            <div className={styles.stage}>
-              <HeroDispatchStage copy={copy.sim} intlLocale={formatLocale(locale)} />
+        </section>
+
+        <section className={styles.demo} id="route-demo" aria-labelledby="route-demo-title">
+          <div className={`${styles.frame} ${styles.demoGrid}`}>
+            <div className={styles.demoCopy}>
+              <h2 className={styles.sectionTitle} id="route-demo-title">{copy.sim.title}</h2>
+              <p>{copy.sim.lead}</p>
             </div>
+            <HeroDispatchStage copy={copy.sim} intlLocale={formatLocale(locale)} />
           </div>
         </section>
 

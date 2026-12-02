@@ -25,7 +25,7 @@ public record ReturningOrderResponse(
     public static ReturningOrderResponse from(Order order, String latestReason) {
         return new ReturningOrderResponse(
                 order.getId(),
-                order.getExternalOrderCode(),
+                order.getOrderCode(),
                 order.getStatus(),
                 order.getAssignedDriverId(),
                 order.getRecipientName(),

@@ -17,6 +17,13 @@ import jakarta.persistence.LockModeType;
 
 public interface OrderRepository extends JpaRepository<Order, UUID>, JpaSpecificationExecutor<Order> {
 
+  @Query(value = "SELECT 'DH-' || nextval('order_code_seq')", nativeQuery = true)
+  String nextOrderCode();
+
+  boolean existsByTenantIdAndOrderCode(UUID tenantId, String orderCode);
+
+  List<Order> findAllByTenantIdAndAssignedDriverIdAndIdIn(UUID tenantId, UUID driverId, List<UUID> ids);
+
   @Query("select o.status as status, count(o) as total from Order o where o.tenant.id = :tenantId group by o.status")
   List<StatusCount> countByTenantGroupedByStatus(UUID tenantId);
 
