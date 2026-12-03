@@ -10,6 +10,7 @@ import {
 import { useLocale } from '@/i18n/provider';
 import dynamic from 'next/dynamic';
 import type { DispatchMapEditControls, MapStopTarget } from './dispatch-map-editing';
+import type { MapFocusRequest } from './dispatch-map-focus';
 
 export interface RouteMapProps {
   depot: DispatchDepot | null;
@@ -32,6 +33,7 @@ export interface RouteMapProps {
   editControls?: DispatchMapEditControls;
   dropTarget?: MapStopTarget | null;
   dropCandidatePlanIds?: ReadonlySet<string>;
+  focusRequest?: MapFocusRequest | null;
 }
 
 const DynamicRouteMap = dynamic(() => import('./route-map-inner'), {

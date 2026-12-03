@@ -2,6 +2,7 @@
 
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, TriangleAlert, Undo2 } from 'lucide-react';
+import { AskAiButton, AskAiChip, orderAttachment } from '@/components/dispatch/ask-ai-controls';
 import { Button } from '@/components/ui/button';
 import type { DispatchPlanRecord } from '@/domain/entities/routing.entity';
 import { useLocale } from '@/i18n/provider';
@@ -70,6 +71,10 @@ export function DispatchRouteSequence({
   const [error, setError] = useState('');
   const [previous, setPrevious] = useState<{ ids: string[]; version?: number } | null>(null);
   const selectedIndex = stops.findIndex((stop) => stop.id === selectedId);
+  const selectedStop = selectedIndex >= 0 ? stops[selectedIndex] : undefined;
+  const selectedStopItem = selectedStop && selectedStop.label && selectedStop.label !== '—'
+    ? orderAttachment({ id: selectedStop.id, order_code: selectedStop.label, delivery_address: selectedStop.address }, plan.plan_id)
+    : null;
   const draggedIndex = stops.findIndex((stop) => stop.id === draggedId);
   const editable = Boolean(onReorder && stops.length > 1);
   const canDrag = editable || Boolean(onMoveStop);
@@ -328,18 +333,28 @@ export function DispatchRouteSequence({
         </div>
       )}
       </div>
-      {selectedIndex >= 0 && editable && (
-        <div className="flex items-center gap-1 px-4 pb-1">
-          <Button type="button" size="sm" variant="ghost" className="size-10 px-0"
-            aria-label={t('Dời điểm lên trước')} disabled={isSaving || selectedIndex <= 0}
-            onClick={() => move(selectedIndex, selectedIndex - 1)}><ArrowLeft size={15} aria-hidden="true" /></Button>
-          <Button type="button" size="sm" variant="ghost" className="size-10 px-0"
-            aria-label={t('Dời điểm ra sau')} disabled={isSaving || selectedIndex >= stops.length - 1}
-            onClick={() => move(selectedIndex, selectedIndex + 1)}><ArrowRight size={15} aria-hidden="true" /></Button>
-          {previous && previous.version === plan.version && (
-            <Button type="button" size="sm" variant="ghost" disabled={isSaving} onClick={() => void save(previous.ids, true)}>
-              <Undo2 size={14} aria-hidden="true" />{t('Hoàn tác')}
-            </Button>
+      {selectedIndex >= 0 && (editable || selectedStopItem) && (
+        <div className="flex flex-wrap items-center gap-1.5 px-4 pb-1">
+          {selectedStopItem && (
+            <>
+              <AskAiChip item={selectedStopItem} />
+              <AskAiButton items={selectedStopItem} className="h-7 px-2 text-xs" />
+            </>
+          )}
+          {editable && (
+            <>
+              <Button type="button" size="sm" variant="ghost" className="size-8 cursor-pointer px-0"
+                aria-label={t('Dời điểm lên trước')} disabled={isSaving || selectedIndex <= 0}
+                onClick={() => move(selectedIndex, selectedIndex - 1)}><ArrowLeft size={15} aria-hidden="true" /></Button>
+              <Button type="button" size="sm" variant="ghost" className="size-8 cursor-pointer px-0"
+                aria-label={t('Dời điểm ra sau')} disabled={isSaving || selectedIndex >= stops.length - 1}
+                onClick={() => move(selectedIndex, selectedIndex + 1)}><ArrowRight size={15} aria-hidden="true" /></Button>
+              {previous && previous.version === plan.version && (
+                <Button type="button" size="sm" variant="ghost" className="cursor-pointer" disabled={isSaving} onClick={() => void save(previous.ids, true)}>
+                  <Undo2 size={14} aria-hidden="true" />{t('Hoàn tác')}
+                </Button>
+              )}
+            </>
           )}
         </div>
       )}

@@ -3,18 +3,27 @@
 import type { TrackingSignal } from '@/application/hooks/use-order-live-tracking';
 import { useRoadRoute } from '@/application/hooks/use-road-route';
 import {
+  attachEntityToAssistant,
+  MAX_ASSISTANT_ATTACHMENTS,
+  setAssistantDragState,
+  writeAssistantDragData,
+  type AssistantAttachment,
+} from '@/components/assistant/assistant-dnd';
+import {
   DispatchDepot,
   MapDriverMarker,
   MapOverviewRoute,
   MapPlanHighlight,
 } from '@/domain/entities/routing.entity';
 import { useLocale } from '@/i18n/provider';
-import { MapPinned, Route } from 'lucide-react';
+import { GripVertical, MapPinned, Package, Route } from 'lucide-react';
 import type { GeoJSONSource, MapMouseEvent } from 'maplibre-gl';
 import { AttributionControl, LngLatBounds, Map as MapLibreMap, Marker, NavigationControl, Popup, setWorkerUrl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AskAiButton, AskAiChip, askAiDragProps, orderAttachment, useAskAiCopy } from './ask-ai-controls';
 import { DispatchMapEditing, type DispatchMapEditControls } from './dispatch-map-editing';
+import { useMapFocusCamera } from './dispatch-map-focus';
 import type { RouteMapProps } from './route-map';
 import { RouteMapLayers, TRAFFIC_LAYER_ID } from './route-map-layers';
 import {
@@ -71,6 +80,7 @@ function markerElement(
     color: 'white',
     fontSize: '12px',
     fontWeight: '800',
+    fontVariantNumeric: 'tabular-nums',
     boxShadow: isLiveDriver
       ? '0 0 0 6px rgb(5 150 105 / 26%), 0 6px 18px rgb(15 23 42 / 34%)'
       : '0 6px 18px rgb(15 23 42 / 30%)',
@@ -119,19 +129,131 @@ function animateLngLat(
   return rafId;
 }
 
-function popupContent(title: string, body: string, meta: string) {
+function createPopupSvgIcon(paths: string[], size = 12): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+const SPARKLES_PATHS = [
+  'M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z',
+  'M20 3v4',
+  'M22 5h-4',
+];
+
+const GRIP_PATHS = [
+  'M9 5h.01',
+  'M9 12h.01',
+  'M9 19h.01',
+  'M15 5h.01',
+  'M15 12h.01',
+  'M15 19h.01',
+];
+
+function popupContent(
+  title: string,
+  body: string,
+  meta: string,
+  aiAction?: { item: AssistantAttachment; askLabel: string; dragHint: string },
+) {
   const root = document.createElement('div');
-  root.style.maxWidth = '250px';
+  root.style.maxWidth = '260px';
   const heading = document.createElement('p');
   heading.textContent = title;
-  Object.assign(heading.style, { fontWeight: '750', color: '#0f172a' });
+  Object.assign(heading.style, { fontWeight: '750', color: '#0f172a', fontVariantNumeric: 'tabular-nums' });
   const description = document.createElement('p');
   description.textContent = body;
   Object.assign(description.style, { marginTop: '5px', fontSize: '12px', lineHeight: '18px', color: '#475569' });
   const detail = document.createElement('p');
   detail.textContent = meta;
-  Object.assign(detail.style, { marginTop: '7px', fontSize: '11px', fontWeight: '650', color: '#2563eb' });
+  Object.assign(detail.style, {
+    marginTop: '7px',
+    fontSize: '11px',
+    fontWeight: '650',
+    color: '#1d4ed8',
+    fontVariantNumeric: 'tabular-nums',
+  });
   root.append(heading, description, detail);
+
+  if (aiAction) {
+    const actions = document.createElement('div');
+    Object.assign(actions.style, {
+      marginTop: '8px',
+      paddingTop: '8px',
+      borderTop: '1px solid #e2e8f0',
+      display: 'flex',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: '6px',
+    });
+
+    const chip = document.createElement('span');
+    chip.draggable = true;
+    chip.title = aiAction.dragHint;
+    Object.assign(chip.style, {
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '4px',
+      borderRadius: '6px',
+      border: '1px solid #cbd5e1',
+      background: '#f8fafc',
+      padding: '3px 6px',
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+      fontSize: '11px',
+      fontWeight: '600',
+      fontVariantNumeric: 'tabular-nums',
+      color: '#0f172a',
+      cursor: 'grab',
+      userSelect: 'none',
+    });
+    chip.append(createPopupSvgIcon(GRIP_PATHS, 11), document.createTextNode(aiAction.item.code));
+    chip.addEventListener('pointerdown', (event) => event.stopPropagation());
+    chip.addEventListener('mousedown', (event) => event.stopPropagation());
+    chip.addEventListener('dragstart', (event) => {
+      event.stopPropagation();
+      if (event.dataTransfer) writeAssistantDragData(event.dataTransfer, aiAction.item);
+    });
+    chip.addEventListener('dragend', () => setAssistantDragState(false));
+
+    const askBtn = document.createElement('button');
+    askBtn.type = 'button';
+    Object.assign(askBtn.style, {
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '4px',
+      borderRadius: '6px',
+      border: '1px solid #99f6e4',
+      background: '#f0fdfa',
+      padding: '3px 8px',
+      fontSize: '11px',
+      fontWeight: '600',
+      color: '#115e59',
+      cursor: 'pointer',
+    });
+    askBtn.append(createPopupSvgIcon(SPARKLES_PATHS, 11), document.createTextNode(aiAction.askLabel));
+    askBtn.addEventListener('pointerdown', (event) => event.stopPropagation());
+    askBtn.addEventListener('mousedown', (event) => event.stopPropagation());
+    askBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      attachEntityToAssistant(aiAction.item);
+    });
+
+    actions.append(chip, askBtn);
+    root.append(actions);
+  }
   return root;
 }
 
@@ -150,6 +272,7 @@ interface OverviewRoadLineProps {
   editControls?: DispatchMapEditControls;
   dropTarget?: boolean;
   dropCandidate?: boolean;
+  askCopy: { ask: string; dragHint: string };
 }
 
 function OverviewRoadLine({
@@ -166,6 +289,7 @@ function OverviewRoadLine({
   editControls,
   dropTarget = false,
   dropCandidate = false,
+  askCopy,
 }: OverviewRoadLineProps) {
   const points = useMemo(
     () =>
@@ -227,6 +351,13 @@ function OverviewRoadLine({
       element.addEventListener('mouseleave', () => {
         onHoverRef.current?.(null);
       });
+      const aiAction = stop.order?.order_code
+        ? {
+            item: orderAttachment(stop.order, route.id),
+            askLabel: askCopy.ask,
+            dragHint: askCopy.dragHint,
+          }
+        : undefined;
       return new Marker({ element })
         .setLngLat([stop.location.lng, stop.location.lat])
         .setPopup(
@@ -240,6 +371,7 @@ function OverviewRoadLine({
               ]
                 .filter(Boolean)
                 .join(' · ') || 'Điểm giao hàng',
+              aiAction,
             ),
           ),
         )
@@ -250,7 +382,7 @@ function OverviewRoadLine({
       markers.forEach((marker) => marker.remove());
       stopMarkers.current = [];
     };
-  }, [map, route, showDeliveryStops]);
+  }, [askCopy.ask, askCopy.dragHint, map, route, showDeliveryStops]);
 
   useEffect(() => {
     stopMarkers.current.forEach((marker, index) => {
@@ -503,8 +635,10 @@ export default function RouteMapInner({
   editControls,
   dropTarget,
   dropCandidatePlanIds,
+  focusRequest,
 }: RouteMapProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const askCopy = useAskAiCopy();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<Marker[]>([]);
@@ -734,6 +868,8 @@ export default function RouteMapInner({
     return () => { map.off('load', frame); };
   }, [depot, depots, filterKey, overviewRoutes, selectedOverviewRouteId, showPlanDetails, t]);
 
+  useMapFocusCamera(readyMap, focusRequest, overviewRoutes, Boolean(selectedOverviewRouteId) && showPlanDetails);
+
   // Smooth real-time driver marker update (runs every second on SSE location_update)
   useEffect(() => {
     const map = mapRef.current;
@@ -850,9 +986,75 @@ export default function RouteMapInner({
     }
   }, [fleetDrivers, hasMapOrigin, t]);
 
+  const [lingeringHighlight, setLingeringHighlight] = useState<MapPlanHighlight | null>(null);
+  const cardHoveredRef = useRef(false);
+  const lingerTimerRef = useRef<number | null>(null);
+
+  const clearLingerTimer = useCallback(() => {
+    if (lingerTimerRef.current !== null) {
+      window.clearTimeout(lingerTimerRef.current);
+      lingerTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearLingerTimer(), [clearLingerTimer]);
+
+  const handleMapHover = useCallback(
+    (next: MapPlanHighlight | null) => {
+      onHoverOverviewPlan?.(next);
+      clearLingerTimer();
+      if (next) {
+        setLingeringHighlight(next);
+      } else if (!cardHoveredRef.current) {
+        lingerTimerRef.current = window.setTimeout(() => setLingeringHighlight(null), 2600);
+      }
+    },
+    [clearLingerTimer, onHoverOverviewPlan],
+  );
+
   const selectedOverviewRoute = selectedOverviewRouteId
     ? overviewRoutes.find((item) => item.id === selectedOverviewRouteId)
     : undefined;
+
+  const effectiveHighlight = highlightedPlan
+    ?? (lingeringHighlight && overviewRoutes.some((item) => item.id === lingeringHighlight.planId) ? lingeringHighlight : null);
+  const activeRoute = (effectiveHighlight?.planId
+    ? overviewRoutes.find((item) => item.id === effectiveHighlight.planId)
+    : undefined) ?? selectedOverviewRoute;
+
+  const activeRouteAttachment = useMemo<AssistantAttachment | null>(
+    () =>
+      activeRoute
+        ? {
+            type: 'route',
+            id: activeRoute.id,
+            code: activeRoute.label,
+            label: `${activeRoute.stops.length} ${t('điểm giao')}${activeRoute.driverName ? ` · ${activeRoute.driverName}` : ''}`,
+            plan_id: activeRoute.id,
+          }
+        : null,
+    [activeRoute, t],
+  );
+
+  const selectedStopAttachments = useMemo<AssistantAttachment[]>(() => {
+    if (!editControls || editControls.selectedIds.size === 0) return [];
+    const items: AssistantAttachment[] = [];
+    for (const route of overviewRoutes) {
+      for (const stop of route.stops) {
+        if (editControls.selectedIds.has(stop.id) && stop.order?.order_code) {
+          items.push(orderAttachment(stop.order, route.id));
+          if (items.length >= MAX_ASSISTANT_ATTACHMENTS) return items;
+        }
+      }
+    }
+    return items;
+  }, [editControls, overviewRoutes]);
+
+  const activeStopAttachment = useMemo<AssistantAttachment | null>(() => {
+    if (!effectiveHighlight?.stopId || !activeRoute) return null;
+    const stop = activeRoute.stops.find((item) => item.id === effectiveHighlight.stopId);
+    return stop?.order?.order_code ? orderAttachment(stop.order, activeRoute.id) : null;
+  }, [activeRoute, effectiveHighlight]);
   const layerStops = useMemo(
     () => selectedOverviewRoute?.stops.map((stop) => stop.location) ?? [],
     [selectedOverviewRoute],
@@ -902,22 +1104,73 @@ export default function RouteMapInner({
         isPlansOpen ? 'translate-y-2 opacity-0' : 'translate-y-0 opacity-100'
       }`}
     >
-      <div className="min-w-0 max-w-lg rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-2 text-slate-950 shadow-lg backdrop-blur-md">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <Route className="shrink-0 text-[#17766c]" size={16} />
+      <div
+        onPointerEnter={() => {
+          cardHoveredRef.current = true;
+          clearLingerTimer();
+        }}
+        onPointerLeave={() => {
+          cardHoveredRef.current = false;
+          if (!highlightedPlan) {
+            clearLingerTimer();
+            lingerTimerRef.current = window.setTimeout(() => setLingeringHighlight(null), 800);
+          }
+        }}
+        className={`${isPlansOpen ? 'pointer-events-none' : 'pointer-events-auto'} min-w-0 max-w-xl rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-2 text-slate-950 shadow-lg backdrop-blur-md`}
+      >
+        <div className="flex items-center gap-2 text-sm font-semibold tabular-nums">
+          <Route className="shrink-0 text-[#17766c]" size={16} aria-hidden="true" />
           {selectedOverviewRoute
             ? `${selectedOverviewRoute.label} · ${selectedOverviewRoute.stops.length} ${t('điểm giao')}`
             : isOverviewMode
               ? `${overviewRoutes.length} ${t('kế hoạch đang hiển thị')}`
               : noMatchingRoutes ? t('Không có tuyến phù hợp với bộ lọc.') : t('Theo dõi đội xe trực tiếp')}
         </div>
-        <p className="mt-1 text-xs leading-5 text-slate-600">
+        <p className="mt-1 text-xs leading-5 tabular-nums text-slate-600">
           {selectedOverviewRoute
             ? `${selectedOverviewRoute.driverName ? `${selectedOverviewRoute.driverName} · ` : ''}${t('Bấm vào tuyến khác để chuyển hoặc Đóng để xem tất cả')}`
             : isOverviewMode
               ? `${totalOverviewStops} ${t('điểm giao')}${fleetDrivers.length > 0 ? ` · ${fleetDrivers.length} ${t('tài xế trực tuyến')}` : ''} · ${t('Bấm vào tuyến để xem chi tiết')}`
               : noMatchingRoutes ? t('Đổi hoặc xóa bộ lọc để xem tuyến.') : `${fleetDrivers.length} ${t('tài xế đang trực tuyến')}`}
         </p>
+        {(activeRouteAttachment || selectedStopAttachments.length > 0 || activeStopAttachment) && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-slate-200/80 pt-2">
+            {activeRouteAttachment && (
+              <div className="inline-flex min-w-0 items-center gap-1">
+                <AskAiChip item={activeRouteAttachment} />
+                <AskAiButton items={activeRouteAttachment} className="h-6 px-2 text-[11px]" />
+              </div>
+            )}
+            {selectedStopAttachments.length > 1 ? (
+              <div className="inline-flex min-w-0 items-center gap-1">
+                <span
+                  {...askAiDragProps(selectedStopAttachments)}
+                  title={askCopy.dragHint}
+                  className="inline-flex min-w-0 cursor-grab select-none items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-slate-950 transition-colors duration-150 hover:border-slate-300 hover:bg-slate-50 active:cursor-grabbing motion-reduce:transition-none"
+                >
+                  <GripVertical size={12} className="shrink-0 text-slate-500" aria-hidden="true" />
+                  <Package size={12} className="shrink-0 text-slate-500" aria-hidden="true" />
+                  <span className="truncate">
+                    {locale === 'en'
+                      ? `${selectedStopAttachments.length} orders (${selectedStopAttachments.slice(0, 2).map((i) => i.code).join(', ')}${selectedStopAttachments.length > 2 ? '…' : ''})`
+                      : `${selectedStopAttachments.length} đơn (${selectedStopAttachments.slice(0, 2).map((i) => i.code).join(', ')}${selectedStopAttachments.length > 2 ? '…' : ''})`}
+                  </span>
+                </span>
+                <AskAiButton items={selectedStopAttachments} className="h-6 px-2 text-[11px]" />
+              </div>
+            ) : selectedStopAttachments.length === 1 ? (
+              <div className="inline-flex min-w-0 items-center gap-1">
+                <AskAiChip item={selectedStopAttachments[0]} />
+                <AskAiButton items={selectedStopAttachments[0]} className="h-6 px-2 text-[11px]" />
+              </div>
+            ) : activeStopAttachment ? (
+              <div className="inline-flex min-w-0 items-center gap-1">
+                <AskAiChip item={activeStopAttachment} />
+                <AskAiButton items={activeStopAttachment} className="h-6 px-2 text-[11px]" />
+              </div>
+            ) : null}
+          </div>
+        )}
       </div>
       {readyMap && <RouteMapLayers
         map={readyMap}
@@ -946,8 +1199,9 @@ export default function RouteMapInner({
         editControls={editControls}
         dropTarget={dropTarget?.planId === overviewRoute.id}
         dropCandidate={dropCandidatePlanIds?.has(overviewRoute.id)}
+        askCopy={askCopy}
         onSelect={onSelectOverviewRoute}
-        onHover={onHoverOverviewPlan}
+        onHover={handleMapHover}
       />
     ))}
     {readyMap && editControls && <DispatchMapEditing map={readyMap} styleVersion={styleVersion} routes={overviewRoutes} controls={editControls} />}

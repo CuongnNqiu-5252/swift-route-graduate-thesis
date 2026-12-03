@@ -3,6 +3,14 @@
 import { clockMinutes, dispatchDay, formatClockMinute, getPlanStartTime } from '@/application/dispatch-plan-clock';
 import { readPlanStopTimings } from '@/application/dispatch-route-snapshot';
 import { useRouteWeather } from '@/application/use-route-weather';
+import { attachEntityToAssistant } from '@/components/assistant/assistant-dnd';
+import {
+  AskAiButton,
+  askAiDragProps,
+  orderAttachment,
+  routeAttachment,
+  useAskAiCopy,
+} from '@/components/dispatch/ask-ai-controls';
 import { DispatchRouteSequence } from '@/components/dispatch/dispatch-route-sequence';
 import { PlanStatusBadge } from '@/components/dispatch/plan-status-badge';
 import { Button } from '@/components/ui/button';
@@ -18,7 +26,7 @@ import type { Order } from '@/domain/entities/order.entity';
 import type { DispatchPlanRecord, MapPlanHighlight } from '@/domain/entities/routing.entity';
 import { useLocale } from '@/i18n/provider';
 import { formatVNDate } from '@/lib/utils';
-import { Check, Clock, Package, Play, Truck, UserPlus } from 'lucide-react';
+import { Check, Clock, GripVertical, Package, Play, Sparkles, Truck, UserPlus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { RouteRainDetails } from './route-weather-risk';
 
@@ -62,7 +70,8 @@ export function PlanApprovalPanel({
   selectedStopIds, onToggleStop, dropTargetPlanId, onDragTarget, canDropOn, mapEditPending,
   editablePlanIds, dropCandidatePlanIds, onMoveMapSelection,
 }: PlanApprovalPanelProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const askCopy = useAskAiCopy();
   const weather = useRouteWeather([
     ...plans.map((plan) => `${plan.plan_id}:${plan.version}:${plan.plan_status}`),
     ...orders.map((order) => `${order.id}:${order.status}`),
@@ -134,6 +143,50 @@ export function PlanApprovalPanel({
 
   return (
     <div className="flex h-full min-w-0 flex-col">
+      {eligibleOrders.length > 0 && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 bg-slate-50/90 px-3 py-1.5">
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-700">
+            <Package size={13} className="shrink-0 text-slate-600" aria-hidden="true" />
+            <span>{locale === 'en' ? 'Waiting orders' : 'Đơn chờ lập tuyến'}</span>
+            <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-800">
+              {eligibleOrders.length}
+            </span>
+          </span>
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+            {eligibleOrders.map((order) => {
+              const item = orderAttachment(order);
+              return (
+                <div
+                  key={order.id}
+                  className="inline-flex shrink-0 items-center rounded-md border border-slate-200 bg-white shadow-2xs"
+                >
+                  <span
+                    {...askAiDragProps(item)}
+                    title={[order.delivery_address, askCopy.dragHint].filter(Boolean).join(' · ')}
+                    className="inline-flex cursor-grab select-none items-center gap-1 rounded-l-md px-2 py-1 font-mono text-xs font-semibold tabular-nums text-slate-950 transition-colors duration-150 hover:bg-slate-50 active:cursor-grabbing motion-reduce:transition-none"
+                  >
+                    <GripVertical size={11} className="shrink-0 text-slate-500" aria-hidden="true" />
+                    <span>{order.order_code}</span>
+                  </span>
+                  <button
+                    type="button"
+                    title={`${askCopy.ask} · ${order.order_code}`}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      attachEntityToAssistant(item);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-r-md border-l border-slate-200 bg-teal-50/80 px-1.5 py-1 text-[11px] font-medium text-teal-800 transition-colors duration-150 hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 motion-reduce:transition-none"
+                  >
+                    <Sparkles size={11} aria-hidden="true" />
+                    <span>{askCopy.ask}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {rows.length === 0 ? (
         <p className="px-4 py-8 text-center text-sm text-slate-600" role="status">
           {t(isLoading ? 'Đang tải kế hoạch…' : 'Chưa có kế hoạch điều phối nào.')}
@@ -173,6 +226,10 @@ export function PlanApprovalPanel({
               const etaLabel = arrivalMinute === undefined ? '—' : formatClockMinute(arrivalMinute);
               const assignableDrivers = drivers.filter((item) => item.onboarding_status === 'ACTIVE' && (item.user_id || item.id));
               const driverChoices = assignableDrivers.length > 0 ? assignableDrivers : drivers.filter((item) => Boolean(item.user_id || item.id));
+              const routeItem = {
+                ...routeAttachment(plan, t('Tuyến')),
+                label: `${plan.order_count} ${t('điểm giao')}${driver?.name ? ` · ${driver.name}` : ''}`,
+              };
               return (
                 <section key={id} id={`dispatch-plan-${id}`} aria-label={`${t('Kế hoạch')} ${plan.route_code ?? ''}`}
                   data-dispatch-drop-plan={canMove ? id : undefined}
@@ -194,17 +251,32 @@ export function PlanApprovalPanel({
                       style={{ backgroundColor: color }}
                     />
 
-                    {/* Row 1: Plan ID + Status Badge */}
-                    <div className="flex min-w-0 items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        aria-pressed={selected}
-                        className="shrink-0 cursor-pointer font-mono text-sm font-semibold text-slate-950 underline-offset-4 hover:underline"
-                        onClick={() => onSelectPlan(selected ? null : id)}
-                      >
-                        {plan.route_code || t('Tuyến')}
-                      </button>
-                      <PlanStatusBadge status={plan.plan_status} />
+                    {/* Row 1: Plan ID + AI Controls + Status Badge */}
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="inline-flex min-w-0 items-center gap-0.5">
+                        <span
+                          {...askAiDragProps(routeItem)}
+                          title={askCopy.dragHint}
+                          aria-hidden="true"
+                          className="inline-flex size-6 shrink-0 cursor-grab items-center justify-center rounded text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-800 active:cursor-grabbing"
+                        >
+                          <GripVertical size={13} />
+                        </span>
+                        <button
+                          type="button"
+                          {...askAiDragProps(routeItem)}
+                          aria-pressed={selected}
+                          title={askCopy.dragHint}
+                          className="shrink-0 cursor-pointer font-mono text-sm font-semibold tabular-nums text-slate-950 underline-offset-4 hover:underline"
+                          onClick={() => onSelectPlan(selected ? null : id)}
+                        >
+                          {plan.route_code || t('Tuyến')}
+                        </button>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <AskAiButton items={routeItem} className="h-6 px-1.5 text-[11px]" />
+                        <PlanStatusBadge status={plan.plan_status} />
+                      </div>
                     </div>
 
                     {/* Row 2: Metrics */}
@@ -217,7 +289,7 @@ export function PlanApprovalPanel({
                       )}
                     </div>
 
-                    {lateStops > 0 && <p className="mt-1 text-xs font-semibold text-amber-800">{t('Điểm dự kiến trễ')} · {lateStops}</p>}
+                    {lateStops > 0 && <p className="mt-1 text-xs font-semibold tabular-nums text-amber-800">{t('Điểm dự kiến trễ')} · {lateStops}</p>}
                     {weather.data?.routes.filter((risk) => risk.plan_id === id).map((risk) => (
                       <RouteRainDetails key={id} risk={risk} onSelect={() => onSelectPlan(id)} />
                     ))}
@@ -300,7 +372,7 @@ export function PlanApprovalPanel({
                               className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-sm border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <UserPlus size={12} aria-hidden="true" />
-                              <span>{t('Chèn đơn')} ({eligibleOrders.length})</span>
+                              <span className="tabular-nums">{t('Chèn đơn')} ({eligibleOrders.length})</span>
                             </button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="start">
@@ -311,8 +383,8 @@ export function PlanApprovalPanel({
                                 onSelect={() => void runAction(id, () => onInsertOrderIntoPlan(id, order.id))}
                               >
                                 <div className="min-w-0 flex-1">
-                                  <p className="font-mono text-xs font-semibold text-slate-900">{order.order_code}</p>
-                                  <p className="truncate text-xs text-slate-500">{order.delivery_address}</p>
+                                  <p className="font-mono text-xs font-semibold tabular-nums text-slate-900">{order.order_code}</p>
+                                  <p className="truncate text-xs text-slate-600">{order.delivery_address}</p>
                                 </div>
                               </DropdownMenuItem>
                             ))}

@@ -13,7 +13,24 @@ import { useFleetLiveTracking } from '@/application/hooks/use-fleet-live-trackin
 import { useOrders } from '@/application/hooks/use-orders';
 import { usePlanLiveTracking } from '@/application/hooks/use-plan-live-tracking';
 import { AccessDeniedNotice } from '@/components/auth/permission-guard';
+import {
+  MAX_ASSISTANT_ATTACHMENTS,
+  type AssistantAttachment,
+  type AssistantFocusTarget,
+} from '@/components/assistant/assistant-dnd';
+import {
+  AskAiButton,
+  AskAiChip,
+  askAiDragProps,
+  orderAttachment,
+  useAskAiCopy,
+} from '@/components/dispatch/ask-ai-controls';
 import type { MapDraggedOrders, MapStopDrop, MapStopTarget } from '@/components/dispatch/dispatch-map-editing';
+import {
+  resolveFocusTarget,
+  useAssistantMapFocus,
+  type MapFocusRequest,
+} from '@/components/dispatch/dispatch-map-focus';
 import { DispatchStopTimeline } from '@/components/dispatch/dispatch-stop-timeline';
 import { PlanApprovalPanel } from '@/components/dispatch/plan-approval-panel';
 import { ResizableDispatchPanel } from '@/components/dispatch/resizable-dispatch-panel';
@@ -37,7 +54,7 @@ import { pickupLocationRepository } from '@/infrastructure/repositories/pickup-l
 import { tenantSettingsRepository } from '@/infrastructure/repositories/tenant-settings.repository';
 import { ApiError } from '@/lib/api';
 import * as Tabs from '@radix-ui/react-tabs';
-import { ChevronDown, ClipboardList, Pentagon, Play, RefreshCw, Undo2, X } from 'lucide-react';
+import { ChevronDown, ClipboardList, GripVertical, Package, Pentagon, Play, RefreshCw, Undo2, X } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -89,6 +106,7 @@ export default function DispatchPage() {
 
 function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boolean; canExecute: boolean }) {
   const { locale, t } = useLocale();
+  const askCopy = useAskAiCopy();
   const searchParams = useSearchParams();
   const activeTab = canReadOrders && searchParams.get('tab') === 'orders' ? 'orders' : 'routes';
   const { orders, isLoading: isLoadingOrders, refetch: fetchOrdersForMap } = useOrders();
@@ -113,6 +131,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
   const [orderPageRevision, setOrderPageRevision] = useState(0);
   const isPlansOpen = isPlanningPanelOpen || activeTab === 'orders';
   const [highlightedPlan, setHighlightedPlan] = useState<MapPlanHighlight | null>(null);
+  const [focusRequest, setFocusRequest] = useState<MapFocusRequest | null>(null);
   const [mapFilters, setMapFilters] = useState(EMPTY_DISPATCH_MAP_FILTERS);
   const [showDeliveryStops, setShowDeliveryStops] = useState(true);
   const [linkedPlanId, setLinkedPlanId] = useState<string | null>(null);
@@ -307,6 +326,63 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
     window.addEventListener('swiftroute:assistant-open-plan', openPlan);
     return () => window.removeEventListener('swiftroute:assistant-open-plan', openPlan);
   }, [loadPlans, plans, refetchOrders]);
+
+  const applyFocusTarget = useCallback(
+    (target: AssistantFocusTarget, planList: DispatchPlanRecord[], orderList: Order[]): boolean => {
+      const resolution = resolveFocusTarget(target, planList, orderList);
+      if (resolution.status === 'found') {
+        setMapFilters(EMPTY_DISPATCH_MAP_FILTERS);
+        if (resolution.stopId) setShowDeliveryStops(true);
+        setDispatchTab('routes');
+        setIsPlanningPanelOpen(false);
+        setLinkedPlanId(resolution.planId);
+        setSelectedPlanId(resolution.planId);
+        setHighlightedPlan({ planId: resolution.planId, stopId: resolution.stopId });
+        setFocusRequest((current) => ({
+          nonce: (current?.nonce ?? 0) + 1,
+          routeId: resolution.planId,
+          point: resolution.point,
+        }));
+        return true;
+      }
+      if (resolution.status === 'unassigned') {
+        setDispatchTab('routes');
+        setIsPlanningPanelOpen(false);
+        setSelectedPlanId(null);
+        setHighlightedPlan(null);
+        setFocusRequest((current) => ({
+          nonce: (current?.nonce ?? 0) + 1,
+          point: resolution.point,
+          label: resolution.order.order_code,
+        }));
+        toast.info(
+          locale === 'en'
+            ? `Order ${resolution.order.order_code} is waiting for route assignment — located on map.`
+            : `Đơn ${resolution.order.order_code} đang chờ lập tuyến — đã định vị trên bản đồ.`,
+        );
+        return true;
+      }
+      return false;
+    },
+    [locale],
+  );
+
+  const handleAssistantFocus = useCallback(
+    (target: AssistantFocusTarget) => {
+      if (!target || applyFocusTarget(target, plans, orders)) return;
+      void Promise.all([loadPlans(), refetchOrders()]).then(([freshPlans]) => {
+        if (freshPlans && applyFocusTarget(target, freshPlans, orders)) return;
+        toast.info(
+          locale === 'en'
+            ? 'Could not locate this item on active dispatch routes.'
+            : 'Không tìm thấy mục này trên các tuyến điều phối đang hoạt động.',
+        );
+      });
+    },
+    [applyFocusTarget, loadPlans, locale, orders, plans, refetchOrders],
+  );
+
+  useAssistantMapFocus(!isLoadingPlans && !isLoadingOrders, handleAssistantFocus);
 
   useEffect(() => {
     let active = true;
@@ -633,6 +709,18 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
     ? route.stops.filter((stop) => stopPlanIds.get(stop.id) === route.id).map((stop) => stop.id) : [])),
     [editablePlanIds, mapRoutes, stopPlanIds]);
   const selectedMapStops = useMemo(() => new Set([...mapStopIds].filter((id) => editableStopIds.has(id))), [editableStopIds, mapStopIds]);
+  const selectedMapStopAttachments = useMemo<AssistantAttachment[]>(() => {
+    if (selectedMapStops.size === 0) return [];
+    const ordersById = new Map(orders.map((order) => [order.id, order]));
+    const items: AssistantAttachment[] = [];
+    for (const stopId of selectedMapStops) {
+      const order = ordersById.get(stopId);
+      if (!order?.order_code) continue;
+      items.push(orderAttachment(order, stopPlanIds.get(stopId)));
+      if (items.length >= MAX_ASSISTANT_ATTACHMENTS) break;
+    }
+    return items;
+  }, [orders, selectedMapStops, stopPlanIds]);
   const selectedMapSources = new Set([...selectedMapStops].map((id) => stopPlanIds.get(id)));
   const selectedMapSource = selectedMapSources.size === 1 ? [...selectedMapSources][0] : undefined;
   const noEditableStopsOnMap = !overviewRoutes.some((route) => route.stops.some((stop) => editableStopIds.has(stop.id)));
@@ -901,12 +989,34 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
                 <span className="order-last basis-full text-xs text-slate-600 sm:order-none sm:basis-auto">{t('Thả sang tuyến khác để chuyển đơn. Thả lên điểm trong cùng tuyến để đổi chỗ.')}</span>
               )}
               {pendingMapEdit ? <>
-                <Button type="button" size="sm" variant="ghost" className="min-h-9 gap-1.5" disabled={editingPlanId !== null}
+                <Button type="button" size="sm" variant="ghost" className="min-h-9 cursor-pointer gap-1.5" disabled={editingPlanId !== null}
                   onClick={() => setPendingMapEdit(null)}><Undo2 size={14} aria-hidden="true" />{t('Hoàn tác')}</Button>
-                <Button type="button" size="sm" className="min-h-9" isLoading={editingPlanId !== null}
+                <Button type="button" size="sm" className="min-h-9 cursor-pointer" isLoading={editingPlanId !== null}
                   onClick={() => void saveMapEdit()}>{t('Lưu thay đổi')}</Button>
-              </> : !drawingPolygon && <Button type="button" size="sm" variant="ghost" className="min-h-9 gap-1"
-                onClick={() => setMapStopIds(new Set())}><X size={14} aria-hidden="true" />{t('Bỏ chọn')}</Button>}
+              </> : !drawingPolygon && <>
+                {selectedMapStopAttachments.length === 1 && (
+                  <>
+                    <AskAiChip item={selectedMapStopAttachments[0]} />
+                    <AskAiButton items={selectedMapStopAttachments[0]} className="h-7 px-2" />
+                  </>
+                )}
+                {selectedMapStopAttachments.length > 1 && (
+                  <>
+                    <span
+                      {...askAiDragProps(selectedMapStopAttachments)}
+                      title={askCopy.dragHint}
+                      className="inline-flex cursor-grab select-none items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-slate-950 hover:bg-slate-100 active:cursor-grabbing"
+                    >
+                      <GripVertical size={12} className="shrink-0 text-slate-500" aria-hidden="true" />
+                      <Package size={12} className="shrink-0 text-slate-500" aria-hidden="true" />
+                      <span>{selectedMapStopAttachments.map((item) => item.code).join(', ')}</span>
+                    </span>
+                    <AskAiButton items={selectedMapStopAttachments} className="h-7 px-2" />
+                  </>
+                )}
+                <Button type="button" size="sm" variant="ghost" className="min-h-9 cursor-pointer gap-1"
+                  onClick={() => setMapStopIds(new Set())}><X size={14} aria-hidden="true" />{t('Bỏ chọn')}</Button>
+              </>}
             </div>
           )}
         </div>
@@ -930,6 +1040,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
             isPlansOpen={isPlansOpen}
             dropTarget={dropTarget}
             dropCandidatePlanIds={mapDrag ? dropCandidatePlanIds : undefined}
+            focusRequest={focusRequest}
             editControls={canExecute ? {
               drawing: drawingPolygon,
               selectedIds: selectedMapStops,

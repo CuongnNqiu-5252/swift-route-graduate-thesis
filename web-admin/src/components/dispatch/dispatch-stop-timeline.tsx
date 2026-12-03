@@ -2,6 +2,7 @@
 
 import { getPlanStartTime } from '@/application/dispatch-plan-clock';
 import { readPlanStopTimings } from '@/application/dispatch-route-snapshot';
+import { AskAiButton, AskAiChip, orderAttachment, routeAttachment } from '@/components/dispatch/ask-ai-controls';
 import { PlanStatusBadge } from '@/components/dispatch/plan-status-badge';
 import { Button } from '@/components/ui/button';
 import { Driver } from '@/domain/entities/driver.entity';
@@ -10,7 +11,7 @@ import { DispatchDepot, DispatchPlanRecord, OptimizationStop } from '@/domain/en
 import { useLocale } from '@/i18n/provider';
 import { formatVNDate } from '@/lib/utils';
 import { Clock, MapPin, Package, Route, UserRound, Warehouse, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 interface DispatchStopTimelineProps {
   plan: DispatchPlanRecord;
@@ -62,6 +63,21 @@ export function DispatchStopTimeline({
 
   const ordersById = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders]);
   const waypointTimings = useMemo(() => readPlanStopTimings(plan), [plan]);
+  const listRef = useRef<HTMLOListElement>(null);
+
+  const routeItem = useMemo(
+    () => ({
+      ...routeAttachment(plan, t('Tuyến')),
+      label: `${stops.length} ${t('điểm giao')}${driver?.name ? ` · ${driver.name}` : ''}`,
+    }),
+    [driver, plan, stops.length, t],
+  );
+
+  useEffect(() => {
+    if (!highlightedStopId || !listRef.current) return;
+    const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(highlightedStopId) : highlightedStopId;
+    listRef.current.querySelector<HTMLElement>(`[data-timeline-stop="${escaped}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [highlightedStopId]);
 
   const departureMs = getPlanStartTime(plan, now) ?? null;
 
@@ -74,27 +90,31 @@ export function DispatchStopTimeline({
       className="pointer-events-auto absolute bottom-3 right-2 top-3 z-30 flex w-[23rem] max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl shadow-slate-900/15 backdrop-blur-md transition-all duration-200 sm:right-14"
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-3 sm:px-4">
-        <div className="min-w-0 space-y-1.5">
-          <div className="flex items-center gap-2">
+      <div className="flex items-start justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-3 sm:px-4">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex min-w-0 items-center gap-2">
             <span
               className="size-2.5 shrink-0 rounded-full"
               style={{ backgroundColor: routeColor }}
               aria-hidden="true"
             />
-            <h2 className="truncate font-mono text-sm font-semibold text-slate-950">
-              {t('Kế hoạch')} {plan.route_code ?? ''}
+            <h2 className="shrink-0 text-sm font-semibold text-slate-950">
+              {t('Kế hoạch')}
             </h2>
+            <AskAiChip item={routeItem} />
           </div>
-          {(plan.plan_status !== 'DRAFT' || plan.driver_id) && (
-            <PlanStatusBadge status={plan.plan_status} />
-          )}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(plan.plan_status !== 'DRAFT' || plan.driver_id) && (
+              <PlanStatusBadge status={plan.plan_status} />
+            )}
+            <AskAiButton items={routeItem} className="h-6 px-2 text-[11px]" />
+          </div>
         </div>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="size-11 shrink-0 px-0 text-slate-500 hover:text-slate-900"
+          className="size-10 shrink-0 cursor-pointer px-0 text-slate-600 hover:text-slate-950"
           onClick={onClose}
           aria-label={t('Đóng')}
           title={t('Đóng')}
@@ -137,7 +157,7 @@ export function DispatchStopTimeline({
 
       {/* Timeline */}
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        <ol className="relative space-y-4">
+        <ol ref={listRef} className="relative space-y-4">
           {depot && (
             <li className="relative flex gap-3">
               <div className="flex flex-col items-center">
@@ -150,12 +170,12 @@ export function DispatchStopTimeline({
                 <div className="flex items-center gap-2">
                   <p className="text-xs font-semibold text-slate-900">{depot.name}</p>
                   {departureMs !== null && (
-                    <span className="text-[11px] tabular-nums text-slate-500">
+                    <span className="text-[11px] tabular-nums text-slate-600">
                       {formatTime(departureMs)}
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{depot.address}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{depot.address}</p>
               </div>
             </li>
           )}
@@ -171,10 +191,22 @@ export function DispatchStopTimeline({
             const isLast = index === stops.length - 1;
             const isHighlighted = highlightedStopId === stop.id;
             const isSelected = selectedStopIds.has(stop.id);
+            const orderCode = matchedOrder?.order_code || stop.order?.order_code;
+            const stopItem = orderCode
+              ? orderAttachment(
+                  {
+                    id: matchedOrder?.id ?? stop.id,
+                    order_code: orderCode,
+                    delivery_address: matchedOrder?.delivery_address ?? stop.order?.delivery_address,
+                  },
+                  plan.plan_id,
+                )
+              : null;
 
             return (
               <li
                 key={stop.id}
+                data-timeline-stop={stop.id}
                 onPointerEnter={(event) => {
                   if (event.pointerType !== 'touch') onHighlightStop?.(stop.id);
                 }}
@@ -187,7 +219,7 @@ export function DispatchStopTimeline({
               >
                 <div className="flex flex-col items-center">
                   <span
-                    className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white transition-transform duration-150 ${isHighlighted ? 'scale-120' : ''}`}
+                    className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums text-white transition-transform duration-150 ${isHighlighted ? 'scale-120' : ''}`}
                     style={{
                       backgroundColor: routeColor,
                       boxShadow: isHighlighted ? `0 0 0 4px ${routeColor}3d` : undefined,
@@ -207,29 +239,36 @@ export function DispatchStopTimeline({
                   style={isHighlighted ? { backgroundColor: `color-mix(in srgb, ${routeColor} 7%, white)`, borderColor: routeColor } : undefined}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="flex items-center gap-1 font-mono text-xs font-semibold text-slate-950">
-                      <Package size={12} className="shrink-0 text-slate-400" aria-hidden="true" />
-                      {stop.order?.order_code || `#${index + 1}`}
-                    </span>
-                    {matchedOrder && (
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${ORDER_STATUS_STYLES[matchedOrder.status]}`}
-                      >
-                        {t(ORDER_STATUS_LABEL[matchedOrder.status])}
+                    {stopItem ? (
+                      <AskAiChip item={stopItem} />
+                    ) : (
+                      <span className="flex items-center gap-1 font-mono text-xs font-semibold tabular-nums text-slate-950">
+                        <Package size={12} className="shrink-0 text-slate-500" aria-hidden="true" />
+                        {`#${index + 1}`}
                       </span>
                     )}
-                    {editableStopIds?.has(stop.id) && <Button type="button" size="sm" variant="ghost"
-                      className="min-h-8 px-2 text-xs" aria-pressed={isSelected} onClick={() => onToggleStop(stop.id)}>
-                      {t(isSelected ? 'Bỏ chọn' : 'Chọn')}
-                    </Button>}
+                    <div className="flex flex-wrap items-center gap-1">
+                      {matchedOrder && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${ORDER_STATUS_STYLES[matchedOrder.status]}`}
+                        >
+                          {t(ORDER_STATUS_LABEL[matchedOrder.status])}
+                        </span>
+                      )}
+                      {stopItem && <AskAiButton items={stopItem} className="h-6 px-1.5 text-[11px]" />}
+                      {editableStopIds?.has(stop.id) && <Button type="button" size="sm" variant="ghost"
+                        className="min-h-7 cursor-pointer px-2 text-xs" aria-pressed={isSelected} onClick={() => onToggleStop(stop.id)}>
+                        {t(isSelected ? 'Bỏ chọn' : 'Chọn')}
+                      </Button>}
+                    </div>
                   </div>
 
                   <p className="mt-1 flex items-start gap-1 text-xs leading-5 text-slate-600">
-                    <MapPin size={12} className="mt-1 shrink-0 text-slate-400" aria-hidden="true" />
+                    <MapPin size={12} className="mt-1 shrink-0 text-slate-500" aria-hidden="true" />
                     <span>{stop.order?.delivery_address || t('Chưa có địa chỉ')}</span>
                   </p>
 
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-1.5 text-[11px] text-slate-600">
                     <span className="flex items-center gap-1 tabular-nums">
                       <Clock size={11} aria-hidden="true" />
                       {etaMinutes !== undefined
@@ -243,7 +282,7 @@ export function DispatchStopTimeline({
                       </span>
                     )}
                     {matchedOrder && (
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="mt-1 text-xs tabular-nums text-slate-600">
                         {t('Thời gian dừng')} · {matchedOrder.service_duration_minutes} {t('phút')}
                       </p>
                     )}
@@ -253,7 +292,7 @@ export function DispatchStopTimeline({
                       </span>
                     )}
                     {Boolean(timing?.lateBy) && matchedOrder?.status !== 'DELIVERED' && (
-                      <span className="font-semibold text-amber-800">{t('Dự kiến trễ')} {timing?.lateBy} {t('phút')}</span>
+                      <span className="font-semibold tabular-nums text-amber-800">{t('Dự kiến trễ')} {timing?.lateBy} {t('phút')}</span>
                     )}
                   </div>
                 </div>
