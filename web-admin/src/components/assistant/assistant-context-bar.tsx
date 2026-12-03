@@ -2,9 +2,11 @@
 
 import { cn } from '@/lib/utils';
 import { Package, Route, Sparkles, X } from 'lucide-react';
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type RefObject } from 'react';
 import {
   ASSISTANT_DRAG_STATE_EVENT,
+  ASSISTANT_POINTER_DRAG_EVENT,
+  findAssistantDropTarget,
   hasAssistantDragData,
   readAssistantDragData,
   type AssistantAttachment,
@@ -29,23 +31,54 @@ export function useAssistantDragging(): boolean {
     // Safety net: a drag cancelled elsewhere must never leave the dock stuck on screen.
     window.addEventListener('dragend', reset);
     window.addEventListener('drop', reset);
+    window.addEventListener('blur', reset);
     return () => {
       window.removeEventListener(ASSISTANT_DRAG_STATE_EVENT, onState);
       window.removeEventListener('dragend', reset);
       window.removeEventListener('drop', reset);
+      window.removeEventListener('blur', reset);
     };
   }, []);
 
   return dragging;
 }
 
-/** Drop-zone props for any element; `over` is true while an entity hovers it. */
-export function useAssistantDropTarget(onDropItems: (items: AssistantAttachment[]) => void) {
+/** Drop-zone props for both MapLibre pointer drags and HTML5 drags; `over` is true while hovered. */
+export function useAssistantDropTarget<T extends HTMLElement = HTMLElement>(
+  onDropItems: (items: AssistantAttachment[]) => void,
+  externalRef?: RefObject<T | null>,
+) {
+  const internalRef = useRef<T | null>(null);
+  const targetRef = externalRef ?? internalRef;
   const [over, setOver] = useState(false);
   // dragenter/dragleave also fire for child elements, so count nesting depth.
   const depth = useRef(0);
 
+  useEffect(() => {
+    function onPointerDrag(event: Event) {
+      const point = (event as CustomEvent<{ x: number; y: number } | null>).detail;
+      if (!point || !targetRef.current) {
+        setOver(false);
+        return;
+      }
+      setOver(findAssistantDropTarget(point.x, point.y) === targetRef.current);
+    }
+    function onDragState(event: Event) {
+      if (!(event as CustomEvent<AssistantDragStateDetail>).detail.active) {
+        depth.current = 0;
+        setOver(false);
+      }
+    }
+    window.addEventListener(ASSISTANT_POINTER_DRAG_EVENT, onPointerDrag);
+    window.addEventListener(ASSISTANT_DRAG_STATE_EVENT, onDragState);
+    return () => {
+      window.removeEventListener(ASSISTANT_POINTER_DRAG_EVENT, onPointerDrag);
+      window.removeEventListener(ASSISTANT_DRAG_STATE_EVENT, onDragState);
+    };
+  }, [targetRef]);
+
   const handlers = {
+    'data-assistant-drop-target': 'true' as const,
     onDragEnter(event: DragEvent<HTMLElement>) {
       if (!hasAssistantDragData(event.dataTransfer)) return;
       event.preventDefault();
@@ -72,7 +105,7 @@ export function useAssistantDropTarget(onDropItems: (items: AssistantAttachment[
     },
   };
 
-  return { over, handlers };
+  return { ref: targetRef, over, handlers };
 }
 
 // ---------------------------------------------------------------------------
@@ -215,9 +248,9 @@ export function AssistantDropDock({ locale, onDropItems }: {
   locale: string;
   onDropItems: (items: AssistantAttachment[]) => void;
 }) {
-  const { over, handlers } = useAssistantDropTarget(onDropItems);
+  const { ref, over, handlers } = useAssistantDropTarget<HTMLDivElement>(onDropItems);
   return (
-    <div role="region" aria-label={tr(locale, 'Thả vào trợ lý AI', 'Drop onto AI assistant')} {...handlers}
+    <div ref={ref} role="region" aria-label={tr(locale, 'Thả vào trợ lý AI', 'Drop onto AI assistant')} {...handlers}
       className={cn(
         'fixed bottom-4 right-4 z-50 flex w-64 items-center gap-3 rounded-xl border-2 border-dashed border-teal-600 bg-white/95 px-4 py-4 shadow-lg transition-all duration-150',
         over ? 'scale-105 bg-teal-50' : 'scale-100',

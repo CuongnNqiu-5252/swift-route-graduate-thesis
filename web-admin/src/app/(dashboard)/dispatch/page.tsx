@@ -13,18 +13,7 @@ import { useFleetLiveTracking } from '@/application/hooks/use-fleet-live-trackin
 import { useOrders } from '@/application/hooks/use-orders';
 import { usePlanLiveTracking } from '@/application/hooks/use-plan-live-tracking';
 import { AccessDeniedNotice } from '@/components/auth/permission-guard';
-import {
-  MAX_ASSISTANT_ATTACHMENTS,
-  type AssistantAttachment,
-  type AssistantFocusTarget,
-} from '@/components/assistant/assistant-dnd';
-import {
-  AskAiButton,
-  AskAiChip,
-  askAiDragProps,
-  orderAttachment,
-  useAskAiCopy,
-} from '@/components/dispatch/ask-ai-controls';
+import type { AssistantFocusTarget } from '@/components/assistant/assistant-dnd';
 import type { MapDraggedOrders, MapStopDrop, MapStopTarget } from '@/components/dispatch/dispatch-map-editing';
 import {
   resolveFocusTarget,
@@ -54,7 +43,7 @@ import { pickupLocationRepository } from '@/infrastructure/repositories/pickup-l
 import { tenantSettingsRepository } from '@/infrastructure/repositories/tenant-settings.repository';
 import { ApiError } from '@/lib/api';
 import * as Tabs from '@radix-ui/react-tabs';
-import { ChevronDown, ClipboardList, GripVertical, Package, Pentagon, Play, RefreshCw, Undo2, X } from 'lucide-react';
+import { ChevronDown, ClipboardList, Pentagon, Play, RefreshCw, Undo2, X } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -106,7 +95,6 @@ export default function DispatchPage() {
 
 function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boolean; canExecute: boolean }) {
   const { locale, t } = useLocale();
-  const askCopy = useAskAiCopy();
   const searchParams = useSearchParams();
   const activeTab = canReadOrders && searchParams.get('tab') === 'orders' ? 'orders' : 'routes';
   const { orders, isLoading: isLoadingOrders, refetch: fetchOrdersForMap } = useOrders();
@@ -709,18 +697,6 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
     ? route.stops.filter((stop) => stopPlanIds.get(stop.id) === route.id).map((stop) => stop.id) : [])),
     [editablePlanIds, mapRoutes, stopPlanIds]);
   const selectedMapStops = useMemo(() => new Set([...mapStopIds].filter((id) => editableStopIds.has(id))), [editableStopIds, mapStopIds]);
-  const selectedMapStopAttachments = useMemo<AssistantAttachment[]>(() => {
-    if (selectedMapStops.size === 0) return [];
-    const ordersById = new Map(orders.map((order) => [order.id, order]));
-    const items: AssistantAttachment[] = [];
-    for (const stopId of selectedMapStops) {
-      const order = ordersById.get(stopId);
-      if (!order?.order_code) continue;
-      items.push(orderAttachment(order, stopPlanIds.get(stopId)));
-      if (items.length >= MAX_ASSISTANT_ATTACHMENTS) break;
-    }
-    return items;
-  }, [orders, selectedMapStops, stopPlanIds]);
   const selectedMapSources = new Set([...selectedMapStops].map((id) => stopPlanIds.get(id)));
   const selectedMapSource = selectedMapSources.size === 1 ? [...selectedMapSources][0] : undefined;
   const noEditableStopsOnMap = !overviewRoutes.some((route) => route.stops.some((stop) => editableStopIds.has(stop.id)));
@@ -993,30 +969,10 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
                   onClick={() => setPendingMapEdit(null)}><Undo2 size={14} aria-hidden="true" />{t('Hoàn tác')}</Button>
                 <Button type="button" size="sm" className="min-h-9 cursor-pointer" isLoading={editingPlanId !== null}
                   onClick={() => void saveMapEdit()}>{t('Lưu thay đổi')}</Button>
-              </> : !drawingPolygon && <>
-                {selectedMapStopAttachments.length === 1 && (
-                  <>
-                    <AskAiChip item={selectedMapStopAttachments[0]} />
-                    <AskAiButton items={selectedMapStopAttachments[0]} className="h-7 px-2" />
-                  </>
-                )}
-                {selectedMapStopAttachments.length > 1 && (
-                  <>
-                    <span
-                      {...askAiDragProps(selectedMapStopAttachments)}
-                      title={askCopy.dragHint}
-                      className="inline-flex cursor-grab select-none items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-slate-950 hover:bg-slate-100 active:cursor-grabbing"
-                    >
-                      <GripVertical size={12} className="shrink-0 text-slate-500" aria-hidden="true" />
-                      <Package size={12} className="shrink-0 text-slate-500" aria-hidden="true" />
-                      <span>{selectedMapStopAttachments.map((item) => item.code).join(', ')}</span>
-                    </span>
-                    <AskAiButton items={selectedMapStopAttachments} className="h-7 px-2" />
-                  </>
-                )}
+              </> : !drawingPolygon && (
                 <Button type="button" size="sm" variant="ghost" className="min-h-9 cursor-pointer gap-1"
                   onClick={() => setMapStopIds(new Set())}><X size={14} aria-hidden="true" />{t('Bỏ chọn')}</Button>
-              </>}
+              )}
             </div>
           )}
         </div>

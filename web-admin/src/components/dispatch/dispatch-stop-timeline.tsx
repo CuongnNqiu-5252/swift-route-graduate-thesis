@@ -2,7 +2,6 @@
 
 import { getPlanStartTime } from '@/application/dispatch-plan-clock';
 import { readPlanStopTimings } from '@/application/dispatch-route-snapshot';
-import { AskAiButton, AskAiChip, orderAttachment, routeAttachment } from '@/components/dispatch/ask-ai-controls';
 import { PlanStatusBadge } from '@/components/dispatch/plan-status-badge';
 import { Button } from '@/components/ui/button';
 import { Driver } from '@/domain/entities/driver.entity';
@@ -65,14 +64,6 @@ export function DispatchStopTimeline({
   const waypointTimings = useMemo(() => readPlanStopTimings(plan), [plan]);
   const listRef = useRef<HTMLOListElement>(null);
 
-  const routeItem = useMemo(
-    () => ({
-      ...routeAttachment(plan, t('Tuyến')),
-      label: `${stops.length} ${t('điểm giao')}${driver?.name ? ` · ${driver.name}` : ''}`,
-    }),
-    [driver, plan, stops.length, t],
-  );
-
   useEffect(() => {
     if (!highlightedStopId || !listRef.current) return;
     const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(highlightedStopId) : highlightedStopId;
@@ -90,25 +81,23 @@ export function DispatchStopTimeline({
       className="pointer-events-auto absolute bottom-3 right-2 top-3 z-30 flex w-[23rem] max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl shadow-slate-900/15 backdrop-blur-md transition-all duration-200 sm:right-14"
     >
       {/* Header */}
-      <div className="flex items-start justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-3 sm:px-4">
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="flex min-w-0 items-center gap-2">
+      <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
             <span
               className="size-2.5 shrink-0 rounded-full"
               style={{ backgroundColor: routeColor }}
               aria-hidden="true"
             />
-            <h2 className="shrink-0 text-sm font-semibold text-slate-950">
-              {t('Kế hoạch')}
+            <h2 className="truncate text-sm font-semibold tabular-nums text-slate-950">
+              {t('Kế hoạch')} {plan.route_code ?? ''}
             </h2>
-            <AskAiChip item={routeItem} />
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(plan.plan_status !== 'DRAFT' || plan.driver_id) && (
+          {(plan.plan_status !== 'DRAFT' || plan.driver_id) && (
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
               <PlanStatusBadge status={plan.plan_status} />
-            )}
-            <AskAiButton items={routeItem} className="h-6 px-2 text-[11px]" />
-          </div>
+            </div>
+          )}
         </div>
         <Button
           type="button"
@@ -192,16 +181,6 @@ export function DispatchStopTimeline({
             const isHighlighted = highlightedStopId === stop.id;
             const isSelected = selectedStopIds.has(stop.id);
             const orderCode = matchedOrder?.order_code || stop.order?.order_code;
-            const stopItem = orderCode
-              ? orderAttachment(
-                  {
-                    id: matchedOrder?.id ?? stop.id,
-                    order_code: orderCode,
-                    delivery_address: matchedOrder?.delivery_address ?? stop.order?.delivery_address,
-                  },
-                  plan.plan_id,
-                )
-              : null;
 
             return (
               <li
@@ -238,16 +217,12 @@ export function DispatchStopTimeline({
                     }`}
                   style={isHighlighted ? { backgroundColor: `color-mix(in srgb, ${routeColor} 7%, white)`, borderColor: routeColor } : undefined}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    {stopItem ? (
-                      <AskAiChip item={stopItem} />
-                    ) : (
-                      <span className="flex items-center gap-1 font-mono text-xs font-semibold tabular-nums text-slate-950">
-                        <Package size={12} className="shrink-0 text-slate-500" aria-hidden="true" />
-                        {`#${index + 1}`}
-                      </span>
-                    )}
-                    <div className="flex flex-wrap items-center gap-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1 font-mono text-xs font-semibold tabular-nums text-slate-950">
+                      <Package size={12} className="shrink-0 text-slate-500" aria-hidden="true" />
+                      {orderCode || `#${index + 1}`}
+                    </span>
+                    <div className="flex items-center gap-1">
                       {matchedOrder && (
                         <span
                           className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${ORDER_STATUS_STYLES[matchedOrder.status]}`}
@@ -255,7 +230,6 @@ export function DispatchStopTimeline({
                           {t(ORDER_STATUS_LABEL[matchedOrder.status])}
                         </span>
                       )}
-                      {stopItem && <AskAiButton items={stopItem} className="h-6 px-1.5 text-[11px]" />}
                       {editableStopIds?.has(stop.id) && <Button type="button" size="sm" variant="ghost"
                         className="min-h-7 cursor-pointer px-2 text-xs" aria-pressed={isSelected} onClick={() => onToggleStop(stop.id)}>
                         {t(isSelected ? 'Bỏ chọn' : 'Chọn')}

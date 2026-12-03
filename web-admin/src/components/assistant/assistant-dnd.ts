@@ -6,6 +6,8 @@ export const MAX_ASSISTANT_ATTACHMENTS = 4;
 export const ASSISTANT_ATTACH_EVENT = 'swiftroute:assistant-attach';
 export const ASSISTANT_FOCUS_EVENT = 'swiftroute:assistant-focus-entity';
 export const ASSISTANT_DRAG_STATE_EVENT = 'swiftroute:assistant-drag-state';
+export const ASSISTANT_POINTER_DRAG_EVENT = 'swiftroute:assistant-pointer-drag';
+export const ASSISTANT_DROP_TARGET_ATTR = 'data-assistant-drop-target';
 
 const PENDING_FOCUS_KEY = 'swiftroute:pending-assistant-focus';
 
@@ -83,10 +85,23 @@ export function readAssistantDragData(dt: DataTransfer | null | undefined): Assi
   }
 }
 
-/** Call from onDragEnd so the drop dock hides again. */
+/** Call from onDragEnd or pointerup so the drop dock hides again. */
 export function setAssistantDragState(active: boolean, item?: AssistantAttachment): void {
   if (typeof window === 'undefined') return;
+  if (!active) notifyAssistantPointerDrag(null);
   window.dispatchEvent(new CustomEvent<AssistantDragStateDetail>(ASSISTANT_DRAG_STATE_EVENT, { detail: { active, item } }));
+}
+
+/** Broadcasts the live pointer coordinates during a MapLibre pointer drag so AI drop zones highlight. */
+export function notifyAssistantPointerDrag(point: { x: number; y: number } | null): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<{ x: number; y: number } | null>(ASSISTANT_POINTER_DRAG_EVENT, { detail: point }));
+}
+
+/** Finds the assistant drop zone (open drawer, navbar AI button, or floating dock) under screen coordinates. */
+export function findAssistantDropTarget(x: number, y: number): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  return document.elementFromPoint(x, y)?.closest<HTMLElement>(`[${ASSISTANT_DROP_TARGET_ATTR}="true"]`) ?? null;
 }
 
 /** One-click "Ask AI": attaches entities to the composer and (by default) opens the panel. */

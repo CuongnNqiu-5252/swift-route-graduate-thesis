@@ -211,8 +211,8 @@ function WorkspaceAssistantSession({ tenantId }: { tenantId: string }) {
     setOpen(true);
     requestAnimationFrame(() => composer.current?.focus());
   }
-  const launcherDrop = useAssistantDropTarget(attachDropped);
-  const panelDrop = useAssistantDropTarget(attachDropped);
+  const launcherDrop = useAssistantDropTarget<HTMLButtonElement>(attachDropped, launcher);
+  const panelDrop = useAssistantDropTarget<HTMLElement>(attachDropped);
 
   // Locate a table row on the dispatch map; from other pages, navigate there first.
   function focusOnMap(target: AssistantFocusTarget) {
@@ -377,7 +377,7 @@ function WorkspaceAssistantSession({ tenantId }: { tenantId: string }) {
       </button>
       {!open && dragging && <AssistantDropDock locale={locale} onDropItems={attachDropped} />}
       {open && (
-        <aside id="workspace-assistant" aria-labelledby="workspace-assistant-heading"
+        <aside ref={panelDrop.ref} id="workspace-assistant" aria-labelledby="workspace-assistant-heading"
           onKeyDown={(event) => { if (event.key === 'Escape') close(); }} {...panelDrop.handlers}
           className={cn(
             'fixed inset-0 z-50 flex min-h-0 flex-col border-slate-200 bg-white transition-[width] duration-200 sm:inset-auto sm:right-2 sm:top-16 sm:bottom-2 sm:rounded-xl sm:border sm:shadow-lg',
