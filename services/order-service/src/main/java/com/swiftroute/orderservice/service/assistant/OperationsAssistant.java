@@ -9,16 +9,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.genai.errors.ApiException;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,6 +38,8 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -48,8 +53,18 @@ import reactor.core.scheduler.Schedulers;
 @Slf4j
 public class OperationsAssistant {
     private static final Logger TRACE = LoggerFactory.getLogger("swiftroute.assistant.trace");
+    private static final Logger GEMINI_RESPONSE = LoggerFactory.getLogger("swiftroute.assistant.gemini.response");
+    private static final int MAX_LOG_TEXT = 8_000;
+    private static final Pattern CREDENTIAL_FIELD = Pattern.compile(
+            "(?i)(\\b(?:x-goog-api-key|api[_-]?key|key|authorization|(?:access[_-]?|refresh[_-]?)?token|password|secret)"
+                    + "[\"']?\\s*[:=]\\s*)(?:\"[^\"]*\"|'[^']*'|bearer\\s+[^\\s&,;]+|[^\\s&,;]+)");
+    private static final Pattern CREDENTIAL_VALUE = Pattern.compile(
+            "(?i)\\bbearer\\s+[a-z0-9._~+/=-]+|\\bAIza[a-z0-9_-]{30,}\\b");
+    private static final Pattern CONTACT_VALUE = Pattern.compile(
+            "(?i)\\b[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}\\b|(?<![\\p{Alnum}])(?:\\+?84|0)(?:[ .()-]*\\d){9,10}(?!\\d)");
     private static final Duration TURN_TIMEOUT = Duration.ofSeconds(60);
     private static final Duration BRIEFING_MODEL_TIMEOUT = Duration.ofSeconds(4);
+    private static final Duration ANSWER_RETRY_DELAY = Duration.ofSeconds(1);
     private static final int TOOL_PARALLELISM = 4;
     private static final ZoneId OPERATING_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
@@ -61,6 +76,10 @@ public class OperationsAssistant {
             Use dispatch_finish_without_lookup for a greeting or thanks, or once enough evidence is collected.
             A displayed DH- code identifies an order. Pass it as query to orders_search.
             A displayed TD- code identifies a route. Pass it as routeCode to the appropriate route tool.
+            For questions about which route an order belongs to or the other stops on that route, first look up
+            the order with orders_search. If the matching order returns a planId, call dispatch_get_route with
+            that planId to load the ordered stops for the timeline. Never substitute the selected or newest route.
+            If the order has no planId, do not look up an unrelated route.
             You have at most four rounds and eight total calls. Do not repeat an identical lookup.
             Resolve a partial route ID by listing routes before asking for details with a full UUID.
             For follow-ups, use conversation references but refresh current facts; never treat an earlier reply as current data.
@@ -103,10 +122,15 @@ public class OperationsAssistant {
             Do not append unrelated statistics, generate code or URLs, claim a change was made, or invent fields.
             You can search orders, inspect routes, explain project workflows and check weather using supplied tool results.
             Refer to orders by orderCode and routes by routeCode in user-facing text. Keep internal UUIDs out of the reply.
+            When a status is relevant, use its plain-language label once in the workspace language. Never append internal
+            codes or repeat the status in parentheses. Display times in Vietnam local time as HH:mm dd/MM/yyyy.
+            For order-to-route questions, name the matching current route. State that the order has no route only
+            when routeAssigned is explicitly false. If route membership is unavailable, say so briefly.
             Your tools read data. An authorized user can start planning by clicking a verified planning button.
             For a planning request, distinguish lack of permission (canStartPlanning is false) from no eligible depot
             (canStartPlanning is true and planning_depots is empty). Only mention planning buttons that accompany the reply.
             For unsupported actions explain the limit and the corresponding manual workflow briefly.
+            Include current order or route status in that reply only if it affects the manual steps or the user asks for it.
             A greeting may be answered naturally without a lookup. Other factual claims about live data require tool evidence.
             Weather probability is not rainfall intensity, measured traffic, or additional travel time.
             Name the forecast interval using the returned weather.period and Vietnam-local boundaries (fromVietnam,
@@ -137,8 +161,8 @@ public class OperationsAssistant {
 
     private static final String BLOCKS_HINT = """
 
-            Structured tables or KPI cards with the detailed figures accompany this answer. Do not repeat them row by row
-            or draw tables in text. Reply in two to four short sentences: the conclusion, what needs attention first
+            Structured timelines, tables or KPI cards with the details accompany this answer. Do not repeat their entries
+            or emit JSON or tables in text. Reply in two to four short sentences: the conclusion, what needs attention first
             and, for compared entities, the key difference.""";
 
     private final GeminiAssistantModel provider;
@@ -194,7 +218,7 @@ public class OperationsAssistant {
                         return Flux.just(error("assistant_unavailable"));
                     })
                     .onErrorResume(failure -> {
-                        log.warn("Assistant turn {} failed ({})", traceId, failure.getClass().getSimpleName());
+                        logFailure(traceId, failure);
                         return Flux.just(error("assistant_unavailable"));
                     })
                     .doOnCancel(() -> TRACE.info("assistant_trace id={} stage=turn_cancelled", traceId));
@@ -229,7 +253,12 @@ public class OperationsAssistant {
             var prompt = new Prompt(conversation, options);
             long modelStarted = System.nanoTime();
             TRACE.info("assistant_trace id={} stage=gemini_tool_selection_started round={}", traceId, round + 1);
-            var response = model.call(prompt);
+            ChatResponse response;
+            try {
+                response = model.call(prompt);
+            } catch (RuntimeException failure) {
+                throw new GeminiCallFailure("gemini_tool_selection", "round", round + 1, modelStarted, failure);
+            }
             var output = response.getResults().stream().map(Generation::getOutput)
                     .filter(message -> !message.getToolCalls().isEmpty()).findFirst().orElse(null);
             List<AssistantMessage.ToolCall> calls = output == null ? List.of() : output.getToolCalls();
@@ -237,6 +266,7 @@ public class OperationsAssistant {
             TRACE.info("assistant_trace id={} stage=gemini_tool_selection_completed round={} tools={} elapsedMs={}",
                     traceId, round + 1, names.stream().filter(callbacks::containsKey).sorted().toList(),
                     (System.nanoTime() - modelStarted) / 1_000_000);
+            logGeminiSelection(traceId, round + 1, response);
             if (output == null) break;
             if (names.contains(AssistantTools.DECLINE)) return new Evidence(List.of(), List.of(), ReplyMode.OUT_OF_SCOPE);
             if (!callbacks.keySet().containsAll(names)) throw new IllegalStateException("Tool outside authorized scope");
@@ -369,13 +399,10 @@ public class OperationsAssistant {
             Map<UUID, AssistantToolData.Reference> routes = new LinkedHashMap<>();
             evidence.readings().forEach(reading ->
                     reading.result().routes().forEach(route -> routes.putIfAbsent(route.planId(), route)));
+            var prompt = new Prompt(grounded);
             Mono<Reply> answer = briefing
-                    ? briefingAnswer(model, new Prompt(grounded), evidence, english, actions, traceId)
-                    : modelAnswer(model, new Prompt(grounded), traceId, 1).onErrorResume(EmptyAssistantResponse.class, failure -> {
-                        if (!failure.retryable()) return Mono.error(failure);
-                        log.info("Retrying empty assistant answer for turn {} (finishReason={})", traceId, failure.finishReason);
-                        return modelAnswer(model, new Prompt(grounded, GeminiAssistantModel.answerRetryOptions()), traceId, 2);
-                    });
+                    ? briefingAnswer(model, prompt, evidence, english, actions, traceId)
+                    : operationsAnswer(model, prompt, traceId);
             return Flux.concat(Mono.just(event("status", Map.of("stage", "answering"))),
                     answer.flatMapMany(reply -> {
                         if (!AssistantResponsePolicy.permits(reply.text())) {
@@ -383,10 +410,12 @@ public class OperationsAssistant {
                             return Flux.just(delta(scopeNotice(english)));
                         }
                         TRACE.info("assistant_trace id={} stage=reply_emitted source={}", traceId, reply.source());
+                        String text = "gemini".equals(reply.source())
+                                ? AssistantBlockBuilder.localizeStatusCodes(reply.text(), english) : reply.text();
                         // Blocks follow the prose and are only sent once the whole answer passed the policy check.
                         return Flux.concat(Flux.just(event("context", List.copyOf(routes.values())),
                                         event("sources", Map.of("tools", evidence.readings().stream()
-                                                .map(ToolReading::name).distinct().toList())), delta(reply.text())),
+                                                .map(ToolReading::name).distinct().toList())), delta(text)),
                                 blocks.isEmpty() ? Mono.empty() : Mono.just(event("blocks", blocks)),
                                 actions.isEmpty() ? Mono.empty() : Mono.just(event("actions", actions)));
                     }));
@@ -404,6 +433,23 @@ public class OperationsAssistant {
         }
     }
 
+    private static Mono<Reply> operationsAnswer(ChatModel model, Prompt prompt, UUID traceId) {
+        return modelAnswer(model, prompt, traceId, 1).onErrorResume(failure -> {
+            if (failure instanceof EmptyAssistantResponse empty && empty.retryable()) {
+                log.info("Retrying empty assistant answer for turn {} (finishReason={})", traceId, empty.finishReason);
+                return modelAnswer(model, new Prompt(prompt.getInstructions(), GeminiAssistantModel.answerRetryOptions()),
+                        traceId, 2);
+            }
+            if (NestedExceptionUtils.getMostSpecificCause(failure) instanceof ApiException apiError
+                    && apiError.code() == HttpStatus.SERVICE_UNAVAILABLE.value()) {
+                TRACE.info("assistant_trace id={} stage=gemini_answer_retrying attempt=2 httpStatus={}", traceId,
+                        apiError.code());
+                return Mono.delay(ANSWER_RETRY_DELAY).then(modelAnswer(model, prompt, traceId, 2));
+            }
+            return Mono.error(failure);
+        });
+    }
+
     private Mono<Reply> briefingAnswer(ChatModel model, Prompt prompt, Evidence evidence,
             boolean english, List<AssistantAction> actions, UUID traceId) {
         var fallback = Mono.fromSupplier(() -> new Reply(
@@ -413,7 +459,8 @@ public class OperationsAssistant {
         // Buffer the brief until it is complete so a provider failure cannot leave half of each version on screen.
         return modelAnswer(model, prompt, traceId, 1).timeout(BRIEFING_MODEL_TIMEOUT)
                 .onErrorResume(failure -> {
-                    log.info("Using the server-generated shift briefing for turn {} ({})", traceId, failure.getClass().getSimpleName());
+                    logFailure(traceId, failure);
+                    TRACE.info("assistant_trace id={} stage=using_server_briefing", traceId);
                     return fallback;
                 });
     }
@@ -423,19 +470,23 @@ public class OperationsAssistant {
             long started = System.nanoTime();
             TRACE.info("assistant_trace id={} stage=gemini_answer_started attempt={}", traceId, attempt);
             var finishReason = new AtomicReference<>("UNKNOWN");
-            return model.stream(prompt)
+            var answer = new StringBuilder();
+            return Flux.defer(() -> model.stream(prompt))
                     // Spring AI exposes each part of the Gemini candidate as a separate generation.
                     .flatMapIterable(ChatResponse::getResults)
                     .<String>handle((result, sink) -> {
                         String reason = result.getMetadata().getFinishReason();
                         if (reason != null && !reason.isBlank()) finishReason.set(reason);
-                        var message = result.getOutput();
-                        if (Boolean.TRUE.equals(message.getMetadata().get("isThought"))) return;
-                        String text = message.getText();
+                        String text = visibleGeminiText(result);
                         if (text != null && !text.isEmpty()) sink.next(text);
                     })
                     .skipWhile(String::isBlank)
-                    .reduceWith(StringBuilder::new, StringBuilder::append)
+                    .reduceWith(() -> answer, StringBuilder::append)
+                    .doOnNext(text -> logGeminiAnswer(traceId, attempt, finishReason.get(), text, false))
+                    .doOnError(failure -> {
+                        if (!answer.isEmpty()) logGeminiAnswer(traceId, attempt, finishReason.get(), answer, true);
+                    })
+                    .onErrorMap(failure -> new GeminiCallFailure("gemini_answer", "attempt", attempt, started, failure))
                     .filter(text -> !text.isEmpty())
                     .map(StringBuilder::toString)
                     .switchIfEmpty(Mono.defer(() -> Mono.error(new EmptyAssistantResponse(finishReason.get()))))
@@ -447,6 +498,59 @@ public class OperationsAssistant {
         })
                 .subscribeOn(Schedulers.boundedElastic())
                 .cancelOn(Schedulers.boundedElastic());
+    }
+
+    private static String visibleGeminiText(Generation result) {
+        var message = result.getOutput();
+        return Boolean.TRUE.equals(message.getMetadata().get("isThought")) ? null : message.getText();
+    }
+
+    private static void logGeminiSelection(UUID traceId, int round, ChatResponse response) {
+        if (!GEMINI_RESPONSE.isDebugEnabled()) return;
+        var results = response.getResults();
+        var reasons = results.stream().map(item -> item.getMetadata().getFinishReason())
+                .filter(Objects::nonNull).distinct().toList();
+        var tools = results.stream().flatMap(item -> item.getOutput().getToolCalls().stream())
+                .map(call -> safeLogText(call.name())).distinct().toList();
+        String text = results.stream().map(OperationsAssistant::visibleGeminiText)
+                .filter(Objects::nonNull).collect(Collectors.joining("\n"));
+        GEMINI_RESPONSE.debug("assistant_trace id={} stage=gemini_tool_selection_response round={} finishReasons={} tools={} text={}",
+                traceId, round, reasons, tools, safeResponseText(text));
+    }
+
+    private static void logGeminiAnswer(UUID traceId, int attempt, String finishReason, CharSequence text, boolean partial) {
+        if (!GEMINI_RESPONSE.isDebugEnabled()) return;
+        GEMINI_RESPONSE.debug("assistant_trace id={} stage=gemini_answer_response attempt={} finishReason={} partial={} chars={} text={}",
+                traceId, attempt, finishReason, partial, text.length(), safeResponseText(text.toString()));
+    }
+
+    private static void logFailure(UUID traceId, Throwable failure) {
+        var cause = NestedExceptionUtils.getMostSpecificCause(failure);
+        var context = failure instanceof GeminiCallFailure ? failure.getMessage() : "stage=turn";
+        var location = cause.getStackTrace();
+        log.warn("Assistant turn {} failed {} cause={} httpStatus={} message={} at={}", traceId, context,
+                cause.getClass().getName(), cause instanceof ApiException apiError ? apiError.code() : "-",
+                safeLogText(cause.getMessage()), location.length == 0 ? "-" : location[0]);
+    }
+
+    private static String safeResponseText(String text) {
+        return AssistantResponsePolicy.permits(text) ? safeLogText(text) : "[BLOCKED]";
+    }
+
+    private static String safeLogText(String text) {
+        if (text == null || text.isBlank()) return "-";
+        String safe = CREDENTIAL_FIELD.matcher(text).replaceAll("$1[REDACTED]");
+        safe = CREDENTIAL_VALUE.matcher(safe).replaceAll("[REDACTED]");
+        safe = CONTACT_VALUE.matcher(safe).replaceAll("[REDACTED]");
+        safe = safe.replace("\r", "\\r").replace("\n", "\\n").replaceAll("\\p{Cntrl}", " ");
+        return safe.length() <= MAX_LOG_TEXT ? safe : safe.substring(0, MAX_LOG_TEXT) + "… [truncated]";
+    }
+
+    private static final class GeminiCallFailure extends RuntimeException {
+        private GeminiCallFailure(String stage, String sequence, int index, long started, Throwable cause) {
+            super("stage=" + stage + " " + sequence + "=" + index
+                    + " elapsedMs=" + (System.nanoTime() - started) / 1_000_000, cause);
+        }
     }
 
     private static final class EmptyAssistantResponse extends RuntimeException {

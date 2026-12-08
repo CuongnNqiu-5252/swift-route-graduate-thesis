@@ -10,11 +10,15 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.swiftroute.orderservice.service.assistant.AssistantBlock.Align;
 import com.swiftroute.orderservice.service.assistant.AssistantBlock.Cell;
@@ -24,8 +28,11 @@ import com.swiftroute.orderservice.service.assistant.AssistantBlock.EntityType;
 import com.swiftroute.orderservice.service.assistant.AssistantBlock.FocusTarget;
 import com.swiftroute.orderservice.service.assistant.AssistantBlock.Kpi;
 import com.swiftroute.orderservice.service.assistant.AssistantBlock.KpiGrid;
+import com.swiftroute.orderservice.service.assistant.AssistantBlock.OrderTimeline;
 import com.swiftroute.orderservice.service.assistant.AssistantBlock.Row;
 import com.swiftroute.orderservice.service.assistant.AssistantBlock.Table;
+import com.swiftroute.orderservice.service.assistant.AssistantBlock.TimelineDetail;
+import com.swiftroute.orderservice.service.assistant.AssistantBlock.TimelineEntry;
 import com.swiftroute.orderservice.service.assistant.AssistantBlock.Tone;
 import com.swiftroute.orderservice.service.assistant.AssistantBlock.Variant;
 import com.swiftroute.orderservice.service.assistant.OperationsAssistant.ToolReading;
@@ -68,6 +75,28 @@ final class AssistantBlockBuilder {
             "DISPATCHED", new Badge("Đang giao", "Dispatched", Tone.POSITIVE),
             "COMPLETED", new Badge("Hoàn thành", "Completed", Tone.NEUTRAL));
 
+    private static final String STATUS_ALTERNATIVES = String.join("|", ORDER_STATUS.keySet())
+            + "|" + String.join("|", ROUTE_STAGE.keySet());
+    private static final Pattern STATUS_CODE = Pattern.compile(
+            "(?<space>[ \\t]*)\\(\\s*(?:\\*\\*|`)?(?<annotation>" + STATUS_ALTERNATIVES
+            + ")(?:\\*\\*|`)?\\s*\\)|(?<![\\p{L}\\p{N}_-])(?<standalone>"
+            + STATUS_ALTERNATIVES + ")(?![\\p{L}\\p{N}_-])");
+
+    static String localizeStatusCodes(String answer, boolean english) {
+        var matcher = STATUS_CODE.matcher(answer);
+        return matcher.replaceAll(match -> {
+            String annotation = matcher.group("annotation");
+            String code = annotation != null ? annotation : matcher.group("standalone");
+            var status = ROUTE_STAGE.getOrDefault(code, ORDER_STATUS.get(code));
+            String label = english ? status.en() : status.vi();
+            if (annotation == null) return Matcher.quoteReplacement(label);
+
+            String before = answer.substring(0, match.start()).stripTrailing().replaceFirst("(?:\\*\\*|`)$", "");
+            if (before.regionMatches(true, before.length() - label.length(), label, 0, label.length())) return "";
+            return Matcher.quoteReplacement(matcher.group("space") + label);
+        });
+    }
+
     private final boolean english;
     private final boolean briefing;
     private final LocalDate todayVietnam = LocalDate.now(VIETNAM);
@@ -82,9 +111,11 @@ final class AssistantBlockBuilder {
         var routeCodes = routeCodesById(readings);
         List<AssistantBlock> blocks = new ArrayList<>();
         if (briefing) shiftOverview(readings).ifPresent(blocks::add);
-        orders(readings, attachments).ifPresent(blocks::add);
+        var searchFacts = factsOf(readings, ORDERS_SEARCH);
+        var matches = orderMatches(searchFacts);
         routeList(readings).ifPresent(blocks::add);
-        inspectedRoutes(readings, blocks);
+        var coveredOrders = inspectedRoutes(readings, matches.keySet(), blocks);
+        orders(searchFacts, matches, coveredOrders, attachments).ifPresent(blocks::add);
         weather(readings, routeIds, blocks);
         waitingOrders(readings, blocks);
         appointmentRisks(readings, routeCodes, blocks);
@@ -94,45 +125,44 @@ final class AssistantBlockBuilder {
 
     // ---------------------------------------------------------------- orders & routes
 
-    /** Merges all {@code orders_search} calls in the turn into one table (comparison mode when >= 2 orders). */
-    private Optional<AssistantBlock> orders(List<ToolReading> readings, List<AssistantAttachment> attachments) {
-        var searchFacts = factsOf(readings, ORDERS_SEARCH);
-        Map<String, Map<String, Object>> byCode = new LinkedHashMap<>();
-        long total = 0;
+    private static Map<String, Map<String, Object>> orderMatches(List<Map<String, Object>> searchFacts) {
+        Map<String, Map<String, Object>> matches = new LinkedHashMap<>();
         for (var facts : searchFacts) {
-            total = Math.max(total, longValue(facts.get("totalMatches")));
             for (var order : maps(facts.get("orders"))) {
-                String code = text(order, "orderCode");
-                String key = code.isBlank() ? text(order, "orderId") : code;
-                if (!key.isBlank()) byCode.putIfAbsent(key, order);
+                String key = orderKey(order);
+                if (!key.isBlank()) matches.putIfAbsent(key, order);
             }
         }
-        if (byCode.isEmpty()) return Optional.empty();
+        return matches;
+    }
 
-        var rows = byCode.values().stream().map(order -> {
-            String code = display(order.get("orderCode"));
-            Map<String, Cell> cells = new LinkedHashMap<>();
-            cells.put("code", plain(code));
-            cells.put("status", badge(ORDER_STATUS, text(order, "status")));
-            cells.put("pickup", plain(display(order.get("pickupLocation"))));
-            cells.put("deadline", dateTime(order.get("appointmentEnd")));
-            cells.put("driver", driverCell(Boolean.TRUE.equals(order.get("driverAssigned"))));
-            return new Row("order-" + code, cells,
-                    new FocusTarget(EntityType.ORDER, uuid(order.get("orderId")), code, null));
-        }).toList();
+    private Optional<AssistantBlock> orders(List<Map<String, Object>> searchFacts,
+            Map<String, Map<String, Object>> matches, Set<String> coveredOrders, List<AssistantAttachment> attachments) {
+        var entries = matches.entrySet().stream().filter(match -> !coveredOrders.contains(match.getKey()))
+                .map(match -> orderEntry(match.getValue())).toList();
+        if (entries.isEmpty()) return Optional.empty();
 
+        boolean partiallyCovered = entries.size() != matches.size();
         long attachedOrders = attachments.stream().filter(item -> item.type() == AssistantAttachment.Type.ORDER).count();
-        boolean comparing = (searchFacts.size() >= 2 || attachedOrders >= 2) && rows.size() >= 2;
-        var variant = comparing ? Variant.COMPARISON : Variant.DEFAULT;
-        String title = comparing ? localized("So sánh đơn hàng", "Order comparison") : localized("Đơn hàng", "Orders");
-        var columns = List.of(
-                column("code", "Mã đơn", "Order", Align.LEFT, ColumnKind.CODE),
-                column("status", "Trạng thái", "Status", Align.LEFT, ColumnKind.BADGE),
-                column("pickup", "Điểm lấy hàng", "Pickup", Align.LEFT, ColumnKind.TEXT),
-                column("deadline", "Hạn giao", "Deliver by", Align.RIGHT, ColumnKind.DATETIME),
-                column("driver", "Tài xế", "Driver", Align.LEFT, ColumnKind.BADGE));
-        return Optional.of(new Table(variant, title, shown(rows.size(), total, "đơn", "orders"),
-                columns, rows, focusFootnote()));
+        boolean comparing = (searchFacts.size() >= 2 || attachedOrders >= 2) && entries.size() >= 2;
+        String title = comparing ? localized("So sánh đơn hàng", "Order comparison")
+                : partiallyCovered ? localized("Đơn hàng khác", "Other orders") : localized("Đơn hàng", "Orders");
+        long total = searchFacts.stream().mapToLong(facts -> longValue(facts.get("totalMatches"))).max().orElse(0);
+        String subtitle = partiallyCovered ? null : shown(entries.size(), total, "đơn", "orders");
+        return Optional.of(new OrderTimeline(title, subtitle, entries));
+    }
+
+    private TimelineEntry orderEntry(Map<String, Object> order) {
+        String route = text(order, "routeCode");
+        if (route.isBlank() && Boolean.FALSE.equals(order.get("routeAssigned"))) {
+            route = localized("Chưa có tuyến", "No route assigned");
+        }
+        var details = new ArrayList<TimelineDetail>();
+        addDetail(details, "Tuyến", "Route", plain(route));
+        addDetail(details, "Kho lấy", "Pickup", plain(display(order.get("pickupLocation"))));
+        addDetail(details, "Hạn giao", "Deliver by", dateTime(order.get("appointmentEnd")));
+        addDetail(details, "Tài xế", "Driver", driverCell(Boolean.TRUE.equals(order.get("driverAssigned"))));
+        return timelineEntry(order, null, false, details, uuid(order.get("planId")));
     }
 
     private Optional<AssistantBlock> routeList(List<ToolReading> readings) {
@@ -169,10 +199,11 @@ final class AssistantBlockBuilder {
 
     /**
      * Combines {@code dispatch_get_route} and {@code dispatch_get_selected_route} readings that include
-     * {@code routeCode}. A single route renders a KPI overview + stop list; 2+ distinct routes render a
+     * {@code routeCode}. A single route renders a KPI overview and a stop timeline; 2+ distinct routes render a
      * side-by-side comparison table.
      */
-    private void inspectedRoutes(List<ToolReading> readings, List<AssistantBlock> out) {
+    private Set<String> inspectedRoutes(List<ToolReading> readings, Set<String> matchedOrders,
+            List<AssistantBlock> out) {
         Map<String, Map<String, Object>> distinct = new LinkedHashMap<>();
         for (var facts : factsOf(readings, GET_ROUTE)) {
             if (!facts.containsKey("routeCode")) continue;
@@ -184,54 +215,42 @@ final class AssistantBlockBuilder {
             String key = !text(facts, "planId").isBlank() ? text(facts, "planId") : text(facts, "routeCode");
             distinct.putIfAbsent(key, facts);
         }
-        if (distinct.isEmpty()) return;
+        if (distinct.isEmpty()) return Set.of();
 
         var routes = List.copyOf(distinct.values());
-        if (routes.size() == 1) {
-            singleRoute(routes.getFirst(), out);
-        } else {
-            routeComparison(routes, out);
-        }
+        if (routes.size() == 1) return singleRoute(routes.getFirst(), matchedOrders, out);
+
+        routeComparison(routes, out);
+        return Set.of();
     }
 
-    private void singleRoute(Map<String, Object> route, List<AssistantBlock> out) {
+    private Set<String> singleRoute(Map<String, Object> route, Set<String> matchedOrders, List<AssistantBlock> out) {
         String code = display(route.get("routeCode"));
         UUID planId = uuid(route.get("planId"));
         out.add(routeKpis(route, code));
 
         var stopItems = maps(route.get("stops"));
-        if (stopItems.isEmpty()) return;
+        if (stopItems.isEmpty()) return Set.of();
 
-        List<Row> rows = new ArrayList<>(stopItems.size());
+        Set<String> covered = new LinkedHashSet<>();
+        List<TimelineEntry> entries = new ArrayList<>(stopItems.size());
         for (int index = 0; index < stopItems.size(); index++) {
             var stop = stopItems.get(index);
-            int seq = index + 1;
-            String orderCode = display(stop.get("orderCode"));
-            Map<String, Cell> cells = new LinkedHashMap<>();
-            cells.put("stop", new Cell(String.valueOf(seq), null, seq));
-            cells.put("order_code", plain(orderCode));
-            cells.put("status", badge(ORDER_STATUS, text(stop, "status")));
-            cells.put("eta", dateTime(stop.get("eta")));
-            cells.put("deadline", dateTime(stop.get("deadline")));
-            rows.add(new Row("stop-" + seq, cells,
-                    new FocusTarget(EntityType.ORDER, uuid(stop.get("orderId")), orderCode, planId)));
+            String key = orderKey(stop);
+            covered.add(key);
+            var details = new ArrayList<TimelineDetail>();
+            addDetail(details, "ETA", "ETA", dateTime(stop.get("eta")));
+            addDetail(details, "Hạn giao", "Deliver by", dateTime(stop.get("deadline")));
+            entries.add(timelineEntry(stop, index + 1, matchedOrders.contains(key), details, planId));
         }
 
-        var columns = List.of(
-                column("stop", "#", "#", Align.RIGHT, ColumnKind.NUMBER),
-                column("order_code", "Mã đơn", "Order", Align.LEFT, ColumnKind.CODE),
-                column("status", "Trạng thái", "Status", Align.LEFT, ColumnKind.BADGE),
-                column("eta", "ETA", "ETA", Align.RIGHT, ColumnKind.DATETIME),
-                column("deadline", "Hạn giao", "Deliver by", Align.RIGHT, ColumnKind.DATETIME));
-        String footnote = Boolean.TRUE.equals(route.get("truncated"))
-                ? localized("Hiển thị 50 điểm giao đầu tiên • Nhấn vào dòng để định vị trên bản đồ.",
-                        "Showing first 50 stops • Click a row to locate on the map.")
-                : focusFootnote();
         long totalStops = longValue(first(route, "totalStops", "stopCount"));
-        out.add(new Table(Variant.DEFAULT,
-                localized("Danh sách điểm giao — ", "Stops — ") + code,
-                shown(rows.size(), totalStops, "điểm giao", "stops"),
-                columns, rows, footnote));
+        String subtitle = Boolean.TRUE.equals(route.get("truncated"))
+                ? localized("Hiển thị " + entries.size() + "/" + totalStops + " điểm giao đầu tiên",
+                        "Showing the first " + entries.size() + " of " + totalStops + " stops")
+                : shown(entries.size(), totalStops, "điểm giao", "stops");
+        out.add(new OrderTimeline(localized("Điểm giao tuyến ", "Stops on route ") + code, subtitle, entries));
+        return covered;
     }
 
     private void routeComparison(List<Map<String, Object>> routes, List<AssistantBlock> out) {
@@ -303,18 +322,11 @@ final class AssistantBlockBuilder {
             if (routeExamples.isEmpty()) continue;
 
             if (!briefing) {
-                var stopRows = flattenWeatherStopRows(routeExamples, routeIds);
-                if (!stopRows.isEmpty()) {
-                    var columns = List.of(
-                            column("order_code", "Mã đơn", "Order", Align.LEFT, ColumnKind.CODE),
-                            column("route", "Tuyến", "Route", Align.LEFT, ColumnKind.CODE),
-                            column("eta", "ETA", "ETA", Align.RIGHT, ColumnKind.DATETIME),
-                            column("rain", "Xác suất mưa", "Rain prob.", Align.RIGHT, ColumnKind.NUMBER),
-                            column("buffer", "Đệm giờ hẹn", "Buffer", Align.RIGHT, ColumnKind.NUMBER));
-                    out.add(new Table(Variant.DEFAULT,
+                var affectedOrders = weatherOrders(routeExamples, routeIds);
+                if (!affectedOrders.isEmpty()) {
+                    out.add(new OrderTimeline(
                             localized("Điểm giao có nguy cơ gặp mưa", "Stops with rain risk"),
-                            shown(stopRows.size(), affectedStops, "điểm giao", "stops"),
-                            columns, stopRows, focusFootnote()));
+                            shown(affectedOrders.size(), affectedStops, "điểm giao", "stops"), affectedOrders));
                     continue;
                 }
             }
@@ -338,13 +350,12 @@ final class AssistantBlockBuilder {
         }
     }
 
-    private List<Row> flattenWeatherStopRows(List<Map<String, Object>> routeExamples, Map<String, UUID> routeIds) {
-        List<Row> rows = new ArrayList<>();
+    private List<TimelineEntry> weatherOrders(List<Map<String, Object>> routeExamples, Map<String, UUID> routeIds) {
+        List<TimelineEntry> entries = new ArrayList<>();
         for (var route : routeExamples) {
             String routeCode = display(route.get("routeCode"));
             UUID planId = routeIds.get(routeCode);
             for (var stop : maps(route.get("stopExamples"))) {
-                String orderCode = display(first(stop, "orderCode", "order_code"));
                 long probability = longValue(first(stop, "rainProbability", "rain_probability"));
                 Object bufferObj = first(stop, "bufferMinutes", "buffer_minutes");
                 boolean urgent = Boolean.TRUE.equals(stop.get("urgent"));
@@ -352,19 +363,18 @@ final class AssistantBlockBuilder {
                 Tone bufferTone = bufferObj == null ? null : buffer < 0 ? Tone.CRITICAL
                         : buffer <= TIGHT_BUFFER_MINUTES ? Tone.WARNING : null;
 
-                Map<String, Cell> cells = new LinkedHashMap<>();
-                cells.put("order_code", plain(orderCode));
-                cells.put("route", plain(routeCode));
-                cells.put("eta", dateTime(stop.get("eta")));
-                cells.put("rain", new Cell(probability + "%", urgent ? Tone.CRITICAL : Tone.WARNING, probability));
-                cells.put("buffer", new Cell(
+                var details = new ArrayList<TimelineDetail>();
+                addDetail(details, "Tuyến", "Route", plain(routeCode));
+                addDetail(details, "ETA", "ETA", dateTime(stop.get("eta")));
+                addDetail(details, "Xác suất mưa", "Rain probability",
+                        new Cell(probability + "%", urgent ? Tone.CRITICAL : Tone.WARNING, null));
+                addDetail(details, "Đệm giờ hẹn", "Buffer", new Cell(
                         bufferObj == null ? localized("Linh hoạt", "Flexible") : buffer + localized(" phút", " min"),
-                        bufferTone, bufferObj == null ? null : buffer));
-                rows.add(new Row("weather-stop-" + rows.size(), cells,
-                        new FocusTarget(EntityType.ORDER, uuid(first(stop, "orderId", "order_id")), orderCode, planId)));
+                        bufferTone, null));
+                entries.add(timelineEntry(stop, null, false, details, planId));
             }
         }
-        return rows;
+        return entries;
     }
 
     private void waitingOrders(List<ToolReading> readings, List<AssistantBlock> out) {
@@ -426,9 +436,8 @@ final class AssistantBlockBuilder {
             var examples = maps(facts.get("examplesLeastBufferFirst"));
             if (examples.isEmpty()) continue;
 
-            List<Row> rows = new ArrayList<>(examples.size());
+            List<TimelineEntry> entries = new ArrayList<>(examples.size());
             for (var item : examples) {
-                String code = display(item.get("orderCode"));
                 UUID planId = uuid(item.get("planId"));
                 String routeCode = planId == null ? null : routeCodes.get(planId);
                 Object bufferObj = item.get("bufferMinutes");
@@ -436,25 +445,18 @@ final class AssistantBlockBuilder {
                 Tone bufferTone = bufferObj == null ? null : minutes < 0 ? Tone.CRITICAL
                         : minutes <= TIGHT_BUFFER_MINUTES ? Tone.WARNING : null;
 
-                Map<String, Cell> cells = new LinkedHashMap<>();
-                cells.put("code", plain(code));
-                cells.put("route", plain(display(routeCode)));
-                cells.put("eta", dateTime(item.get("eta")));
-                cells.put("deadline", dateTime(item.get("deadline")));
-                cells.put("buffer", new Cell(bufferObj == null ? NONE : minutes + localized(" phút", " min"),
-                        bufferTone, bufferObj == null ? null : minutes));
-                rows.add(new Row("appointment-" + code, cells, new FocusTarget(EntityType.ORDER, null, code, planId)));
+                var details = new ArrayList<TimelineDetail>();
+                addDetail(details, "Tuyến", "Route", plain(display(routeCode)));
+                addDetail(details, "ETA", "ETA", dateTime(item.get("eta")));
+                addDetail(details, "Hạn giao", "Deliver by", dateTime(item.get("deadline")));
+                addDetail(details, "Đệm giờ hẹn", "Buffer", new Cell(
+                        bufferObj == null ? NONE : minutes + localized(" phút", " min"), bufferTone, null));
+                entries.add(timelineEntry(item, null, false, details, planId));
             }
 
-            var columns = List.of(
-                    column("code", "Mã đơn", "Order", Align.LEFT, ColumnKind.CODE),
-                    column("route", "Tuyến", "Route", Align.LEFT, ColumnKind.CODE),
-                    column("eta", "ETA", "ETA", Align.RIGHT, ColumnKind.DATETIME),
-                    column("deadline", "Hạn giao", "Deliver by", Align.RIGHT, ColumnKind.DATETIME),
-                    column("buffer", "Đệm giờ", "Buffer", Align.RIGHT, ColumnKind.NUMBER));
-            out.add(new Table(Variant.DEFAULT,
+            out.add(new OrderTimeline(
                     localized("Đơn có nguy cơ trễ hẹn cao nhất", "Orders closest to appointment deadline"),
-                    null, columns, rows, focusFootnote()));
+                    null, entries));
         }
     }
 
@@ -526,6 +528,22 @@ final class AssistantBlockBuilder {
 
     private static Cell plain(String text) {
         return new Cell(text, null, null);
+    }
+
+    private void addDetail(List<TimelineDetail> details, String vi, String en, Cell cell) {
+        if (!cell.text().isBlank() && !NONE.equals(cell.text())) {
+            details.add(new TimelineDetail(localized(vi, en), cell.text(), cell.tone()));
+        }
+    }
+
+    private TimelineEntry timelineEntry(Map<String, Object> order, Integer sequence, boolean highlighted,
+            List<TimelineDetail> details, UUID planId) {
+        String code = display(first(order, "orderCode", "order_code"));
+        String status = text(order, "status");
+        UUID id = uuid(first(order, "orderId", "order_id"));
+        var focus = id != null || !NONE.equals(code) ? new FocusTarget(EntityType.ORDER, id, code, planId) : null;
+        return new TimelineEntry(code, sequence, highlighted,
+                status.isBlank() ? null : badge(ORDER_STATUS, status), details, focus);
     }
 
     private Cell badge(Map<String, Badge> badges, String value) {
@@ -647,6 +665,11 @@ final class AssistantBlockBuilder {
 
     private static String text(Map<String, Object> source, String key) {
         return source.get(key) == null ? "" : source.get(key).toString();
+    }
+
+    private static String orderKey(Map<String, Object> order) {
+        String code = text(order, "orderCode");
+        return code.isBlank() ? text(order, "orderId") : code;
     }
 
     private static String display(Object value) {

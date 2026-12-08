@@ -82,8 +82,8 @@ public sealed interface AssistantBlock {
     record Cell(String text, Tone tone, @JsonProperty("sort_value") Object sortValue) {}
 
     /**
-     * Map/navigation metadata for interactive table rows. Internal UUIDs live only here;
-     * user-visible cell text always displays {@code DH-...} or {@code TD-...} codes.
+     * Map/navigation metadata for interactive rows and timeline entries.
+     * Internal UUIDs live here, while visible identifiers use public order and route codes.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record FocusTarget(EntityType type, UUID id, String code, @JsonProperty("plan_id") UUID planId) {}
@@ -98,6 +98,22 @@ public sealed interface AssistantBlock {
         public Table(Variant variant, String title, String subtitle, List<Column> columns,
                 List<Row> rows, String footnote) {
             this("table", variant, title, subtitle, columns, rows, footnote);
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record TimelineDetail(String label, String value, Tone tone) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record TimelineEntry(@JsonProperty("order_code") String orderCode, Integer sequence,
+            boolean highlighted, Cell status, List<TimelineDetail> details,
+            @JsonProperty("focus_target") FocusTarget focusTarget) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record OrderTimeline(@JsonProperty("type") String type, String title, String subtitle,
+            List<TimelineEntry> entries) implements AssistantBlock {
+        OrderTimeline(String title, String subtitle, List<TimelineEntry> entries) {
+            this("order_timeline", title, subtitle, entries);
         }
     }
 }

@@ -91,7 +91,7 @@ public class TenantNotificationConsumer {
                         + businessName + " đã cấp mã kích hoạt ứng dụng di động SwiftRoute Driver cho bạn.\n\n"
                         + "Mã kích hoạt 12 chữ số của bạn:\n"
                         + activationCode + "\n\n"
-                        + "Thời hạn hiệu lực: đến " + expiresAtFormatted + " (chỉ sử dụng 1 lần).\n\n"
+                        + "Hiệu lực đến " + expiresAtFormatted + ", chỉ dùng một lần.\n\n"
                         + "Hướng dẫn kích hoạt:\n"
                         + "- Mở ứng dụng SwiftRoute Driver trên điện thoại.\n"
                         + "- Tại màn hình đăng nhập, chọn \"Kích hoạt bằng mã\".\n"
@@ -134,30 +134,30 @@ public class TenantNotificationConsumer {
                 + ".\nLiên kết có hiệu lực trong 15 phút: " + p.path("verificationUrl").asText()
                 + "\nNếu bạn không yêu cầu, hãy bỏ qua email này.";
             case "tenant.created", "tenant.created.v1" ->
-                "Không gian làm việc cho doanh nghiệp đã sẵn sàng. Hãy hoàn thiện hồ sơ xác minh để bắt đầu vận hành.";
+                "Không gian làm việc đã sẵn sàng. Hoàn thiện hồ sơ để bắt đầu vận hành.";
             case "tenant.verification_submitted.v1" ->
-                "Hồ sơ xác minh doanh nghiệp đã được tiếp nhận và đang chờ ban quản trị phê duyệt. Hệ thống sẽ thông báo ngay khi có kết quả.";
+                "Hồ sơ xác minh đã gửi và đang chờ duyệt.";
             case "tenant.verification_under_review.v1" ->
-                "Đội ngũ quản trị đang thẩm định thông tin và hồ sơ đăng ký của doanh nghiệp.";
+                "Ban quản trị đang thẩm định hồ sơ doanh nghiệp.";
             case "tenant.verification_changes_requested.v1" -> {
                 String reason = p.path("reason").asText("").trim();
                 yield reason.isBlank()
-                    ? "Ban quản trị yêu cầu cập nhật, bổ sung thông tin hồ sơ doanh nghiệp trước khi phê duyệt."
-                    : "Yêu cầu bổ sung thông tin hồ sơ: " + reason;
+                    ? "Cần bổ sung hồ sơ doanh nghiệp trước khi duyệt."
+                    : "Cần bổ sung hồ sơ: " + reason;
             }
             case "tenant.approved", "tenant.approved.v1" ->
-                "Hồ sơ doanh nghiệp đã được phê duyệt thành công. Bạn hiện có thể tạo đơn hàng và bắt đầu điều phối giao vận.";
+                "Hồ sơ đã được duyệt. Bạn có thể bắt đầu tạo đơn và điều phối.";
             case "tenant.rejected.v1" -> {
                 String reason = p.path("reason").asText("").trim();
                 yield reason.isBlank()
-                    ? "Hồ sơ xác minh doanh nghiệp đã bị từ chối phê duyệt. Vui lòng liên hệ ban quản trị để được hỗ trợ."
-                    : "Hồ sơ doanh nghiệp không được phê duyệt. Lý do: " + reason;
+                    ? "Hồ sơ không được duyệt. Liên hệ ban quản trị để được hỗ trợ."
+                    : "Hồ sơ không được duyệt. Lý do: " + reason;
             }
             case "tenant.suspended.v1" -> {
                 String reason = p.path("reason").asText("").trim();
                 yield reason.isBlank()
-                    ? "Tài khoản doanh nghiệp đã bị tạm ngưng hoạt động. Vui lòng liên hệ hỗ trợ SwiftRoute để biết thêm chi tiết."
-                    : "Tài khoản doanh nghiệp tạm ngưng hoạt động. Lý do: " + reason;
+                    ? "Doanh nghiệp đã bị tạm ngưng. Liên hệ hỗ trợ SwiftRoute."
+                    : "Doanh nghiệp bị tạm ngưng. Lý do: " + reason;
             }
             case IMPORT_COMPLETED -> "Đã tạo %d vận đơn. Cần bổ sung địa chỉ: %d. Trùng mã: %d. Dòng lỗi: %d."
                 .formatted(p.path("created").asInt(), p.path("needsAddress").asInt(),

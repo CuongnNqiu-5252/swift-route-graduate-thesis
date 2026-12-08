@@ -15,6 +15,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -45,8 +47,9 @@ class TenantMembershipServiceTest {
         tenantMembershipService = new TenantMembershipService(tenantMembershipRepository, userRepository, processedEventRepository);
     }
 
-    @Test
-    void approvedTenantActivatesOwnerMembershipAndJwtTenantReference() {
+    @ParameterizedTest
+    @ValueSource(strings = {"tenant.created", "tenant.created.v1", "tenant.approved", "tenant.approved.v1"})
+    void tenantCreationOrApprovalActivatesOwnerMembership(String eventType) {
         UUID eventId = UUID.randomUUID();
         UUID tenantId = UUID.randomUUID();
         UUID ownerId = UUID.randomUUID();
@@ -62,7 +65,7 @@ class TenantMembershipServiceTest {
         when(tenantMembershipRepository.findByTenantIdAndUser_Id(tenantId, ownerId)).thenReturn(Optional.of(membership));
 
         tenantMembershipService.applyTenantEvent(
-                new TenantEvent(eventId, "tenant.approved", tenantId, ownerId, Instant.now(), 2L));
+                new TenantEvent(eventId, eventType, tenantId, ownerId, Instant.now(), 2L));
 
         ArgumentCaptor<TenantMembership> membershipCaptor = ArgumentCaptor.forClass(TenantMembership.class);
         verify(tenantMembershipRepository).save(membershipCaptor.capture());

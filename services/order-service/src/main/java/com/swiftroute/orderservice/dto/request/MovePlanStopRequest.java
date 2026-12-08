@@ -11,7 +11,8 @@ import jakarta.validation.constraints.PositiveOrZero;
 /**
  * Moves stops between unassigned draft plans, optionally exchanging two stops.
  * Omit {@code targetIndex} to optimize the target route. An explicit zero-based
- * index requests an insertion, with returning stops placed near their original neighbors.
+ * index requests an insertion, with returning stops placed near their original
+ * neighbors.
  */
 public record MovePlanStopRequest(
         @JsonProperty("source_plan_id") @NotNull UUID sourcePlanId,
@@ -25,6 +26,7 @@ public record MovePlanStopRequest(
 
     public MovePlanStopRequest(UUID sourcePlanId, UUID targetPlanId, UUID orderId,
             Integer targetIndex, Long expectedSourceVersion, Long expectedTargetVersion) {
-        this(sourcePlanId, targetPlanId, orderId, targetIndex, expectedSourceVersion, expectedTargetVersion, null, null);
+        this(sourcePlanId, targetPlanId, orderId, targetIndex, expectedSourceVersion, expectedTargetVersion, null,
+                null);
     }
 }

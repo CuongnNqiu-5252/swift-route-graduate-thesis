@@ -5,15 +5,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swiftroute.orderservice.dto.request.RegisterTenantRequest;
 import com.swiftroute.orderservice.entity.OptimizationWeights;
+import com.swiftroute.orderservice.entity.OutboxEvent;
 import com.swiftroute.orderservice.entity.Tenant;
 import com.swiftroute.orderservice.entity.enums.BusinessType;
 import com.swiftroute.orderservice.entity.enums.DeliveryMode;
+import com.swiftroute.orderservice.entity.enums.TenantStatus;
 import com.swiftroute.orderservice.repository.AuditLogRepository;
 import com.swiftroute.orderservice.repository.OutboxEventRepository;
 import com.swiftroute.orderservice.repository.TenantRepository;
@@ -23,6 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class TenantWorkflowServiceTest {
@@ -65,6 +69,13 @@ class TenantWorkflowServiceTest {
         assertThat(general.getDispatchConfig().getMaxWaitTimeSeconds()).isEqualTo(300);
         assertThat(legacy.getOptimizationWeights()).isEqualTo(general.getOptimizationWeights());
         assertThat(legacy.getDispatchConfig()).isEqualTo(general.getDispatchConfig());
+
+        var outbox = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(events, times(2)).save(outbox.capture());
+        assertThat(outbox.getAllValues()).extracting(OutboxEvent::getEventType)
+                .containsExactly("tenant.created.v1", "tenant.created.v1");
+        assertThat(outbox.getAllValues()).extracting(OutboxEvent::getAggregateId)
+                .containsExactly(general.getId(), legacy.getId());
     }
 
     @Test
@@ -78,6 +89,26 @@ class TenantWorkflowServiceTest {
                 .containsEntry("next_action", "VERIFICATION_SUBMISSION");
         assertThat(service.submit(tenantId, owner, "submission")).containsEntry("status", "SUBMITTED");
         verify(events).save(any());
+    }
+
+    @Test
+    void approvingVerificationEmitsOneVersionedEvent() {
+        UUID requestId = UUID.randomUUID();
+        UUID reviewer = UUID.randomUUID();
+        when(jdbc.queryForList(contains("WHERE request_id=?"), eq(requestId)))
+                .thenReturn(List.of(Map.of("tenant_id", tenantId, "status", "SUBMITTED")))
+                .thenReturn(List.of(Map.of("tenant_id", tenantId, "status", "APPROVED")));
+        when(jdbc.update(contains("UPDATE tenant_verification_requests SET status=?"), eq("APPROVED"),
+                eq(reviewer), eq(null), eq(requestId), eq(1L))).thenReturn(1);
+
+        assertThat(service.review(requestId, new TenantWorkflowService.Decision("APPROVED", null, 1L), reviewer))
+                .containsEntry("status", "APPROVED");
+
+        assertThat(tenant.getStatus()).isEqualTo(TenantStatus.APPROVED);
+        var outbox = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(events).save(outbox.capture());
+        assertThat(outbox.getValue().getEventType()).isEqualTo("tenant.approved.v1");
+        assertThat(outbox.getValue().getAggregateId()).isEqualTo(tenantId);
     }
 
     @Test

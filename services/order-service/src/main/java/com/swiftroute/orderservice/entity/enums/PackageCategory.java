@@ -22,13 +22,13 @@ public enum PackageCategory {
             "Đồ ăn / Đồ uống",
             10.0,
             0,
-            "Thức ăn nóng/lạnh, đồ uống, bánh kem (cần giao nhanh)"),
+            "Thức ăn, đồ uống, bánh kem cần giao nhanh"),
 
     DOCUMENT(
             "Tài liệu / Hợp đồng",
             3.0,
             0,
-            "Hồ sơ, hóa đơn, bưu phẩm giấy (cần chống nước)"),
+            "Hồ sơ, hóa đơn, bưu phẩm giấy"),
 
     PARCEL(
             "Hàng tiêu dùng",

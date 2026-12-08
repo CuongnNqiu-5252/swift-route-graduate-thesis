@@ -74,7 +74,6 @@ public class TenantWorkflowService {
         audit.save(AuditLog.builder().tenantId(tenant.getId()).aggregateType("TENANT_PROVISIONING")
                 .aggregateId(tenant.getId()).action("TENANT_CREATED").actorId(owner).details(Map.of()).build());
         emit(tenant, "tenant.created.v1", owner, Map.of());
-        emit(tenant, "tenant.created", owner, Map.of()); // existing Auth consumers remain compatible
         return tenant;
     }
 
@@ -347,8 +346,6 @@ public class TenantWorkflowService {
             default -> "tenant.verification_under_review.v1";
         };
         emit(t, event, reviewer, Map.of("requestId", id, "reason", decision.reason() == null ? "" : decision.reason()));
-        if ("APPROVED".equals(decision.status()))
-            emit(t, "tenant.approved", reviewer, Map.of());
         return request(id);
     }
 

@@ -20,7 +20,8 @@ public record TenantMemberResponse(
         java.util.List<String> grantedPermissions,
         java.util.List<String> revokedPermissions,
         java.util.List<String> effectivePermissions,
-        Long permissionsVersion) {
+        Long permissionsVersion,
+        UUID avatarVersion) {
 
     public TenantMemberResponse(
             UUID membershipId,
@@ -35,7 +36,7 @@ public record TenantMemberResponse(
         this(membershipId, tenantId, userId, email, fullName, role, status, createdAt, updatedAt,
                 java.util.List.of(), java.util.List.of(),
                 com.swiftroute.authservice.entity.enums.TenantPermission.defaultPermissionsForRole(role),
-                1L);
+                1L, null);
     }
 
     public static TenantMemberResponse fromEntity(TenantMembership tm) {
@@ -50,6 +51,15 @@ public record TenantMemberResponse(
             java.util.List<String> grantedPermissions,
             java.util.List<String> revokedPermissions,
             java.util.List<String> effectivePermissions) {
+        return fromEntity(tm, grantedPermissions, revokedPermissions, effectivePermissions, null);
+    }
+
+    public static TenantMemberResponse fromEntity(
+            TenantMembership tm,
+            java.util.List<String> grantedPermissions,
+            java.util.List<String> revokedPermissions,
+            java.util.List<String> effectivePermissions,
+            UUID avatarVersion) {
         return new TenantMemberResponse(
                 tm.getId(),
                 tm.getTenantId(),
@@ -63,7 +73,8 @@ public record TenantMemberResponse(
                 grantedPermissions != null ? grantedPermissions : java.util.List.of(),
                 revokedPermissions != null ? revokedPermissions : java.util.List.of(),
                 effectivePermissions != null ? effectivePermissions : java.util.List.of(),
-                tm.getPermissionsVersion() != null ? tm.getPermissionsVersion() : 1L);
+                tm.getPermissionsVersion() != null ? tm.getPermissionsVersion() : 1L,
+                avatarVersion);
     }
 }
 

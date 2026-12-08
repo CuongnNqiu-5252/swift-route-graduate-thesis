@@ -54,7 +54,8 @@ public class RecipientDeliveryHistory {
         try {
             outcomes = notifications.post().uri("/internal/recipient-delivery-outcomes")
                     .body(events.stream().map(Pending::eventId).toList())
-                    .retrieve().body(new ParameterizedTypeReference<Map<String, String>>() {});
+                    .retrieve().body(new ParameterizedTypeReference<Map<String, String>>() {
+                    });
         } catch (RestClientException ex) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         }
@@ -71,6 +72,9 @@ public class RecipientDeliveryHistory {
     }
 
     private record Pending(UUID eventId, String eventType, Integer attemptNumber, Instant occurredAt,
-                           boolean deadLettered) {}
-    public record Entry(UUID eventId, String milestone, Integer attemptNumber, Instant occurredAt, String status) {}
+            boolean deadLettered) {
+    }
+
+    public record Entry(UUID eventId, String milestone, Integer attemptNumber, Instant occurredAt, String status) {
+    }
 }

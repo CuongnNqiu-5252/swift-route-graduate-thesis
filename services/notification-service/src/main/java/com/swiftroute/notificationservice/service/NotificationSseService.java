@@ -7,18 +7,19 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import lombok.extern.slf4j.Slf4j;
 
 /**
  * Manages Server-Sent Events (SSE) connections for tenant operators.
- * Pushes live dispatch alerts, incidents, and resolutions directly to Web Admin without polling.
+ * Pushes live dispatch alerts, incidents, and resolutions directly to Web Admin
+ * without polling.
  */
 @Service
 @Slf4j
@@ -34,11 +35,16 @@ public class NotificationSseService {
                 "timestamp", Instant.now()), emitter -> removeEmitter(tenantId, emitter));
     }
 
-    /** A distinct channel, never addressable through a tenant UUID or tenant permissions. */
+    /**
+     * A distinct channel, never addressable through a tenant UUID or tenant
+     * permissions.
+     */
     public synchronized SseEmitter subscribePlatform(long tokenLifetimeMillis) {
-        if (platformEmitters.size() >= 128) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
+        if (platformEmitters.size() >= 128)
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         return subscribeTo(platformEmitters, Math.max(1, Math.min(SSE_TIMEOUT_MS, tokenLifetimeMillis)),
-                Map.of("status", "CONNECTED", "scope", "platform", "timestamp", Instant.now()), platformEmitters::remove);
+                Map.of("status", "CONNECTED", "scope", "platform", "timestamp", Instant.now()),
+                platformEmitters::remove);
     }
 
     private SseEmitter subscribeTo(List<SseEmitter> emitters, long timeout, Map<String, Object> connected,
@@ -46,7 +52,10 @@ public class NotificationSseService {
         SseEmitter emitter = new SseEmitter(timeout);
         emitters.add(emitter);
         emitter.onCompletion(() -> remove.accept(emitter));
-        emitter.onTimeout(() -> { remove.accept(emitter); emitter.complete(); });
+        emitter.onTimeout(() -> {
+            remove.accept(emitter);
+            emitter.complete();
+        });
         emitter.onError(e -> remove.accept(emitter));
         try {
             emitter.send(SseEmitter.event().name("connect").data(connected));
@@ -64,7 +73,8 @@ public class NotificationSseService {
         }
 
         broadcastTo(emitters, eventName, data);
-        if (emitters.isEmpty()) tenantEmitters.remove(tenantId, emitters);
+        if (emitters.isEmpty())
+            tenantEmitters.remove(tenantId, emitters);
     }
 
     public void broadcastPlatform(String eventName, Object data) {
@@ -84,7 +94,8 @@ public class NotificationSseService {
 
     @Scheduled(fixedRate = 25000)
     public void sendHeartbeat() {
-        for (UUID tenantId : tenantEmitters.keySet()) broadcast(tenantId, "ping", "heartbeat");
+        for (UUID tenantId : tenantEmitters.keySet())
+            broadcast(tenantId, "ping", "heartbeat");
         broadcastPlatform("ping", "heartbeat");
     }
 
@@ -99,4 +110,3 @@ public class NotificationSseService {
         log.debug("SSE client disconnected for tenant {}", tenantId);
     }
 }
-

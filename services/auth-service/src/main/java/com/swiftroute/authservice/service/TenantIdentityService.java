@@ -27,6 +27,7 @@ public class TenantIdentityService {
     private final TenantMembershipRepository memberships;
     private final JwtService jwt;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final TenantDetailsClient tenantDetails;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private TenantPermissionService tenantPermissionService;
@@ -59,11 +60,15 @@ public class TenantIdentityService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(UUID userId) {
-        return memberships.findByUser_IdAndStatus(userId, TenantMembershipStatus.ACTIVE).stream()
+        var activeMemberships = memberships.findByUser_IdAndStatus(userId, TenantMembershipStatus.ACTIVE);
+        if (activeMemberships.isEmpty()) return List.of();
+        var businessNames = tenantDetails.businessNames(activeMemberships.stream().map(TenantMembership::getTenantId).toList());
+        return activeMemberships.stream()
                 .map(m -> {
                     List<String> perms = resolvePermissions(Role.USER, m, m.getMembershipRole().name());
                     Map<String, Object> item = new LinkedHashMap<>();
                     item.put("tenant_id", m.getTenantId());
+                    item.put("business_name", businessNames.get(m.getTenantId()));
                     item.put("role", m.getMembershipRole().name());
                     item.put("status", m.getStatus().name());
                     item.put("permissions", perms);

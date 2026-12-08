@@ -90,7 +90,7 @@ public class DeliveryZoneService {
                     0.0,
                     null,
                     null,
-                    "Doanh nghiệp chưa thiết lập vùng giao hàng."
+                    "Chưa thiết lập vùng giao hàng."
             );
         }
 
@@ -107,18 +107,18 @@ public class DeliveryZoneService {
                     distanceKm,
                     zone.getRadiusKm(),
                     zone.getEnforcementMode(),
-                    String.format("Cách tâm %.2f km (giới hạn vùng giao hàng đang tạm tắt).", distanceKm)
+                    String.format("Cách tâm %.2f km. Vùng giao đang tắt.", distanceKm)
             );
         }
 
         boolean allowed = inZone || zone.getEnforcementMode() == DeliveryZoneEnforcementMode.WARN_ONLY;
         String message;
         if (inZone) {
-            message = String.format("Trong phạm vi phục vụ (cách tâm %.2f km / %.1f km).", distanceKm, zone.getRadiusKm());
+            message = String.format("Trong vùng phục vụ, cách tâm %.2f/%.1f km.", distanceKm, zone.getRadiusKm());
         } else if (zone.getEnforcementMode() == DeliveryZoneEnforcementMode.WARN_ONLY) {
-            message = String.format("Ngoài bán kính %.1f km (%.2f km) — chế độ chỉ cảnh báo vẫn cho tạo đơn.", zone.getRadiusKm(), distanceKm);
+            message = String.format("Ngoài bán kính %.1f km, cách tâm %.2f km. Vẫn cho tạo đơn.", zone.getRadiusKm(), distanceKm);
         } else {
-            message = String.format("Ngoài bán kính phục vụ %.1f km (cách tâm %.2f km) — đơn hàng sẽ bị chặn.", zone.getRadiusKm(), distanceKm);
+            message = String.format("Ngoài bán kính %.1f km, cách tâm %.2f km. Đơn sẽ bị chặn.", zone.getRadiusKm(), distanceKm);
         }
 
         return new DeliveryZoneCheckResponse(

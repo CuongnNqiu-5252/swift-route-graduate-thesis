@@ -68,6 +68,7 @@ logging:
     org.flywaydb: DEBUG
     com.example.orderservice: DEBUG
     swiftroute.assistant.trace: ${ASSISTANT_TRACE_LOG_LEVEL:INFO}
+    swiftroute.assistant.gemini.response: ${ASSISTANT_GEMINI_RESPONSE_LOG_LEVEL:OFF}
 
 tenant:
   internal-key: ${TENANT_INTERNAL_KEY:}

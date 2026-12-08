@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -21,6 +22,7 @@ import com.swiftroute.orderservice.exception.ErrorCode;
 import com.swiftroute.orderservice.security.TenantRequestInterceptor;
 import com.swiftroute.orderservice.service.OrderImportService;
 import com.swiftroute.orderservice.service.OrderImportService.Address;
+import com.swiftroute.orderservice.service.OrderImportService.Correction;
 import com.swiftroute.orderservice.service.OrderImportService.Pending;
 import com.swiftroute.orderservice.service.OrderImportService.Preview;
 import com.swiftroute.orderservice.service.OrderImportService.Result;
@@ -80,6 +82,17 @@ public class OrderImportController {
             @RequestAttribute(name = "effectiveRole", required = false) String role) {
         requireCreate(role);
         return ApiResponse.success(imports.previewExcel(file));
+    }
+
+    @PostMapping(value = "/file/errors", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<byte[]> exportExcelErrors(@RequestParam("file") MultipartFile file,
+            @RequestPart("issues") List<Correction> issues,
+            @RequestAttribute(name = "effectiveRole", required = false) String role) {
+        requireCreate(role);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header("Content-Disposition", "attachment; filename=order-import-errors.xlsx")
+                .body(imports.exportExcelErrors(file, issues));
     }
 
     @GetMapping("/pending")

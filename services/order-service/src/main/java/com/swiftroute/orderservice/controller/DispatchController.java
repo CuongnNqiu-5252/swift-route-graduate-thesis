@@ -42,6 +42,8 @@ import com.swiftroute.orderservice.service.planning.PlanningTriggerScheduler;
 
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
@@ -213,6 +215,26 @@ public class DispatchController {
         findPlanInTenant(planId, requireTenantId(tenantId));
         DispatchPlan plan = orchestrationService.approvePlan(planId, userId, request.driverId());
         return ResponseEntity.ok(ApiResponse.success(toResponse(plan)));
+    }
+
+    @PostMapping("/plans/{planId}/reassign-driver")
+    @Operation(summary = "Change the driver on an approved plan before dispatch")
+    public ApiResponse<DispatchPlanResponse> reassignDriver(
+            @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenantId,
+            @RequestAttribute("effectiveRole") String role,
+            @PathVariable UUID planId,
+            @Valid @RequestBody ReassignDriverRequest request) {
+        if ("DRIVER".equalsIgnoreCase(role) || !TenantRequestInterceptor.isAuthorizedForPermission(
+                role, "dispatch:execute", Set.of("TENANT_ADMIN", "OPERATOR"))) {
+            throw new AppException(ErrorCode.ACCESS_DENIED);
+        }
+        return ApiResponse.success(toResponse(orchestrationService.reassignDriver(
+                requireTenantId(tenantId), planId, request.driverId(), request.expectedVersion())));
+    }
+
+    public record ReassignDriverRequest(
+            @JsonProperty("driver_id") @NotNull UUID driverId,
+            @JsonProperty("expected_version") @NotNull @PositiveOrZero Long expectedVersion) {
     }
 
     @PostMapping("/plans/{planId}/dispatch")

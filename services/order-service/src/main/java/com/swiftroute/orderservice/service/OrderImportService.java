@@ -1,5 +1,6 @@
 package com.swiftroute.orderservice.service;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -9,9 +10,12 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import org.apache.poi.ss.usermodel.Cell;
@@ -40,6 +44,7 @@ public class OrderImportService {
     private static final String PENDING = "NEEDS_ADDRESS";
     private static final String CREATED = "CREATED";
     private static final String DUPLICATE = "DUPLICATE";
+    private static final List<String> CORRECTION_COLUMNS = List.of("originalLine", "errorColumn", "errorReason");
 
     public record Row(int line, String externalOrderCode, String recipientName, String recipientPhone,
             String deliveryAddress, Double deliveryLat, Double deliveryLng,
@@ -72,6 +77,9 @@ public class OrderImportService {
     }
 
     public record Preview(List<Row> rows, List<Result> errors) {
+    }
+
+    public record Correction(int line, String column, String message) {
     }
 
     public record Pending(String externalOrderCode, String recipientName, String deliveryAddress) {
@@ -109,14 +117,7 @@ public class OrderImportService {
     }
 
     public Preview previewExcel(MultipartFile file) {
-        if (file == null || file.isEmpty()) {
-            throw new AppException(ErrorCode.VALIDATION_ERROR, "File Excel không được để trống");
-        }
-
-        String filename = file.getOriginalFilename();
-        if (filename == null || !filename.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
-            throw new AppException(ErrorCode.VALIDATION_ERROR, "Chỉ hỗ trợ file Excel (.xlsx)");
-        }
+        validateExcelFile(file);
 
         List<Row> validRows = new ArrayList<>();
         List<Result> invalidResults = new ArrayList<>();
@@ -152,8 +153,9 @@ public class OrderImportService {
 
                 try {
                     Row row = parseExcelRow(excelRow, columns, line, formatter);
+                    validatedImportRequest(row, true);
                     validRows.add(row);
-                } catch (IllegalArgumentException ex) {
+                } catch (IllegalArgumentException | AppException ex) {
                     invalidResults.add(new Result(
                             line,
                             externalCode.isBlank() ? "DÒNG-" + line : externalCode,
@@ -176,6 +178,108 @@ public class OrderImportService {
         return new Preview(validRows, invalidResults);
     }
 
+    public byte[] exportExcelErrors(MultipartFile file, List<Correction> issues) {
+        validateExcelFile(file);
+        if (issues == null || issues.isEmpty() || issues.size() > 200) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Cần chọn từ 1 đến 200 dòng lỗi để tải.");
+        }
+        var byLine = new TreeMap<Integer, Correction>();
+        for (Correction issue : issues) {
+            if (issue == null || issue.line() < 2 || issue.line() > 1_048_576
+                    || (issue.column() != null && issue.column().length() > 100)
+                    || (issue.message() != null && issue.message().length() > 32_767)
+                    || byLine.putIfAbsent(issue.line(), issue) != null) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR, "Danh sách dòng lỗi không hợp lệ.");
+            }
+        }
+
+        DataFormatter formatter = new DataFormatter();
+        try (InputStream input = file.getInputStream(); XSSFWorkbook source = new XSSFWorkbook(input);
+                XSSFWorkbook report = new XSSFWorkbook(); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+            if (source.getNumberOfSheets() == 0) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR, "File Excel không có dữ liệu vận đơn");
+            }
+            Sheet original = source.getSheetAt(0);
+            var sourceHeader = original.getRow(0);
+            Map<String, Integer> headers = readHeaders(sourceHeader, formatter);
+            int width = sourceHeader.getLastCellNum();
+            for (int line : byLine.keySet()) {
+                var row = original.getRow(line - 1);
+                if (row == null || isBlankRow(row, formatter)) {
+                    throw new AppException(ErrorCode.VALIDATION_ERROR, "Dòng lỗi không có trong file Excel.");
+                }
+                width = Math.max(width, row.getLastCellNum());
+            }
+
+            List<Integer> sourceColumns = new ArrayList<>();
+            Set<Integer> metadata = new HashSet<>();
+            for (String column : CORRECTION_COLUMNS) {
+                Integer index = headers.get(column);
+                if (index != null) metadata.add(index);
+            }
+            for (int column = 0; column < width; column++) {
+                if (!metadata.contains(column)) sourceColumns.add(column);
+            }
+            if (sourceColumns.size() + CORRECTION_COLUMNS.size() > 16_384) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR, "File Excel có quá nhiều cột để thêm thông tin lỗi.");
+            }
+
+            var sheet = report.createSheet("Order import errors");
+            var header = sheet.createRow(0);
+            var headerStyle = report.createCellStyle();
+            var font = report.createFont();
+            font.setBold(true);
+            headerStyle.setFont(font);
+            var reasonStyle = report.createCellStyle();
+            reasonStyle.setWrapText(true);
+            for (int column = 0; column < CORRECTION_COLUMNS.size(); column++) {
+                header.createCell(column).setCellValue(CORRECTION_COLUMNS.get(column));
+            }
+            copyImportCells(sourceHeader, header, sourceColumns, formatter);
+            for (Cell cell : header) cell.setCellStyle(headerStyle);
+            sheet.createFreezePane(0, 1);
+            sheet.setDefaultColumnWidth(20);
+            sheet.setColumnWidth(2, 65 * 256);
+
+            int targetLine = 1;
+            for (Correction issue : byLine.values()) {
+                var sourceRow = original.getRow(issue.line() - 1);
+                var target = sheet.createRow(targetLine++);
+                String originalLine = readCell(sourceRow, headers, "originalLine", formatter);
+                target.createCell(0).setCellValue(originalLine.matches("[0-9]+") ? originalLine : String.valueOf(issue.line()));
+                target.createCell(1).setCellValue(issue.column());
+                target.createCell(2).setCellValue(issue.message());
+                target.getCell(2).setCellStyle(reasonStyle);
+                copyImportCells(sourceRow, target, sourceColumns, formatter);
+            }
+            report.write(bytes);
+            return bytes.toByteArray();
+        } catch (IOException ex) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Không thể tạo file tải dòng lỗi từ Excel.");
+        }
+    }
+
+    private void copyImportCells(org.apache.poi.ss.usermodel.Row source, org.apache.poi.ss.usermodel.Row target,
+            List<Integer> columns, DataFormatter formatter) {
+        for (int index = 0; index < columns.size(); index++) {
+            Cell cell = source.getCell(columns.get(index), org.apache.poi.ss.usermodel.Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
+            if (cell == null) continue;
+            String value = cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)
+                    ? cell.getLocalDateTimeCellValue().toString() : formatter.formatCellValue(cell);
+            target.createCell(index + CORRECTION_COLUMNS.size()).setCellValue(value);
+        }
+    }
+
+    private void validateExcelFile(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "File Excel không được để trống");
+        }
+        String filename = file.getOriginalFilename();
+        if (filename == null || !filename.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Chỉ hỗ trợ file Excel .xlsx");
+        }
+    }
+
     public List<Result> submit(List<Row> rows, UUID tenant, UUID user, String role) {
         return rows.stream().map(row -> {
             try {
@@ -189,16 +293,9 @@ public class OrderImportService {
     }
 
     private String importRow(Row row, UUID tenant, UUID user, String role) {
-        if (row.externalOrderCode() == null || row.externalOrderCode().isBlank()) {
-            throw new AppException(ErrorCode.VALIDATION_ERROR, "externalOrderCode: bắt buộc");
-        }
         boolean pending = row.deliveryAddress() == null || row.deliveryAddress().isBlank()
                 || !validCoordinate(row.deliveryLat(), 90) || !validCoordinate(row.deliveryLng(), 180);
-        if (row.deliveryAddress() != null && row.deliveryAddress().length() > 500) {
-            throw new AppException(ErrorCode.VALIDATION_ERROR, "deliveryAddress: tối đa 500 ký tự");
-        }
-        var request = row.withAddress(row.deliveryAddress(), row.deliveryLat(), row.deliveryLng());
-        validate(request, pending);
+        var request = validatedImportRequest(row, pending);
         if (pending) {
             int inserted = jdbc.update("""
                     INSERT INTO order_import_rows (tenant_id, source_code, recipient_name, recipient_phone,
@@ -291,6 +388,18 @@ public class OrderImportService {
         return value != null && Double.isFinite(value) && Math.abs(value) <= limit;
     }
 
+    private CreateOrderRequest validatedImportRequest(Row row, boolean allowMissingPoint) {
+        if (row.externalOrderCode() == null || row.externalOrderCode().isBlank()) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "externalOrderCode: Không được để trống.");
+        }
+        if (row.deliveryAddress() != null && row.deliveryAddress().length() > 500) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "deliveryAddress: Tối đa 500 ký tự.");
+        }
+        var request = row.withAddress(row.deliveryAddress(), row.deliveryLat(), row.deliveryLng());
+        validate(request, allowMissingPoint);
+        return request;
+    }
+
     private void validate(CreateOrderRequest request, boolean allowMissingPoint) {
         validator.validate(request).stream()
                 .filter(v -> !allowMissingPoint || switch (v.getPropertyPath().toString()) {
@@ -305,8 +414,13 @@ public class OrderImportService {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "weightKg: không hợp lệ");
         }
         if (!request.hasValidTimeWindow()) {
+            if (request.timeWindowStart() == null || request.timeWindowEnd() == null) {
+                String field = request.timeWindowStart() == null ? "timeWindowStart" : "timeWindowEnd";
+                throw new AppException(ErrorCode.VALIDATION_ERROR,
+                        field + ": Nhập đủ hai mốc giờ hẹn hoặc để trống cả hai.");
+            }
             throw new AppException(ErrorCode.VALIDATION_ERROR,
-                    "Khung giờ hẹn cần đủ hai mốc và giờ kết thúc phải sau giờ bắt đầu");
+                    "timeWindowEnd: Giờ kết thúc phải sau giờ bắt đầu.");
         }
     }
 
@@ -351,11 +465,6 @@ public class OrderImportService {
         OrderPriority priority = parsePriority(
                 readCell(excelRow, columns, "priority", formatter));
 
-        if (externalOrderCode.isBlank()) {
-            throw new IllegalArgumentException(
-                    "externalOrderCode không được để trống");
-        }
-
         return new Row(
                 line,
                 externalOrderCode,
@@ -384,8 +493,8 @@ public class OrderImportService {
         } catch (NumberFormatException | ArithmeticException ignored) {
             // Report a row-level validation error below.
         }
-        throw new AppException(ErrorCode.VALIDATION_ERROR,
-                "serviceDurationMinutes phải là số nguyên không âm");
+        throw new IllegalArgumentException(
+                "serviceDurationMinutes: Phải là số nguyên không âm và không vượt quá 2147483647.");
     }
 
     private OrderPriority parsePriority(String value) {
@@ -398,7 +507,7 @@ public class OrderImportService {
             case "HIGH", "CAO", "ƯU TIÊN CAO", "UU TIEN CAO" -> OrderPriority.HIGH;
             case "URGENT", "KHẨN CẤP", "KHAN CAP", "KHẨN", "KHAN" -> OrderPriority.URGENT;
             default -> throw new IllegalArgumentException(
-                    "priority phải là NORMAL, HIGH hoặc URGENT");
+                    "priority: Chọn NORMAL, HIGH hoặc URGENT.");
         };
     }
 
@@ -445,7 +554,7 @@ public class OrderImportService {
             return result;
         } catch (NumberFormatException ex) {
             throw new IllegalArgumentException(
-                    field + " phải là số hợp lệ");
+                    field + ": Phải là số hợp lệ.");
         }
     }
 
@@ -500,9 +609,9 @@ public class OrderImportService {
                 return java.time.LocalDateTime.parse(value.replace(" ", "T"))
                         .atZone(ZoneId.of("Asia/Ho_Chi_Minh"))
                         .toOffsetDateTime();
-            } catch (Exception ignored) {
+            } catch (DateTimeParseException ignored) {
                 throw new IllegalArgumentException(
-                        field + " không đúng định dạng ngày giờ (ISO-8601)");
+                        field + ": Nhập ngày giờ theo mẫu 2026-01-15T08:00:00+07:00. Kiểm tra xem dữ liệu có bị lệch cột.");
             }
         }
     }

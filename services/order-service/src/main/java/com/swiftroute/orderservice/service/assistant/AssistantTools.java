@@ -49,6 +49,7 @@ public class AssistantTools {
                         + "Use for order creation help and form navigation.", () -> data.orderCreationGuide(scope)));
         if (scope.readOrders()) {
             tools.add(queryTool("orders_search", "Search tenant orders by the displayed order code (DH-...), partner code, UUID, recipient, depot or address. "
+                    + "Includes current route membership when route access is permitted. "
                     + "Optional status, zero-based page and limit (1..20). Returns matching count and a page, not all records.",
                     OrderLookup.class, schema("\"query\":{\"type\":\"string\",\"maxLength\":200},"
                             + "\"status\":{\"type\":\"string\",\"enum\":[\"READY_FOR_DISPATCH\",\"PLANNED\",\"IN_TRANSIT\",\"DELIVERED\",\"FAILED\",\"RETURNING\",\"CANCELLED\",\"RETURNED\"]}," + PAGE_FIELDS),

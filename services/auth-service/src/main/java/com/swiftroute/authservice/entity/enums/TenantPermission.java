@@ -22,11 +22,11 @@ public enum TenantPermission {
     ORDER_CREATE("order:create", "orders", "Tạo đơn hàng", "Tạo đơn hàng mới và nhập hàng loạt đơn hàng từ CSV/Excel", false),
     ORDER_UPDATE("order:update", "orders", "Cập nhật đơn hàng", "Chỉnh sửa thông tin đơn hàng và gán tài xế thủ công", false),
     ORDER_CANCEL("order:cancel", "orders", "Hủy đơn hàng", "Hủy đơn hàng của doanh nghiệp", false),
-    ORDER_DELIVER("order:deliver", "orders", "Cập nhật giao nhận (Tài xế)", "Xác nhận lấy hàng, giao hàng thành công hoặc báo giao thất bại trên ứng dụng tài xế", true),
+    ORDER_DELIVER("order:deliver", "orders", "Cập nhật giao nhận", "Xác nhận lấy hàng, giao hàng hoặc báo thất bại trên ứng dụng tài xế", true),
 
     // Dispatch & Routing
-    DISPATCH_READ("dispatch:read", "dispatch", "Xem điều phối & lộ trình", "Xem kế hoạch điều phối, phiên tối ưu lộ trình và kết quả phân tuyến", false),
-    DISPATCH_EXECUTE("dispatch:execute", "dispatch", "Chạy điều phối & tối ưu lộ trình", "Khởi chạy tối ưu lộ trình hàng loạt (VRP), chèn đơn động và duyệt kế hoạch điều phối", false),
+    DISPATCH_READ("dispatch:read", "dispatch", "Xem điều phối & lộ trình", "Xem kế hoạch điều phối và kết quả phân tuyến", false),
+    DISPATCH_EXECUTE("dispatch:execute", "dispatch", "Chạy điều phối & tối ưu lộ trình", "Chạy tối ưu lộ trình, chèn đơn và duyệt kế hoạch điều phối", false),
 
     // Fleet (Drivers & Vehicles)
     DRIVER_READ("driver:read", "fleet", "Xem đội ngũ tài xế", "Xem danh sách, hồ sơ và vị trí tài xế trong doanh nghiệp", false),
@@ -36,12 +36,12 @@ public enum TenantPermission {
     VEHICLE_MANAGE("vehicle:manage", "fleet", "Quản lý phương tiện", "Thêm mới, cập nhật và quản lý trạng thái đội xe của doanh nghiệp", false),
 
     // Warehouses & Hubs
-    HUB_READ("hub:read", "warehouses", "Xem kho & bưu cục", "Xem danh sách kho hàng, điểm trung chuyển (Hub/Depot) và tồn kho", false),
-    HUB_MANAGE("hub:manage", "warehouses", "Quản lý kho & bưu cục", "Thêm mới, cấu hình kho hàng và điều chỉnh sức chứa kho", false),
+    HUB_READ("hub:read", "warehouses", "Xem kho & bưu cục", "Xem danh sách kho hàng và điểm lấy hàng", false),
+    HUB_MANAGE("hub:manage", "warehouses", "Quản lý kho & bưu cục", "Thêm mới và cấu hình điểm lấy hàng", false),
 
     // Analytics & SLA
-    ANALYTICS_READ("analytics:read", "analytics", "Xem báo cáo & phân tích", "Xem bảng điều khiển KPI, biểu đồ hiệu suất giao hàng và dự báo AI", false),
-    SLA_READ("sla:read", "sla", "Xem cảnh báo SLA", "Xem danh sách vi phạm cam kết thời gian giao hàng (SLA)", false),
+    ANALYTICS_READ("analytics:read", "analytics", "Xem báo cáo & phân tích", "Xem KPI, hiệu suất giao hàng và dự báo", false),
+    SLA_READ("sla:read", "sla", "Xem cảnh báo SLA", "Xem danh sách vi phạm thời gian giao hàng", false),
     SLA_MANAGE("sla:manage", "sla", "Quản lý cấu hình SLA", "Thiết lập quy tắc SLA và xử lý cảnh báo vi phạm SLA", false),
 
     // Members & Roles

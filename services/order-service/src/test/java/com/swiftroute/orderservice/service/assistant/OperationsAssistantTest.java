@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.genai.errors.ApiException;
+import com.google.genai.errors.ServerException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -325,6 +328,147 @@ class OperationsAssistantTest {
     }
 
     @Test
+    void logsGeminiSelectionFailurePhaseAndRootCauseWithoutCredentials() {
+        var assistant = assistant();
+        when(model.call(any(Prompt.class))).thenThrow(new RuntimeException(
+                new SocketTimeoutException("Read timed out for request with key=fixture-api-key")));
+        Logger logger = (Logger) LoggerFactory.getLogger(OperationsAssistant.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            var events = assistant.stream(List.of(), "Tìm đơn DH-100001", false, scope)
+                    .collectList().block(Duration.ofSeconds(5));
+            assertThat(events).extracting(event -> event.event()).containsExactly("ready", "error");
+            assertThat(appender.list).anySatisfy(event -> assertThat(event.getFormattedMessage())
+                    .contains("stage=gemini_tool_selection", "round=1", "elapsedMs=", "SocketTimeoutException",
+                            "Read timed out for request with key=[REDACTED]")
+                    .doesNotContain("fixture-api-key"));
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+            assistant.close();
+        }
+    }
+
+    @Test
+    void logsGeminiOutputWhenResponseLoggerIsEnabled() {
+        var assistant = assistant();
+        when(model.call(any(Prompt.class))).thenReturn(call("weather", AssistantTools.WEATHER_RISKS,
+                "{\"period\":\"tomorrow\"}"), text("Evidence collected"));
+        when(data.weatherRisks(scope, null, "tomorrow")).thenReturn(new AssistantToolData.Result(Map.of(), List.of()));
+        when(model.stream(any(Prompt.class))).thenReturn(Flux.just(text("Đơn DH-100001 "), text("đang giao.")));
+        Logger logger = (Logger) LoggerFactory.getLogger("swiftroute.assistant.gemini.response");
+        Level previous = logger.getLevel();
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.setLevel(Level.DEBUG);
+        logger.addAppender(appender);
+        try {
+            assistant.stream(List.of(), "Question sent by user", false, scope).collectList().block(Duration.ofSeconds(5));
+            var lines = appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+            assertThat(lines).allSatisfy(line -> assertThat(line).doesNotContain("Question sent by user"));
+            assertThat(lines).anyMatch(line -> line.contains("stage=gemini_tool_selection_response round=1")
+                            && line.contains(AssistantTools.WEATHER_RISKS))
+                    .anyMatch(line -> line.contains("stage=gemini_tool_selection_response round=2")
+                            && line.contains("Evidence collected"))
+                    .anyMatch(line -> line.contains("stage=gemini_answer_response attempt=1")
+                            && line.contains("Đơn DH-100001 đang giao."));
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previous);
+            appender.stop();
+            assistant.close();
+        }
+    }
+
+    @Test
+    void retriesGeminiAnswerAfterPartialStreamEndsWith503() {
+        var assistant = assistant();
+        when(model.call(any(Prompt.class))).thenReturn(call("weather", AssistantTools.WEATHER_RISKS,
+                "{\"period\":\"tomorrow\"}"), text("ready"));
+        when(data.weatherRisks(scope, null, "tomorrow")).thenReturn(new AssistantToolData.Result(Map.of(), List.of()));
+        when(model.stream(any(Prompt.class))).thenReturn(
+                Flux.concat(Flux.just(text("Câu trả lời dang dở")), Flux.error(geminiUnavailable())),
+                Flux.just(text("Đã kiểm tra dự báo cho ngày mai.")));
+
+        try {
+            var events = assistant.stream(List.of(), "Kiểm tra rủi ro mưa", false, scope)
+                    .collectList().block(Duration.ofSeconds(5));
+            assertThat(events).extracting(event -> event.event())
+                    .containsExactly("ready", "status", "status", "context", "sources", "delta", "done");
+            assertThat(events.get(5).data()).isEqualTo(Map.of("text", "Đã kiểm tra dự báo cho ngày mai."));
+            var prompts = ArgumentCaptor.forClass(Prompt.class);
+            verify(model, times(2)).stream(prompts.capture());
+            assertThat(prompts.getAllValues().get(1)).isSameAs(prompts.getAllValues().get(0));
+            verify(data).weatherRisks(scope, null, "tomorrow");
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @Test
+    void returnsAnErrorAfterOneAnswerRetryWhenGeminiIsStillUnavailable() {
+        var assistant = assistant();
+        when(model.call(any(Prompt.class))).thenReturn(call("weather", AssistantTools.WEATHER_RISKS,
+                "{\"period\":\"tomorrow\"}"), text("ready"));
+        when(data.weatherRisks(scope, null, "tomorrow")).thenReturn(new AssistantToolData.Result(Map.of(), List.of()));
+        when(model.stream(any(Prompt.class))).thenReturn(
+                Flux.concat(Flux.just(text("Câu trả lời dang dở")), Flux.error(geminiUnavailable())));
+
+        try {
+            var events = assistant.stream(List.of(), "Kiểm tra rủi ro mưa", false, scope)
+                    .collectList().block(Duration.ofSeconds(5));
+            assertThat(events).extracting(event -> event.event()).containsExactly("ready", "status", "status", "error");
+            assertThat(events.getLast().data()).isEqualTo(Map.of("code", "assistant_unavailable"));
+            verify(model, times(2)).stream(any(Prompt.class));
+            verify(data).weatherRisks(scope, null, "tomorrow");
+        } finally {
+            assistant.close();
+        }
+    }
+
+    private static ServerException geminiUnavailable() {
+        return new ServerException(503, "UNAVAILABLE", "This model is currently experiencing high demand.");
+    }
+
+    @Test
+    void logsGeminiPartialAnswerAndHttpStatusWhenStreamingFails() {
+        var assistant = assistant();
+        when(model.call(any(Prompt.class))).thenReturn(call("weather", AssistantTools.WEATHER_RISKS,
+                "{\"period\":\"tomorrow\"}"), text("ready"));
+        when(data.weatherRisks(scope, null, "tomorrow")).thenReturn(new AssistantToolData.Result(Map.of(), List.of()));
+        when(model.stream(any(Prompt.class))).thenReturn(Flux.concat(
+                Flux.just(text("Liên hệ example@example.invalid")),
+                Flux.error(new ApiException(429, "RESOURCE_EXHAUSTED", "Quota exceeded"))));
+        Logger responseLogger = (Logger) LoggerFactory.getLogger("swiftroute.assistant.gemini.response");
+        Logger failureLogger = (Logger) LoggerFactory.getLogger(OperationsAssistant.class);
+        Level previous = responseLogger.getLevel();
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        responseLogger.setLevel(Level.DEBUG);
+        responseLogger.addAppender(appender);
+        failureLogger.addAppender(appender);
+        try {
+            var events = assistant.stream(List.of(), "Kiểm tra rủi ro mưa", false, scope)
+                    .collectList().block(Duration.ofSeconds(5));
+            assertThat(events).extracting(event -> event.event()).contains("error").doesNotContain("delta");
+            verify(model).stream(any(Prompt.class));
+            var lines = appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+            assertThat(lines).anyMatch(line -> line.contains("stage=gemini_answer_response attempt=1")
+                            && line.contains("partial=true") && line.contains("Liên hệ [REDACTED]"))
+                    .anyMatch(line -> line.contains("stage=gemini_answer attempt=1") && line.contains("httpStatus=429")
+                            && line.contains("RESOURCE_EXHAUSTED"));
+        } finally {
+            failureLogger.detachAppender(appender);
+            responseLogger.detachAppender(appender);
+            responseLogger.setLevel(previous);
+            appender.stop();
+            assistant.close();
+        }
+    }
+
+    @Test
     void chainsRouteDiscoveryThenDetailsAndPreservesToolEvidence() {
         var assistant = assistant();
         UUID plan = UUID.randomUUID();
@@ -338,6 +482,99 @@ class OperationsAssistantTest {
         var answer = ArgumentCaptor.forClass(Prompt.class);
         verify(model).stream(answer.capture());
         assertThat(answer.getValue().getInstructions().stream().filter(ToolResponseMessage.class::isInstance).count()).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rendersStatusLabelsInProseAndRouteBlocks(boolean english) {
+        var assistant = assistant();
+        String routeCode = "TD-100026";
+        var route = Map.<String, Object>of("planId", UUID.randomUUID(), "routeCode", routeCode,
+                "stage", "UNASSIGNED", "totalStops", 1,
+                "stops", List.of(Map.of("orderCode", "DH-100011", "status", "PLANNED")));
+        when(data.routeDetailsByCode(scope, routeCode)).thenReturn(new AssistantToolData.Result(route, List.of()));
+        when(model.call(any(Prompt.class))).thenReturn(
+                call("route", "dispatch_get_route", "{\"routeCode\":\"TD-100026\"}"), text("ready"));
+        String stage = english ? "Unassigned" : "Chưa gán tài xế";
+        String status = english ? "Planned" : "Đã lập kế hoạch";
+        when(model.stream(any(Prompt.class))).thenReturn(Flux.just(
+                text("TD-100026: **" + stage + "** (**UNAS"), text("SIGNED**). DH-100011: **PLANNED**.")));
+
+        try {
+            var events = assistant.stream(List.of(), "Kiểm tra trạng thái tuyến TD-100026", english, scope)
+                    .collectList().block(Duration.ofSeconds(5));
+            assertThat(events.stream().filter(event -> "delta".equals(event.event())).findFirst().orElseThrow().data())
+                    .isEqualTo(Map.of("text", "TD-100026: **" + stage + "**. DH-100011: **" + status + "**."));
+            assertThat(events.stream().filter(event -> "blocks".equals(event.event())).findFirst().orElseThrow().data().toString())
+                    .contains(stage, status).doesNotContain("UNASSIGNED", "PLANNED");
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @Test
+    void emitsOneOrderedTimelineWhenAnOrderIsFoundOnItsRoute() {
+        var assistant = assistant();
+        UUID planId = UUID.randomUUID();
+        var requested = Map.<String, Object>of("orderId", UUID.randomUUID(), "orderCode", "DH-100002",
+                "status", "PLANNED", "planId", planId, "routeCode", "TD-100001", "routeAssigned", true);
+        var firstStop = Map.of("orderId", UUID.randomUUID(), "orderCode", "DH-100003", "status", "DELIVERED");
+        when(data.searchOrders(scope, "DH-100002", null, 0, 10)).thenReturn(new AssistantToolData.Result(
+                Map.of("totalMatches", 1, "orders", List.of(requested)), List.of()));
+        when(data.routeDetails(scope, planId)).thenReturn(new AssistantToolData.Result(
+                Map.of("planId", planId, "routeCode", "TD-100001", "totalStops", 2,
+                        "stops", List.of(firstStop, requested)), List.of()));
+        when(model.call(any(Prompt.class))).thenReturn(
+                call("order", "orders_search", "{\"query\":\"DH-100002\"}"),
+                call("route", "dispatch_get_route", "{\"planId\":\"" + planId + "\"}"), text("ready"));
+
+        try {
+            var events = assistant.stream(List.of(), "Đơn DH-100002 thuộc tuyến nào?", false, scope)
+                    .collectList().block(Duration.ofSeconds(5));
+            var mapper = new ObjectMapper();
+            var blocks = mapper.valueToTree(events.stream().filter(event -> "blocks".equals(event.event()))
+                    .findFirst().orElseThrow().data());
+            assertThat(blocks).hasSize(2);
+            assertThat(blocks.get(0).path("type").asText()).isEqualTo("kpi_grid");
+            var timeline = blocks.get(1);
+            assertThat(timeline.path("type").asText()).isEqualTo("order_timeline");
+            assertThat(timeline.path("title").asText()).contains("TD-100001");
+            var entries = timeline.path("entries");
+            assertThat(entries.findValuesAsText("order_code")).containsExactly("DH-100003", "DH-100002");
+            assertThat(entries.get(0).path("sequence").asInt()).isEqualTo(1);
+            assertThat(entries.get(0).path("highlighted").asBoolean()).isFalse();
+            assertThat(entries.get(1).path("sequence").asInt()).isEqualTo(2);
+            assertThat(entries.get(1).path("highlighted").asBoolean()).isTrue();
+            assertThat(entries.get(1).path("focus_target").path("plan_id").asText()).isEqualTo(planId.toString());
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @Test
+    void emitsOrderTimelineWithoutInventingARouteForAnUnassignedOrder() {
+        var assistant = assistant();
+        when(data.searchOrders(scope, "DH-100002", null, 0, 10)).thenReturn(new AssistantToolData.Result(
+                Map.of("totalMatches", 1, "orders", List.of(Map.of("orderCode", "DH-100002",
+                        "status", "READY_FOR_DISPATCH", "routeAssigned", false))), List.of()));
+        when(model.call(any(Prompt.class))).thenReturn(
+                call("order", "orders_search", "{\"query\":\"DH-100002\"}"), text("ready"));
+
+        try {
+            var events = assistant.stream(List.of(), "Đơn DH-100002 thuộc tuyến nào?", false, scope)
+                    .collectList().block(Duration.ofSeconds(5));
+            var blocks = new ObjectMapper().valueToTree(events.stream().filter(event -> "blocks".equals(event.event()))
+                    .findFirst().orElseThrow().data());
+            assertThat(blocks).hasSize(1);
+            assertThat(blocks.get(0).path("type").asText()).isEqualTo("order_timeline");
+            var entry = blocks.get(0).path("entries").get(0);
+            assertThat(entry.path("details").findValuesAsText("value")).contains("Chưa có tuyến");
+            assertThat(entry.has("sequence")).isFalse();
+            assertThat(entry.path("focus_target").has("plan_id")).isFalse();
+            verify(data, never()).routeDetails(any(), any());
+        } finally {
+            assistant.close();
+        }
     }
 
     @Test

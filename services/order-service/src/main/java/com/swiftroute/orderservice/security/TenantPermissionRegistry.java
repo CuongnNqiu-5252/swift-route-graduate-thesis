@@ -230,6 +230,7 @@ public class TenantPermissionRegistry {
         if (path.equals("/api/orders/import")
                 || path.equals("/api/orders/import/file")
                 || path.equals("/api/orders/import/file/preview")
+                || path.equals("/api/orders/import/file/errors")
                 || path.equals("/api/orders/import/pending")
                 || path.equals("/api/orders/import/pending/complete")
                 || path.equals("/api/orders/import/pending/cancel")) {
@@ -246,9 +247,6 @@ public class TenantPermissionRegistry {
             }
             if (path.endsWith("/cancel")) {
                 return Set.of("order:cancel");
-            }
-            if (path.contains("/tracking/simulate")) {
-                return Set.of("dispatch:execute", "order:update", "order:deliver");
             }
             return Set.of("order:update");
         }

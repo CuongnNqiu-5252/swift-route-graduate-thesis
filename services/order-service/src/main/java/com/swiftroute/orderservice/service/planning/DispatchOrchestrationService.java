@@ -541,8 +541,9 @@ public class DispatchOrchestrationService {
         var result = routingEngineClient.optimizeBatch(
                 buildRoutingRequest(plan.getTenant(), stops, 1, stops.size(), departure))
                 .orElseThrow(() -> new AppException(ErrorCode.ROUTE_MEASUREMENT_UNAVAILABLE));
-        List<String> optimizedIds = result.orderedStops() == null ? List.of() : result.orderedStops().stream()
-                .map(BatchOptimizationResponse.OrderedStop::stopId).toList();
+        List<String> optimizedIds = result.orderedStops() == null ? List.of()
+                : result.orderedStops().stream()
+                        .map(BatchOptimizationResponse.OrderedStop::stopId).toList();
         if (optimizedIds.size() != stops.size() || !new HashSet<>(optimizedIds).equals(byId.keySet())) {
             throw new AppException(ErrorCode.ROUTE_MEASUREMENT_UNAVAILABLE);
         }
@@ -656,6 +657,33 @@ public class DispatchOrchestrationService {
         plan = dispatchPlanRepository.save(plan);
         log.info("Plan {} approved by user {}.", planId, approvedByUser);
         return plan;
+    }
+
+    @Transactional
+    public DispatchPlan reassignDriver(UUID tenantId, UUID planId, UUID driverId, Long expectedVersion) {
+        DispatchPlan plan = loadPlan(planId);
+        if (!tenantId.equals(plan.getTenant().getId())) {
+            throw new AppException(ErrorCode.ACCESS_DENIED);
+        }
+        if (plan.getPlanStatus() != PlanStatus.APPROVED) {
+            throw new AppException(ErrorCode.INVALID_PLAN_STATUS);
+        }
+        if (driverId.equals(plan.getDriverId())) {
+            return plan;
+        }
+        if (!Objects.equals(plan.getVersion(), expectedVersion)) {
+            throw new AppException(ErrorCode.CONCURRENT_UPDATE);
+        }
+
+        var fleet = operationalReadinessService.fleetState(tenantId);
+        if (!fleet.available() || fleet.drivers().stream()
+                .noneMatch(driver -> driverId.toString().equals(String.valueOf(driver.get("user_id"))))) {
+            throw new AppException(ErrorCode.OPERATIONS_NOT_READY);
+        }
+
+        plan.setDriverId(driverId);
+        plan.setUpdatedAt(Instant.now());
+        return dispatchPlanRepository.saveAndFlush(plan);
     }
 
     /**
@@ -1381,10 +1409,6 @@ public class DispatchOrchestrationService {
     // Private helpers
     // -------------------------------------------------------------------------
 
-    private UUID selectCandidateDriver(UUID tenantId) {
-        return selectAlternativeDriver(tenantId, null);
-    }
-
     private UUID selectAlternativeDriver(UUID tenantId, UUID excludeDriverId) {
         return selectAlternativeDriver(tenantId, excludeDriverId, java.util.Set.of());
     }
@@ -1547,7 +1571,8 @@ public class DispatchOrchestrationService {
         try {
             JsonNode points = objectMapper.readTree(waypoints);
             if (points.path(0) instanceof ObjectNode first) {
-                // Keep the waypoint array compatible with readers of the current stops and times.
+                // Keep the waypoint array compatible with readers of the current stops and
+                // times.
                 if (!optimizedIds.isEmpty()) {
                     first.set(OPTIMIZED_STOP_IDS, objectMapper.valueToTree(optimizedIds));
                     return points.toString();

@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -58,6 +59,7 @@ public class TenantEmployeeService {
     private final DriverOnboardingClient driverOnboarding;
     private final VerificationCipher invitationCipher;
     private final TenantDetailsClient tenantDetails;
+    private final UserAvatarService avatars;
     @org.springframework.beans.factory.annotation.Value("${verification.web-url:http://localhost:3000}")
     private String invitationWebUrl;
 
@@ -192,15 +194,46 @@ public class TenantEmployeeService {
     @Transactional(readOnly = true)
     public PageResponse<TenantMemberResponse> memberPage(UUID tenantId, UUID requesterId, int page, int size) {
         verifyMemberAccess(tenantId, requesterId);
-        return PageResponse.fromPage(tenantMembershipRepository.findByTenantId(tenantId,
-                PageRequests.newestFirst(page, size, "createdAt")).map(this::toMemberResponse));
+        var members = tenantMembershipRepository.findByTenantId(tenantId,
+                PageRequests.newestFirst(page, size, "createdAt"));
+        var versions = lookupAvatarVersions(members.getContent());
+        return PageResponse.fromPage(members.map(member -> toMemberResponse(member, versions)));
     }
 
     @Transactional(readOnly = true)
     public List<TenantMemberResponse> getTenantMembers(UUID tenantId, UUID requesterId) {
         verifyMemberAccess(tenantId, requesterId);
         List<TenantMembership> members = tenantMembershipRepository.findByTenantIdOrderByCreatedAtDesc(tenantId);
-        return members.stream().map(this::toMemberResponse).toList();
+        var versions = lookupAvatarVersions(members);
+        return members.stream().map(member -> toMemberResponse(member, versions)).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public UUID resolveMemberAvatarUser(UUID tenantId, UUID membershipId, UUID requesterId) {
+        var requester = verifyMemberAccess(tenantId, requesterId);
+        if (!resolveEffectivePermissions(requester).contains("member:read")) {
+            throw new AppException(ErrorCode.ACCESS_DENIED);
+        }
+        return tenantMembershipRepository.findByIdAndTenantId(membershipId, tenantId)
+                .map(member -> member.getUser().getId())
+                .orElseThrow(() -> new AppException(ErrorCode.TENANT_MEMBERSHIP_NOT_FOUND));
+    }
+
+    /**
+     * Resolves a tenant user's ID for avatar lookup when the requester can view members, drivers, or dispatch.
+     * Returns empty if the target user is not a member of the requested tenant to prevent cross-tenant reads.
+     */
+    @Transactional(readOnly = true)
+    public Optional<UUID> resolveTenantUserAvatar(UUID tenantId, UUID targetUserId, UUID requesterId) {
+        var requester = verifyMemberAccess(tenantId, requesterId);
+        var permissions = resolveEffectivePermissions(requester);
+        if (!permissions.contains("member:read")
+                && !permissions.contains("driver:read")
+                && !permissions.contains("dispatch:read")) {
+            throw new AppException(ErrorCode.ACCESS_DENIED);
+        }
+        return tenantMembershipRepository.findByTenantIdAndUser_Id(tenantId, targetUserId)
+                .map(member -> member.getUser().getId());
     }
 
     @Transactional(readOnly = true)
@@ -638,13 +671,14 @@ public class TenantEmployeeService {
         return membership;
     }
 
-    private void verifyMemberAccess(UUID tenantId, UUID userId) {
+    private TenantMembership verifyMemberAccess(UUID tenantId, UUID userId) {
         TenantMembership membership = tenantMembershipRepository.findByTenantIdAndUser_Id(tenantId, userId)
                 .orElseThrow(() -> new AppException(ErrorCode.ACCESS_DENIED));
 
         if (membership.getStatus() != TenantMembershipStatus.ACTIVE) {
             throw new AppException(ErrorCode.TENANT_MEMBERSHIP_SUSPENDED);
         }
+        return membership;
     }
 
     private List<String> resolveEffectivePermissions(TenantMembership membership) {
@@ -747,10 +781,20 @@ public class TenantEmployeeService {
     }
 
     private TenantMemberResponse toMemberResponse(TenantMembership tm) {
+        return toMemberResponse(tm, Map.of());
+    }
+
+    private TenantMemberResponse toMemberResponse(TenantMembership tm, Map<UUID, UUID> versions) {
         List<String> granted = parsePermissionCodes(tm.getGrantedPermissions());
         List<String> revoked = parsePermissionCodes(tm.getRevokedPermissions());
         List<String> effective = resolveEffectivePermissions(tm);
-        return TenantMemberResponse.fromEntity(tm, granted, revoked, effective);
+        UUID avatarVersion = tm.getUser() == null ? null : versions.get(tm.getUser().getId());
+        return TenantMemberResponse.fromEntity(tm, granted, revoked, effective, avatarVersion);
+    }
+
+    private Map<UUID, UUID> lookupAvatarVersions(List<TenantMembership> members) {
+        return avatars.findVersions(members.stream().map(TenantMembership::getUser)
+                .map(User::getId).distinct().toList());
     }
 
     private TenantInvitationResponse toInvitationResponse(TenantInvitation inv) {

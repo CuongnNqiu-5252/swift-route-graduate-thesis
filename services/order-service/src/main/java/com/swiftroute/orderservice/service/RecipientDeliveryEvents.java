@@ -8,12 +8,7 @@ import org.springframework.stereotype.Service;
 
 import com.swiftroute.orderservice.entity.DeliveryAttempt;
 import com.swiftroute.orderservice.entity.OutboxEvent;
-import com.swiftroute.orderservice.entity.TenantTrackingConfig;
-import com.swiftroute.orderservice.entity.enums.TrackingEmailTrigger;
-import com.swiftroute.orderservice.exception.AppException;
-import com.swiftroute.orderservice.exception.ErrorCode;
 import com.swiftroute.orderservice.repository.OutboxEventRepository;
-import com.swiftroute.orderservice.repository.TenantTrackingConfigRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -26,15 +21,9 @@ class RecipientDeliveryEvents {
     static final String TRACKING_EMAIL_REQUESTED = "order.tracking_email_requested.v1";
     static final Set<String> ROUTING_KEYS = Set.of(STARTED, FAILED, COMPLETED,
             TRACKING_EMAIL_REQUESTED);
-    private final TenantTrackingConfigRepository tenantTrackingConfigRepository;
     private final OutboxEventRepository outbox;
 
     void recordResult(DeliveryAttempt attempt) {
-        TenantTrackingConfig config = tenantTrackingConfigRepository.findById(attempt.getTenantId())
-                .orElseThrow(() -> new AppException(ErrorCode.TENANT_NOT_FOUND));
-        if (config.getEmailTrigger() == TrackingEmailTrigger.NONE) {
-            return;
-        }
         UUID eventId = UUID.randomUUID();
         outbox.save(OutboxEvent.builder()
                 .eventId(eventId)

@@ -221,31 +221,31 @@ public class OperationalAlertConsumer {
         }
         if ("plan.dispatched".equals(routingKey)) {
             int count = payload.path("order_count").asInt(0);
-            return "Bạn vừa được phân công lộ trình gồm " + count + " điểm giao. Mở Lộ trình để xem điểm lấy hàng.";
+            return "Bạn vừa nhận lộ trình gồm " + count + " điểm giao.";
         }
         if ("plan.acknowledged".equals(routingKey)) {
             int count = payload.path("order_count").asInt(0);
-            return "Tài xế đã nhận lộ trình (" + count + " đơn) và bắt đầu di chuyển đến kho lấy hàng.";
+            return "Tài xế đã nhận lộ trình gồm " + count + " đơn.";
         }
         if ("plan.completed".equals(routingKey)) {
-            return "Tài xế đã hoàn thành tất cả các điểm dừng trong lộ trình giao hàng.";
+            return "Tài xế đã hoàn thành lộ trình giao hàng.";
         }
         if ("plan.cancelled".equals(routingKey)) {
             int count = payload.path("order_count").asInt(0);
-            return "Kế hoạch điều phối (" + count + " đơn) đã bị hủy hoặc từ chối. Các đơn đã quay về hàng đợi điều phối.";
+            return "Kế hoạch " + count + " đơn đã hủy. Đơn đã về hàng đợi điều phối.";
         }
         if ("assignment.timeout".equals(routingKey)) {
-            return "Tài xế không phản hồi nhận lộ trình trước thời hạn. Hệ thống đang tự động tìm tài xế thay thế.";
+            return "Tài xế không phản hồi đúng hạn. Hệ thống đang tìm tài xế thay thế.";
         }
         if ("assignment.escalated".equals(routingKey)) {
-            return "Không tìm được tài xế thay thế sau khi hết hạn nhận lộ trình. Vui lòng điều phối thủ công.";
+            return "Không tìm được tài xế thay thế. Vui lòng điều phối thủ công.";
         }
         if ("delivery.incident".equals(routingKey)) {
             String incType = translateIncidentType(payload.path("incident_type").asText("UNKNOWN"));
             String action = translateRecoveryAction(payload.path("recovery_action").asText("MANUAL_REVIEW"));
             String notes = payload.path("notes").asText("");
             return "Sự cố: " + incType
-                    + (notes.isBlank() ? "" : " — \"" + notes + "\"")
+                    + (notes.isBlank() ? "" : ". " + notes)
                     + ". Đề xuất: " + action + ".";
         }
         if ("incident.resolved".equals(routingKey)) {
@@ -253,47 +253,47 @@ public class OperationalAlertConsumer {
             String notes = payload.path("notes").asText("");
             String code = shortCode(firstNonBlank(payload, "order_code", "order_id"));
             return (code.isEmpty() ? "Sự cố giao hàng" : "Đơn " + code)
-                    + " đã được xử lý: " + resType
-                    + (notes.isBlank() ? "." : " (" + notes + ").");
+                    + " đã xử lý: " + resType
+                    + (notes.isBlank() ? "." : ". " + notes + ".");
         }
         if ("return.approved".equals(routingKey)) {
             String code = shortCode(firstNonBlank(payload, "order_code", "order_id"));
             String warehouse = payload.path("return_location_name").asText("kho lấy hàng");
             return "Yêu cầu hoàn hàng " + (code.isEmpty() ? "" : "đơn " + code + " ")
-                    + "đã được duyệt. Vui lòng bàn giao kiện hàng về " + warehouse + ".";
+                    + "đã được duyệt. Bàn giao hàng về " + warehouse + ".";
         }
         if ("return.discrepancy".equals(routingKey)) {
             String type = translateDiscrepancyType(payload.path("discrepancy_type").asText(""));
-            return "Kho nhận hàng hoàn ghi nhận " + type + ". Đã mở hồ sơ sự cố cần kiểm tra.";
+            return "Kho nhận hàng hoàn ghi nhận " + type + ". Đã mở sự cố cần kiểm tra.";
         }
         if ("settlement.approved".equals(routingKey)) {
             long total = Math.round(payload.path("total_amount").asDouble(0));
             int count = payload.path("earning_count").asInt(0);
-            return "Kỳ đối soát gồm " + count + " chuyến giao (" + formatVnd(total) + ") đã được phê duyệt thanh toán.";
+            return "Kỳ đối soát " + count + " chuyến, tổng " + formatVnd(total) + " đã được duyệt.";
         }
         if ("settlement.paid".equals(routingKey)) {
             long total = Math.round(payload.path("total_amount").asDouble(0));
             String ref = payload.path("payment_reference").asText("");
-            return "Đã thanh toán " + formatVnd(total) + " thu nhập đối soát"
-                    + (ref.isBlank() ? "." : " (Mã GD: " + ref + ").");
+            return "Đã thanh toán " + formatVnd(total)
+                    + (ref.isBlank() ? "." : ". Mã GD: " + ref + ".");
         }
         if ("driver.profile_reviewed".equals(routingKey)) {
             boolean approved = payload.path("approved").asBoolean(true);
             String note = payload.path("note").asText("");
             return approved
-                    ? "Hồ sơ tài xế và phương tiện đã được duyệt. Bạn có thể bật trạng thái sẵn sàng nhận chuyến!"
-                    : "Quản lý yêu cầu bổ sung hồ sơ: " + (note.isBlank() ? "Vui lòng kiểm tra lại thông tin." : note);
+                    ? "Hồ sơ tài xế đã được duyệt. Bạn có thể bật sẵn sàng nhận chuyến."
+                    : "Yêu cầu bổ sung hồ sơ: " + (note.isBlank() ? "Kiểm tra lại thông tin." : note);
         }
         if ("delivery.delay_detected".equals(routingKey)) {
             int delayMin = payload.path("estimated_delay_minutes").asInt(0);
-            return "Phát hiện nguy cơ giao trễ khoảng " + delayMin + " phút. Hệ thống đang đánh giá tối ưu lại các điểm còn lại.";
+            return "Nguy cơ giao trễ khoảng " + delayMin + " phút.";
         }
         if ("driver.unavailable_recovery".equals(routingKey)) {
-            return "Tài xế mất kết nối hoặc báo ngưng đột xuất. Các đơn chưa lấy đã được đưa về hàng đợi điều phối.";
+            return "Tài xế ngưng đột xuất. Đơn chưa lấy đã về hàng đợi điều phối.";
         }
         if ("route.updated".equals(routingKey)) {
             int count = payload.path("order_count").asInt(0);
-            return "Điều phối viên vừa cập nhật thứ tự hoặc thêm đơn vào lộ trình của bạn (hiện có " + count + " điểm dừng).";
+            return "Lộ trình vừa cập nhật, hiện có " + count + " điểm dừng.";
         }
         return "Có cập nhật mới về tiến độ vận hành trên hệ thống.";
     }

@@ -29,7 +29,7 @@ public enum ErrorCode {
     TENANT_MEMBERSHIP_NOT_FOUND(404, "Không tìm thấy thành viên trong doanh nghiệp", HttpStatus.NOT_FOUND),
     TENANT_MEMBERSHIP_ALREADY_EXISTS(409, "Người dùng này đã là thành viên của doanh nghiệp", HttpStatus.CONFLICT),
     TENANT_MEMBERSHIP_SUSPENDED(403, "Tài khoản của bạn tại doanh nghiệp này đã bị tạm khóa", HttpStatus.FORBIDDEN),
-    CANNOT_SUSPEND_LAST_OWNER(400, "Không thể khóa chủ sở hữu (Owner) duy nhất của doanh nghiệp",
+    CANNOT_SUSPEND_LAST_OWNER(400, "Không thể khóa chủ sở hữu duy nhất của doanh nghiệp",
             HttpStatus.BAD_REQUEST),
     INVITATION_NOT_FOUND(404, "Lời mời không tồn tại hoặc token không hợp lệ", HttpStatus.NOT_FOUND),
     INVITATION_EXPIRED(400, "Lời mời đã hết hạn", HttpStatus.BAD_REQUEST),
@@ -37,7 +37,7 @@ public enum ErrorCode {
 
     // ===== Driver App Activation Errors =====
     INVALID_ACTIVATION_KEY(401, "Mã kích hoạt không hợp lệ. Vui lòng kiểm tra lại.", HttpStatus.UNAUTHORIZED),
-    ACTIVATION_KEY_EXPIRED(400, "Mã kích hoạt đã hết hạn (quá 24 giờ). Vui lòng liên hệ quản trị viên cấp mã mới.",
+    ACTIVATION_KEY_EXPIRED(400, "Mã kích hoạt đã hết hạn. Liên hệ quản trị viên cấp mã mới.",
             HttpStatus.BAD_REQUEST),
     ACTIVATION_KEY_ALREADY_USED(400, "Mã kích hoạt này đã được sử dụng.", HttpStatus.BAD_REQUEST),
     ACTIVATION_KEY_REVOKED(400, "Mã kích hoạt đã bị thu hồi hoặc đã được thay bằng mã mới.", HttpStatus.BAD_REQUEST),

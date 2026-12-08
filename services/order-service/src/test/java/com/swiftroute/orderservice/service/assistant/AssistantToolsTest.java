@@ -7,6 +7,12 @@ import java.util.Map;
 import java.util.UUID;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.swiftroute.orderservice.dto.response.OrderListPageResponse;
+import com.swiftroute.orderservice.dto.response.OrderResponse;
+import com.swiftroute.orderservice.dto.response.PageResponse;
+import com.swiftroute.orderservice.entity.DispatchPlan;
+import com.swiftroute.orderservice.repository.DispatchPlanRepository;
+import com.swiftroute.orderservice.service.OrderService;
 import org.junit.jupiter.api.Test;
 
 class AssistantToolsTest {
@@ -70,5 +76,39 @@ class AssistantToolsTest {
         var encoded = json.writeValueAsString(new AssistantToolData.Reference(id, "Route"));
         assertThat(json.readTree(encoded).path("planId").asText()).isEqualTo(id.toString());
         assertThat(json.readValue(encoded, AssistantToolData.Reference.class).planId()).isEqualTo(id);
+    }
+
+    @Test
+    void orderLookupOnlyIncludesCurrentTenantRouteWithRoutePermission() {
+        var orders = mock(OrderService.class);
+        var plans = mock(DispatchPlanRepository.class);
+        var json = new ObjectMapper();
+        var lookup = new AssistantToolData(orders, plans, json, null, null);
+        var order = mock(OrderResponse.class);
+        UUID planId = UUID.randomUUID();
+        when(order.orderCode()).thenReturn("DH-100002");
+        when(order.dispatchPlanId()).thenReturn(planId);
+        when(orders.getOrderPage(scope.tenantId(), null, null, "DH-100002", List.of(), 0, 10))
+                .thenReturn(new OrderListPageResponse(new PageResponse<>(List.of(order), 0, 10, 1, 1, true, true),
+                        Map.of()));
+        var plan = mock(DispatchPlan.class);
+        when(plan.getId()).thenReturn(planId);
+        when(plan.getRouteCode()).thenReturn("TD-100001");
+        when(plans.findAllByTenantIdAndIdIn(scope.tenantId(), List.of(planId))).thenReturn(List.of(plan));
+
+        var fact = json.valueToTree(lookup.searchOrders(scope, "DH-100002", null, 0, 10).facts())
+                .path("orders").get(0);
+        assertThat(fact.path("routeAssigned").asBoolean()).isTrue();
+        assertThat(fact.path("routeCode").asText()).isEqualTo("TD-100001");
+        assertThat(fact.path("planId").asText()).isEqualTo(planId.toString());
+        verify(plans).findAllByTenantIdAndIdIn(scope.tenantId(), List.of(planId));
+
+        var ordersOnly = new AssistantScope(scope.tenantId(), scope.userId(), scope.role(), true, false, null);
+        var restricted = json.valueToTree(lookup.searchOrders(ordersOnly, "DH-100002", null, 0, 10).facts())
+                .path("orders").get(0);
+        assertThat(restricted.has("routeAssigned")).isFalse();
+        assertThat(restricted.has("routeCode")).isFalse();
+        assertThat(restricted.has("planId")).isFalse();
+        verifyNoMoreInteractions(plans);
     }
 }

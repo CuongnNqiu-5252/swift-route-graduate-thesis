@@ -93,6 +93,11 @@ public class AssistantToolData {
                 status == null || status.isBlank() ? null : OrderStatus.valueOf(status.toUpperCase(Locale.ROOT)),
                 null, query, List.of(), page, limit);
         var orders = result.orders();
+        var planIds = scope.readPlans() ? orders.content().stream().map(OrderResponse::dispatchPlanId)
+                .filter(Objects::nonNull).distinct().toList() : List.<UUID>of();
+        Map<UUID, String> routeCodes = planIds.isEmpty() ? Map.of()
+                : planRepository.findAllByTenantIdAndIdIn(scope.tenantId(), planIds).stream()
+                        .collect(Collectors.toMap(DispatchPlan::getId, AssistantToolData::routeCode));
         return new Result(Map.of("asOfVietnam", local(Instant.now()), "totalMatches", orders.totalElements(),
                 "page", page, "hasMore", !orders.isLast(), "orders", orders.content().stream().map(order -> {
                     Map<String, Object> item = new LinkedHashMap<>();
@@ -104,6 +109,14 @@ public class AssistantToolData {
                     item.put("appointmentStart", order.timeWindowStart());
                     item.put("appointmentEnd", order.timeWindowEnd());
                     item.put("driverAssigned", order.assignedDriverId() != null);
+                    if (scope.readPlans()) {
+                        UUID planId = order.dispatchPlanId();
+                        item.put("routeAssigned", planId != null);
+                        if (planId != null && routeCodes.containsKey(planId)) {
+                            item.put("planId", planId);
+                            item.put("routeCode", routeCodes.get(planId));
+                        }
+                    }
                     return item;
                 }).toList()), List.of());
     }

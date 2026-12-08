@@ -36,6 +36,8 @@ public interface DispatchPlanRepository extends JpaRepository<DispatchPlan, UUID
 
         Optional<DispatchPlan> findByIdAndTenantId(UUID id, UUID tenantId);
 
+        List<DispatchPlan> findAllByTenantIdAndIdIn(UUID tenantId, List<UUID> ids);
+
         /** Active (non-terminal) plans for a tenant. */
         List<DispatchPlan> findAllByTenantIdAndPlanStatusIn(UUID tenantId, List<PlanStatus> statuses);
 
