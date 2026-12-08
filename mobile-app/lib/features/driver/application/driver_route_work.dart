@@ -1,20 +1,50 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:swiftroute_app/core/utils/polyline_decoder.dart';
 import 'package:swiftroute_app/features/driver/application/driver_provider.dart';
 import 'package:swiftroute_app/features/driver/data/models/dispatch_plan_model.dart';
 import 'package:swiftroute_app/features/order/data/models/order_model.dart';
 import 'package:swiftroute_app/presentation/providers/auth_provider.dart';
 
-final driverPositionProvider = StateProvider<LatLng?>((ref) {
-  ref.watch(currentUserProvider.select((user) => user?.id));
-  return null;
-});
+final driverPositionProvider =
+    NotifierProvider<DriverMapPositionNotifier, ({LatLng? coordinates})?>(
+      DriverMapPositionNotifier.new,
+    );
+
+class DriverMapPositionNotifier extends Notifier<({LatLng? coordinates})?> {
+  static const double _maxAccuracyMeters = 30;
+
+  @override
+  ({LatLng? coordinates})? build() {
+    ref.watch(currentUserProvider.select((user) => user?.id));
+    return null;
+  }
+
+  void updateFromGps(Position position) {
+    final accuracy = position.accuracy;
+    if (accuracy.isFinite && accuracy > 0 && accuracy <= _maxAccuracyMeters) {
+      state = (coordinates: LatLng(position.latitude, position.longitude));
+      return;
+    }
+
+    // Keep the initial map position even if the rejected fix is sent to the API.
+    if (state == null) {
+      final driver = ref.read(driverProvider).valueOrNull;
+      state = (
+        coordinates: DriverRouteWork.coordinates(
+          driver?.currentLat,
+          driver?.currentLng,
+        ),
+      );
+    }
+  }
+}
 
 final driverMapPositionProvider = Provider<LatLng?>((ref) {
   final position = ref.watch(driverPositionProvider);
+  if (position != null) return position.coordinates;
   final driver = ref.watch(driverProvider).valueOrNull;
-  return position ??
-      DriverRouteWork.coordinates(driver?.currentLat, driver?.currentLng);
+  return DriverRouteWork.coordinates(driver?.currentLat, driver?.currentLng);
 });
 
 final driverStopOverridesProvider = StateProvider<Map<String, String>>((ref) {

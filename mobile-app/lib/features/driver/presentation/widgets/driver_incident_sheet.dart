@@ -408,8 +408,8 @@ class _DriverIncidentSheetState extends ConsumerState<DriverIncidentSheet> {
                     if (photoPolicy != null && photoPolicy.isEnabled) ...[
                       Text(
                         photoPolicy.isRequired
-                            ? 'Ảnh bằng chứng (bắt buộc)'
-                            : 'Ảnh bằng chứng (tùy chọn)',
+                            ? 'Ảnh bằng chứng *'
+                            : 'Ảnh bằng chứng',
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       const SizedBox(height: 6),
@@ -557,8 +557,8 @@ class _DriverIncidentSheetState extends ConsumerState<DriverIncidentSheet> {
                         maxLines: 2,
                         decoration: InputDecoration(
                           labelText: notePolicy.isRequired
-                              ? 'Ghi chú chi tiết (bắt buộc)'
-                              : 'Ghi chú cho điều phối (tuỳ chọn)',
+                              ? 'Ghi chú chi tiết *'
+                              : 'Ghi chú cho điều phối',
                           hintText: 'VD: Khách hẹn giao lại sau 18h...',
                           hintStyle: const TextStyle(
                             fontSize: 12,

@@ -3,7 +3,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swiftroute_app/core/theme/app_colors.dart';
 import 'package:swiftroute_app/features/driver/application/driver_provider.dart';
 import 'package:swiftroute_app/features/driver/data/models/driver_model.dart';
+import 'package:swiftroute_app/features/driver/presentation/widgets/driver_account_avatar.dart';
 import 'package:swiftroute_app/presentation/providers/auth_provider.dart';
+
+const _internalDriverDomain = '@driver.swiftroute.internal';
+final _uuid = RegExp(
+  r'^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$',
+  caseSensitive: false,
+);
+
+bool _isInternalLogin(String value) =>
+    value.toLowerCase().endsWith(_internalDriverDomain);
+
+String? _readableName(String? value) {
+  final name = value?.trim() ?? '';
+  return name.isEmpty || _isInternalLogin(name) || _uuid.hasMatch(name)
+      ? null
+      : name;
+}
 
 class DriverProfileTab extends ConsumerWidget {
   const DriverProfileTab({super.key});
@@ -13,18 +30,26 @@ class DriverProfileTab extends ConsumerWidget {
     final driverState = ref.watch(driverProvider);
     final user = ref.watch(currentUserProvider);
     final driver = driverState.valueOrNull;
-    final name = driver?.fullName.trim();
-    final displayName = name?.isNotEmpty == true
-        ? name!
-        : user?.name.trim().isNotEmpty == true
-        ? user!.name.trim()
-        : 'Tài xế';
-    final email = user?.email.trim();
+    final displayName =
+        _readableName(driver?.fullName) ??
+        _readableName(user?.name) ??
+        'Tài xế';
+    final email = user?.email.trim() ?? '';
+    final contactEmail =
+        email.isNotEmpty && !_isInternalLogin(email) && !_uuid.hasMatch(email)
+        ? email
+        : null;
+    final phone = driver?.phone.trim() ?? '';
+    final plate = driver?.licensePlate.trim() ?? '';
+    final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Tài khoản')),
+      appBar: AppBar(title: const Text('Hồ sơ tài xế')),
       body: RefreshIndicator(
-        onRefresh: ref.read(driverProvider.notifier).refreshProfile,
+        onRefresh: () async {
+          if (user != null) ref.invalidate(driverAvatarProvider(user.id));
+          await ref.read(driverProvider.notifier).refreshProfile();
+        },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
@@ -36,59 +61,81 @@ class DriverProfileTab extends ConsumerWidget {
                 title: Text('Không tải được hồ sơ tài xế'),
                 subtitle: Text('Kéo xuống để tải lại hồ sơ.'),
               ),
-            Card(
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 9,
-                ),
-                leading: const Icon(
-                  Icons.person_outline_rounded,
-                  color: AppColors.primary,
-                ),
-                title: Text(
-                  displayName,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                subtitle: email?.isNotEmpty == true ? Text(email!) : null,
+            Card.outlined(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Image.asset(
+                    'assets/images/profile_cover.png',
+                    height: 68,
+                    fit: BoxFit.fill,
+                    excludeFromSemantics: true,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: DriverAccountAvatar(
+                      key: ValueKey(user?.id),
+                      accountId: user?.id,
+                      name: displayName,
+                    ),
+                  ),
+                ],
               ),
             ),
-            if (driver != null) ...[
-              if (driver.status != 'ACTIVE') ...[
-                const SizedBox(height: 16),
-                _OnboardingPanel(driver: driver),
-              ],
-              const SizedBox(height: 20),
-              Text(
-                'Phương tiện và liên hệ',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              Card(
-                child: Column(
-                  children: [
-                    _DetailRow(
-                      label: 'Biển số xe',
-                      value: driver.licensePlate.isEmpty
-                          ? 'Chưa bổ sung'
-                          : driver.licensePlate,
-                      icon: Icons.pin_outlined,
-                    ),
-                    const Divider(height: 1, indent: 52),
-                    _DetailRow(
-                      label: 'Loại phương tiện',
-                      value: driver.vehicleTypeLabel,
-                      icon: Icons.two_wheeler_outlined,
-                    ),
-                    const Divider(height: 1, indent: 52),
-                    _DetailRow(
-                      label: 'Số điện thoại',
-                      value: driver.phone.isEmpty
-                          ? 'Chưa bổ sung'
-                          : driver.phone,
-                      icon: Icons.phone_outlined,
-                    ),
-                  ],
+            if (driver != null && driver.status != 'ACTIVE') ...[
+              const SizedBox(height: 16),
+              _OnboardingPanel(driver: driver),
+            ],
+            if (driver != null || contactEmail != null) ...[
+              const SizedBox(height: 16),
+              Card.outlined(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Text(
+                          'Thông tin liên hệ',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
+                      if (driver != null)
+                        _DetailRow(
+                          label: 'Số điện thoại',
+                          value: phone.isEmpty ? 'Chưa bổ sung' : phone,
+                          icon: Icons.phone_outlined,
+                        ),
+                      if (contactEmail != null)
+                        _DetailRow(
+                          label: 'Email',
+                          value: contactEmail,
+                          icon: Icons.mail_outline,
+                        ),
+                      if (driver != null) ...[
+                        const Divider(height: 17, indent: 16, endIndent: 16),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Text(
+                            'Phương tiện',
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                        _DetailRow(
+                          label: 'Biển số xe',
+                          value: plate.isEmpty ? 'Chưa bổ sung' : plate,
+                          icon: Icons.pin_outlined,
+                        ),
+                        _DetailRow(
+                          label: 'Loại phương tiện',
+                          value: driver.vehicleTypeLabel,
+                          icon: Icons.two_wheeler_outlined,
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -299,7 +346,7 @@ class _OnboardingPanelState extends ConsumerState<_OnboardingPanel> {
             TextFormField(
               controller: _capacity,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Sức chứa (đơn)'),
+              decoration: const InputDecoration(labelText: 'Sức chứa, đơn'),
               validator: (value) => (int.tryParse(value ?? '') ?? 0) > 0
                   ? null
                   : 'Sức chứa phải lớn hơn 0',

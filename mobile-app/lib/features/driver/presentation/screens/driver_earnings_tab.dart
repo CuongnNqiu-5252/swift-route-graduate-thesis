@@ -264,7 +264,7 @@ class _EarningsChartState extends State<_EarningsChart> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Biểu đồ thu nhập (${bundle.summary.currency})',
+          'Biểu đồ thu nhập · ${bundle.summary.currency}',
           style: Theme.of(context).textTheme.titleSmall,
         ),
         const SizedBox(height: 6),

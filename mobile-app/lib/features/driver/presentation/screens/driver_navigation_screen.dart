@@ -170,7 +170,7 @@ class _DriverNavigationScreenState
       SnackBar(
         backgroundColor: AppColors.primary,
         content: Text(
-          'Đã giao xong ${current.displayCode}. Tự động chuyển sang điểm tiếp theo (${remaining.length} điểm còn lại).',
+          'Đã giao ${current.displayCode}. Còn ${remaining.length} điểm.',
         ),
       ),
     );

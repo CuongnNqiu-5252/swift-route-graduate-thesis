@@ -267,14 +267,12 @@ class AuthRepositoryImpl implements AuthRepository {
           403 => Exception(
             'Hồ sơ tài xế chưa sẵn sàng hoạt động hoặc đã bị tạm ngưng.',
           ),
-          404 => Exception('Không tìm thấy tài nguyên (404).'),
-          409 => Exception('Tài khoản hoặc dữ liệu đã tồn tại (409).'),
-          422 => Exception('Dữ liệu gửi lên không hợp lệ (422).'),
-          429 => Exception(
-            'Quá nhiều lần thử. Vui lòng đợi ít phút trước khi thử lại.',
-          ),
-          500 => Exception('Lỗi máy chủ nội bộ (500). Vui lòng thử lại sau.'),
-          _ => Exception('Đã có lỗi xảy ra (${statusCode ?? 'unknown'}).'),
+          404 => Exception('Không tìm thấy dữ liệu.'),
+          409 => Exception('Dữ liệu đã tồn tại.'),
+          422 => Exception('Dữ liệu không hợp lệ.'),
+          429 => Exception('Quá nhiều lần thử. Đợi ít phút rồi thử lại.'),
+          500 => Exception('Lỗi máy chủ. Vui lòng thử lại sau.'),
+          _ => Exception('Đã có lỗi xảy ra.'),
         };
 
       default:

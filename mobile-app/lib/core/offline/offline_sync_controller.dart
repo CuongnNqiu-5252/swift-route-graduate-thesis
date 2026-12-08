@@ -173,7 +173,7 @@ class OfflineSyncController extends StateNotifier<OfflineSyncState> {
         );
       }
       return OfflineExecutionResult.failed(
-        _serverMessage(error) ?? 'Máy chủ từ chối thao tác ($code)',
+        _serverMessage(error) ?? 'Máy chủ từ chối thao tác',
       );
     } catch (error) {
       return OfflineExecutionResult.retry(error.toString());

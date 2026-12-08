@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swiftroute_app/core/theme/app_colors.dart';
 import 'package:swiftroute_app/core/utils/formatters.dart';
 import 'package:swiftroute_app/core/utils/location_helper.dart';
-import 'package:swiftroute_app/core/utils/polyline_decoder.dart';
 import 'package:swiftroute_app/features/driver/application/driver_provider.dart';
 import 'package:swiftroute_app/features/driver/application/driver_route_work.dart';
 import 'package:swiftroute_app/features/driver/data/models/driver_model.dart';
@@ -29,10 +28,7 @@ class _DriverStatusCardState extends ConsumerState<DriverStatusCard> {
       final position = await LocationHelper.getCurrentPosition();
       if (position == null) throw StateError('Không lấy được vị trí GPS');
       if (!mounted) return;
-      ref.read(driverPositionProvider.notifier).state = LatLng(
-        position.latitude,
-        position.longitude,
-      );
+      ref.read(driverPositionProvider.notifier).updateFromGps(position);
       final ok = await ref
           .read(driverProvider.notifier)
           .reportLocation(

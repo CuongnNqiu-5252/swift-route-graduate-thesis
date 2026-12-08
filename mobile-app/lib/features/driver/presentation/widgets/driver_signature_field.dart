@@ -35,8 +35,8 @@ class DriverSignatureField extends StatelessWidget {
       children: [
         Text(
           policy.isRequired
-              ? 'Chữ ký người nhận (bắt buộc)'
-              : 'Chữ ký người nhận (tùy chọn)',
+              ? 'Chữ ký người nhận *'
+              : 'Chữ ký người nhận',
           style: Theme.of(context).textTheme.titleSmall,
         ),
         const SizedBox(height: 8),

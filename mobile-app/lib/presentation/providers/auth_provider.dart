@@ -167,7 +167,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       user: null,
       isAuthenticated: false,
       errorMessage:
-          'Phiên ứng dụng đã hết hạn hoặc bị quản trị viên hủy kích hoạt. Hãy xin mã kích hoạt mới từ quản trị viên doanh nghiệp.',
+          'Phiên ứng dụng đã hết hạn hoặc bị hủy. Liên hệ quản trị viên để cấp mã mới.',
     );
   }
 

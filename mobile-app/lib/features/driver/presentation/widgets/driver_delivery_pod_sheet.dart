@@ -170,15 +170,13 @@ class _DriverDeliveryPodSheetState
 
     if (notePolicy.isRequired && trimmedNotes.isEmpty) {
       setState(() {
-        _errorText =
-            'Doanh nghiệp yêu cầu bắt buộc nhập ghi chú khi hoàn tất giao hàng.';
+        _errorText = 'Vui lòng nhập ghi chú giao hàng.';
       });
       return;
     }
     if (photoPolicy.isRequired && _photoBytes == null) {
       setState(() {
-        _errorText =
-            'Doanh nghiệp yêu cầu bắt buộc đính kèm hình ảnh bằng chứng giao hàng (POD).';
+        _errorText = 'Vui lòng chụp ảnh bằng chứng giao hàng.';
       });
       return;
     }
@@ -418,8 +416,8 @@ class _DriverDeliveryPodSheetState
                 },
                 decoration: InputDecoration(
                   hintText: notePolicy.isRequired
-                      ? 'Nhập ghi chú xác nhận giao hàng (bắt buộc)…'
-                      : 'Nhập ghi chú giao hàng (nếu có)…',
+                      ? 'Nhập ghi chú giao hàng…'
+                      : 'Ghi chú giao hàng…',
                   hintStyle: const TextStyle(
                     fontSize: 13,
                     color: AppColors.textSecondary,
@@ -464,7 +462,7 @@ class _DriverDeliveryPodSheetState
                       ),
                       SizedBox(width: 6),
                       Text(
-                        'Ảnh bằng chứng giao hàng (POD)',
+                        'Ảnh bằng chứng giao hàng',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,

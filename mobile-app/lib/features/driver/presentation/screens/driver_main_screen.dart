@@ -6,13 +6,13 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:swiftroute_app/core/network/dio.dart';
 import 'package:swiftroute_app/core/offline/offline_conflict_sheet.dart';
 import 'package:swiftroute_app/core/offline/offline_sync_controller.dart';
 import 'package:swiftroute_app/core/theme/app_colors.dart';
 import 'package:swiftroute_app/core/utils/location_helper.dart';
-import 'package:swiftroute_app/core/utils/polyline_decoder.dart';
 import 'package:swiftroute_app/core/widgets/field_ops_widgets.dart';
 import 'package:swiftroute_app/features/driver/application/driver_provider.dart';
 import 'package:swiftroute_app/features/driver/application/driver_push_notifications.dart';
@@ -41,7 +41,12 @@ class DriverMainScreen extends ConsumerStatefulWidget {
 class _DriverMainScreenState extends ConsumerState<DriverMainScreen>
     with WidgetsBindingObserver {
   int _currentIndex = 0;
-  Timer? _locationTimer;
+  StreamSubscription<Position>? _locationSub;
+  Timer? _locationRetryTimer;
+  bool? _trackingActiveDelivery;
+  bool _isForeground = true;
+  int _trackingEpoch = 0;
+  DateTime? _lastLocationSentAt;
   bool _locationRequestInFlight = false;
   int _locationFailures = 0;
   int _locationSequence = DateTime.now().millisecondsSinceEpoch;
@@ -67,7 +72,7 @@ class _DriverMainScreenState extends ConsumerState<DriverMainScreen>
       await ref.read(driverOrdersProvider.notifier).refreshOrders();
       await _recoverLostCameraCapture();
       await ref.read(offlineSyncProvider.notifier).synchronize();
-      await _syncLocation();
+      _reconcileLocationTracking();
     });
   }
 
@@ -112,11 +117,17 @@ class _DriverMainScreenState extends ConsumerState<DriverMainScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
+      _isForeground = true;
       unawaited(ref.read(authProvider.notifier).getCurrentUser());
       unawaited(ref.read(driverOrdersProvider.notifier).refreshOrders());
       unawaited(ref.read(driverDispatchPlansProvider.notifier).refresh());
       unawaited(ref.read(driverNotificationsProvider.notifier).refresh());
       unawaited(_pushNotifications.refresh());
+      _reconcileLocationTracking();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _isForeground = false;
     }
   }
 
@@ -153,22 +164,140 @@ class _DriverMainScreenState extends ConsumerState<DriverMainScreen>
     }
   }
 
-  Future<void> _syncLocation() async {
+  bool _hasActiveDeliveryTask() {
+    final tasks =
+        ref.read(driverOrdersProvider).valueOrNull ?? const <OrderModel>[];
+    return tasks.any(
+      (order) => order.deliveryTaskStatus == DeliveryTaskStatus.outForDelivery,
+    );
+  }
+
+  void _reconcileLocationTracking({bool forceRestart = false}) {
+    if (!mounted) return;
     final driver = ref.read(driverProvider).valueOrNull;
-    if (!mounted || _locationRequestInFlight) return;
     if (driver == null || !driver.isAvailable) {
-      _scheduleNextLocationSync();
+      _stopLocationTracking();
+      return;
+    }
+    final activeDelivery = _hasActiveDeliveryTask();
+    // Avoid restarting an active Android Foreground Service while backgrounded
+    // (Android 12+ throws ForegroundServiceStartNotAllowedException). The
+    // running stream stays alive and adapts its report interval dynamically.
+    if (!_isForeground && _locationSub != null) {
+      return;
+    }
+    if (!forceRestart &&
+        _locationSub != null &&
+        _trackingActiveDelivery == activeDelivery) {
+      return;
+    }
+    if (!_isForeground) {
+      return;
+    }
+    unawaited(_startLocationStream(activeDelivery: activeDelivery));
+  }
+
+  void _stopLocationTracking() {
+    _trackingEpoch++;
+    _locationRetryTimer?.cancel();
+    _locationRetryTimer = null;
+    unawaited(_locationSub?.cancel());
+    _locationSub = null;
+    _trackingActiveDelivery = null;
+  }
+
+  Future<void> _startLocationStream({required bool activeDelivery}) async {
+    final epoch = ++_trackingEpoch;
+    _locationRetryTimer?.cancel();
+    _locationRetryTimer = null;
+    await _locationSub?.cancel();
+    _locationSub = null;
+    _trackingActiveDelivery = null;
+
+    if (!mounted || epoch != _trackingEpoch) return;
+    final hasPermission = await LocationHelper.ensurePermission();
+    if (!mounted || epoch != _trackingEpoch) return;
+    if (!hasPermission) {
+      setState(() => _locationFailures++);
+      _scheduleTrackingRetry(epoch);
+      return;
+    }
+
+    try {
+      _trackingActiveDelivery = activeDelivery;
+      _locationSub = LocationHelper.positionStream(
+        activeDelivery: activeDelivery,
+      ).listen(
+        (position) {
+          if (epoch != _trackingEpoch || !mounted) return;
+          unawaited(_handleStreamPosition(position));
+        },
+        onError: (Object _) {
+          if (epoch != _trackingEpoch || !mounted) return;
+          unawaited(_locationSub?.cancel());
+          _locationSub = null;
+          _trackingActiveDelivery = null;
+          setState(() => _locationFailures++);
+          _scheduleTrackingRetry(epoch);
+        },
+      );
+      unawaited(_syncLocationOnce());
+    } catch (_) {
+      if (epoch != _trackingEpoch || !mounted) return;
+      _trackingActiveDelivery = null;
+      setState(() => _locationFailures++);
+      _scheduleTrackingRetry(epoch);
+    }
+  }
+
+  void _scheduleTrackingRetry(int epoch) {
+    _locationRetryTimer?.cancel();
+    _locationRetryTimer = Timer(const Duration(seconds: 15), () {
+      if (mounted && epoch == _trackingEpoch) {
+        _reconcileLocationTracking(forceRestart: true);
+      }
+    });
+  }
+
+  Future<void> _handleStreamPosition(Position position) async {
+    if (!mounted) return;
+    ref.read(driverPositionProvider.notifier).updateFromGps(position);
+
+    final minInterval = _hasActiveDeliveryTask()
+        ? const Duration(seconds: 4)
+        : const Duration(seconds: 25);
+    final lastSent = _lastLocationSentAt;
+    if (_locationRequestInFlight ||
+        (lastSent != null && DateTime.now().difference(lastSent) < minInterval)) {
+      return;
+    }
+    await _reportPosition(position);
+  }
+
+  Future<void> _syncLocationOnce() async {
+    final driver = ref.read(driverProvider).valueOrNull;
+    if (!mounted || _locationRequestInFlight || driver == null || !driver.isAvailable) {
+      return;
+    }
+    try {
+      final position = await LocationHelper.getCurrentPosition();
+      if (position == null || !mounted) return;
+      ref.read(driverPositionProvider.notifier).updateFromGps(position);
+      await _reportPosition(position);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _locationFailures++);
+      }
+    }
+  }
+
+  Future<void> _reportPosition(Position position) async {
+    final driver = ref.read(driverProvider).valueOrNull;
+    if (!mounted || _locationRequestInFlight || driver == null || !driver.isAvailable) {
       return;
     }
     _locationRequestInFlight = true;
     try {
-      final position = await LocationHelper.getCurrentPosition();
-      if (position == null) throw StateError('Không lấy được vị trí');
-      if (!mounted) return;
-      ref.read(driverPositionProvider.notifier).state = LatLng(
-        position.latitude,
-        position.longitude,
-      );
       final nowSequence = DateTime.now().millisecondsSinceEpoch;
       _locationSequence = nowSequence > _locationSequence
           ? nowSequence
@@ -185,6 +314,7 @@ class _DriverMainScreenState extends ConsumerState<DriverMainScreen>
             sequence: _locationSequence,
           );
       if (!ok) throw StateError('Không đồng bộ được vị trí');
+      _lastLocationSentAt = DateTime.now();
       if (mounted && _locationFailures > 0) {
         setState(() => _locationFailures = 0);
       }
@@ -194,22 +324,7 @@ class _DriverMainScreenState extends ConsumerState<DriverMainScreen>
       }
     } finally {
       _locationRequestInFlight = false;
-      _scheduleNextLocationSync();
     }
-  }
-
-  void _scheduleNextLocationSync() {
-    _locationTimer?.cancel();
-    if (!mounted) return;
-    final tasks =
-        ref.read(driverOrdersProvider).valueOrNull ?? const <OrderModel>[];
-    final hasActiveTask = tasks.any(
-      (order) => order.deliveryTaskStatus == DeliveryTaskStatus.outForDelivery,
-    );
-    _locationTimer = Timer(
-      hasActiveTask ? const Duration(seconds: 5) : const Duration(seconds: 30),
-      _syncLocation,
-    );
   }
 
   Future<void> _resolveSyncConflicts() async {
@@ -235,7 +350,7 @@ class _DriverMainScreenState extends ConsumerState<DriverMainScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _locationTimer?.cancel();
+    _stopLocationTracking();
     _pushNotifications.dispose();
     super.dispose();
   }
@@ -243,9 +358,20 @@ class _DriverMainScreenState extends ConsumerState<DriverMainScreen>
   @override
   Widget build(BuildContext context) {
     ref.listen(authProvider, (previous, next) {
-      if (!next.isAuthenticated && Navigator.of(context).canPop()) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
+      if (!next.isAuthenticated) {
+        _stopLocationTracking();
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+        }
       }
+    });
+    ref.listen(driverProvider, (previous, next) {
+      if (previous?.valueOrNull?.isAvailable != next.valueOrNull?.isAvailable) {
+        _reconcileLocationTracking();
+      }
+    });
+    ref.listen(driverOrdersProvider, (previous, next) {
+      _reconcileLocationTracking();
     });
 
     final syncState = ref.watch(offlineSyncProvider);
@@ -264,7 +390,7 @@ class _DriverMainScreenState extends ConsumerState<DriverMainScreen>
               onResolveConflicts: _resolveSyncConflicts,
               onRetry: () {
                 unawaited(ref.read(offlineSyncProvider.notifier).synchronize());
-                unawaited(_syncLocation());
+                _reconcileLocationTracking(forceRestart: true);
               },
             ),
           ),

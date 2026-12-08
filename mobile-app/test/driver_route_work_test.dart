@@ -1,15 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:swiftroute_app/features/driver/application/driver_provider.dart';
 import 'package:swiftroute_app/features/driver/application/driver_route_work.dart';
 import 'package:swiftroute_app/features/driver/data/models/dispatch_plan_model.dart';
+import 'package:swiftroute_app/features/driver/data/models/driver_model.dart';
 import 'package:swiftroute_app/features/driver/presentation/screens/driver_map_tab.dart';
 import 'package:swiftroute_app/features/driver/presentation/widgets/driver_plan_map.dart';
 import 'package:swiftroute_app/features/driver/presentation/widgets/driver_stop_detail_sheet.dart';
 import 'package:swiftroute_app/features/order/data/models/order_model.dart';
+import 'package:swiftroute_app/presentation/providers/auth_provider.dart';
 
 void main() {
+  test('Map keeps its last position when GPS accuracy is poor', () async {
+    final container = ProviderContainer(
+      overrides: [
+        currentUserProvider.overrideWithValue(null),
+        driverProvider.overrideWith(_TestDriver.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(driverProvider.future);
+
+    Position fix(double latitude, double accuracy) => Position(
+      latitude: latitude,
+      longitude: 105.78,
+      timestamp: DateTime.utc(2026),
+      accuracy: accuracy,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    );
+
+    final gps = container.read(driverPositionProvider.notifier);
+    expect(container.read(driverMapPositionProvider)?.latitude, 10.03);
+
+    gps.updateFromGps(fix(10.04, 60));
+    await container.read(driverProvider.notifier).refreshProfile();
+    expect(container.read(driverMapPositionProvider)?.latitude, 10.03);
+
+    gps.updateFromGps(fix(10.05, 30));
+    gps.updateFromGps(fix(10.06, double.nan));
+    expect(container.read(driverMapPositionProvider)?.latitude, 10.05);
+  });
+
   final plan = DispatchPlanModel.fromJson({
     'plan_id': 'plan-1',
     'ordered_stop_ids': ['1', '2', '3'],
@@ -208,6 +246,19 @@ void main() {
     expect(find.byType(DriverStopDetailSheet), findsOneWidget);
     expect(find.text('Điểm 3 · Chờ giao'), findsOneWidget);
   });
+}
+
+class _TestDriver extends DriverNotifier {
+  @override
+  Future<DriverModel?> build() async => _profile(10.03);
+
+  @override
+  Future<void> refreshProfile() async {
+    state = AsyncData(_profile(10.04));
+  }
+
+  DriverModel _profile(double latitude) =>
+      DriverModel.fromJson({'current_lat': latitude, 'current_lng': 105.78});
 }
 
 class _TestPlans extends DriverDispatchPlansNotifier {
