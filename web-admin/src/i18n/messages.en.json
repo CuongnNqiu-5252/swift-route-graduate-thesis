@@ -2128,5 +2128,12 @@
   "sự kiện mới": "new events",
   "Đang nhận thông báo trực tiếp": "Receiving live notifications",
   "Đang kết nối lại": "Reconnecting",
-  "Đã xác minh, đăng nhập ngay": "Verified, sign in now"
+  "Đã xác minh, đăng nhập ngay": "Verified, sign in now",
+  "Toàn cảnh": "Overview",
+  "Xem toàn cảnh": "Zoom out to overview",
+  "Vừa khung": "Fit all",
+  "Vừa khung bản đồ": "Fit all routes on map",
+  "Thu gọn toàn tuyến": "Zoom out to full route",
+  "Phóng to điểm giao": "Zoom to delivery stop",
+  "Phóng to kho xuất phát": "Zoom to depot"
 }

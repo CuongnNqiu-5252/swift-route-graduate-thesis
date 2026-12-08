@@ -827,6 +827,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
   };
   const changeMapFilters = (filters: DispatchMapFilters) => {
     setMapFilters(filters);
+    setFocusRequest(null);
     setSelectedPlanId(null);
     setHighlightedPlan(null);
   };
@@ -834,6 +835,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
     if (planId && mapFilterKey && !overviewRoutes.some((route) => route.id === planId)) {
       setMapFilters(EMPTY_DISPATCH_MAP_FILTERS);
     }
+    setFocusRequest(null);
     setSelectedPlanId(planId);
   };
   const closePlansPanel = () => {
@@ -886,7 +888,32 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
       onHighlightStop={(stopId) =>
         setHighlightedPlan(stopId ? { planId: selectedPlan.plan_id, stopId } : null)
       }
-      onClose={() => setSelectedPlanId(null)}
+      onFocusStop={(stop) => {
+        setHighlightedPlan({ planId: selectedPlan.plan_id, stopId: stop.id });
+        setFocusRequest((current) => ({
+          nonce: (current?.nonce ?? 0) + 1,
+          routeId: selectedPlan.plan_id,
+          point: [stop.location.lng, stop.location.lat],
+        }));
+      }}
+      onFocusDepot={(depot) => {
+        setFocusRequest((current) => ({
+          nonce: (current?.nonce ?? 0) + 1,
+          routeId: selectedPlan.plan_id,
+          point: [depot.lng, depot.lat],
+        }));
+      }}
+      onFitRoute={() => {
+        setHighlightedPlan(null);
+        setFocusRequest((current) => ({
+          nonce: (current?.nonce ?? 0) + 1,
+          routeId: selectedPlan.plan_id,
+        }));
+      }}
+      onClose={() => {
+        setFocusRequest(null);
+        setSelectedPlanId(null);
+      }}
     />
   );
 
@@ -1065,9 +1092,14 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
               onDrop: stageMapEdit,
             } : undefined}
             onHoverOverviewPlan={pendingAddressEdit ? undefined : setHighlightedPlan}
-            onSelectOverviewRoute={pendingAddressEdit ? undefined : (planId) =>
-              setSelectedPlanId((current) => (current === planId ? null : planId))
-            }
+            onSelectOverviewRoute={pendingAddressEdit ? undefined : (planId) => {
+              setFocusRequest(null);
+              setSelectedPlanId((current) => (current === planId ? null : planId));
+            }}
+            onClearOverviewSelection={pendingAddressEdit ? undefined : () => {
+              setFocusRequest(null);
+              setSelectedPlanId(null);
+            }}
           />
           {!isPlansOpen && selectedPlanTimeline}
         </div>

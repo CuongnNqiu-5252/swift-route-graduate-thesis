@@ -29,6 +29,7 @@
     "@xyflow/react": "^12.12.1",
     "axios": "^1.20.0",
     "clsx": "^2.1.1",
+    "gsap": "^3.15.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.64.0",
     "maplibre-gl": "^6.16.0",

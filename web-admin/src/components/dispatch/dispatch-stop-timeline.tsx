@@ -9,7 +9,8 @@ import { ORDER_STATUS_LABEL, Order, OrderStatus } from '@/domain/entities/order.
 import { DispatchDepot, DispatchPlanRecord, OptimizationStop } from '@/domain/entities/routing.entity';
 import { useLocale } from '@/i18n/provider';
 import { formatVNDate } from '@/lib/utils';
-import { Clock, MapPin, Package, Route, UserRound, Warehouse, X } from 'lucide-react';
+import gsap from 'gsap';
+import { Clock, LocateFixed, MapPin, Maximize2, Package, Route, UserRound, Warehouse, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 interface DispatchStopTimelineProps {
@@ -24,6 +25,9 @@ interface DispatchStopTimelineProps {
   editableStopIds?: ReadonlySet<string>;
   onToggleStop: (stopId: string) => void;
   onHighlightStop?: (stopId?: string) => void;
+  onFocusStop?: (stop: OptimizationStop) => void;
+  onFocusDepot?: (depot: DispatchDepot) => void;
+  onFitRoute?: () => void;
   onClose: () => void;
 }
 
@@ -50,10 +54,28 @@ export function DispatchStopTimeline({
   editableStopIds,
   onToggleStop,
   onHighlightStop,
+  onFocusStop,
+  onFocusDepot,
+  onFitRoute,
   onClose,
 }: DispatchStopTimelineProps) {
   const { t, intlLocale } = useLocale();
   const [now, setNow] = useState(() => Date.now());
+  const asideRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const el = asideRef.current;
+    if (!el) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const tween = gsap.fromTo(
+      el,
+      { x: 24, opacity: 0 },
+      { x: 0, opacity: 1, duration: 0.34, ease: 'power3.out', clearProps: 'transform,opacity' },
+    );
+    return () => {
+      tween.kill();
+    };
+  }, []);
   useEffect(() => {
     if (plan.dispatched_at) return;
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -77,8 +99,9 @@ export function DispatchStopTimeline({
 
   return (
     <aside
+      ref={asideRef}
       aria-label={`${t('Chi tiết lộ trình')} ${plan.route_code ?? ''}`}
-      className="pointer-events-auto absolute bottom-3 right-2 top-3 z-30 flex w-[23rem] max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl shadow-slate-900/15 backdrop-blur-md transition-all duration-200 sm:right-14"
+      className="pointer-events-auto absolute bottom-3 right-2 top-3 z-30 flex w-[23rem] max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl shadow-slate-900/15 backdrop-blur-md sm:right-14"
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3">
@@ -99,17 +122,32 @@ export function DispatchStopTimeline({
             </div>
           )}
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="size-10 shrink-0 cursor-pointer px-0 text-slate-600 hover:text-slate-950"
-          onClick={onClose}
-          aria-label={t('Đóng')}
-          title={t('Đóng')}
-        >
-          <X size={18} aria-hidden="true" />
-        </Button>
+        <div className="flex shrink-0 items-center gap-1">
+          {onFitRoute && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="size-10 shrink-0 cursor-pointer px-0 text-slate-600 hover:text-slate-950"
+              onClick={onFitRoute}
+              aria-label={t('Thu gọn toàn tuyến')}
+              title={t('Thu gọn toàn tuyến')}
+            >
+              <Maximize2 size={16} aria-hidden="true" />
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="size-10 shrink-0 cursor-pointer px-0 text-slate-600 hover:text-slate-950"
+            onClick={onClose}
+            aria-label={t('Đóng')}
+            title={t('Đóng')}
+          >
+            <X size={18} aria-hidden="true" />
+          </Button>
+        </div>
       </div>
 
       {/* Metrics & Driver */}
@@ -155,7 +193,13 @@ export function DispatchStopTimeline({
                 </span>
                 {stops.length > 0 && <span className="mt-1 w-0.5 flex-1 bg-slate-200" aria-hidden="true" />}
               </div>
-              <div className="min-w-0 pb-1">
+              <button
+                type="button"
+                onClick={() => onFocusDepot?.(depot)}
+                disabled={!onFocusDepot}
+                className={`min-w-0 flex-1 rounded-lg pb-1 text-left transition-colors ${onFocusDepot ? 'cursor-pointer hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-700' : ''}`}
+                title={onFocusDepot ? t('Phóng to kho xuất phát') : undefined}
+              >
                 <div className="flex items-center gap-2">
                   <p className="text-xs font-semibold text-slate-900">{depot.name}</p>
                   {departureMs !== null && (
@@ -165,7 +209,7 @@ export function DispatchStopTimeline({
                   )}
                 </div>
                 <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{depot.address}</p>
-              </div>
+              </button>
             </li>
           )}
 
@@ -210,7 +254,12 @@ export function DispatchStopTimeline({
                 </div>
 
                 <div
-                  className={`min-w-0 flex-1 rounded-xl border p-2.5 transition-all duration-150 motion-reduce:transition-none ${isSelected ? 'border-teal-600 bg-teal-50 ring-1 ring-teal-600'
+                  onClick={(event) => {
+                    if (!onFocusStop) return;
+                    if ((event.target as Element | null)?.closest('button')) return;
+                    onFocusStop(stop);
+                  }}
+                  className={`min-w-0 flex-1 rounded-xl border p-2.5 transition-all duration-150 motion-reduce:transition-none ${onFocusStop ? 'cursor-pointer' : ''} ${isSelected ? 'border-teal-600 bg-teal-50 ring-1 ring-teal-600'
                       : isHighlighted
                         ? 'border-slate-400 shadow-md'
                         : 'border-slate-200 bg-white hover:border-slate-300'
@@ -229,6 +278,17 @@ export function DispatchStopTimeline({
                         >
                           {t(ORDER_STATUS_LABEL[matchedOrder.status])}
                         </span>
+                      )}
+                      {onFocusStop && (
+                        <button
+                          type="button"
+                          onClick={() => onFocusStop(stop)}
+                          className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-700"
+                          aria-label={`${t('Phóng to điểm giao')} ${orderCode || `#${index + 1}`}`}
+                          title={t('Phóng to điểm giao')}
+                        >
+                          <LocateFixed size={13} aria-hidden="true" />
+                        </button>
                       )}
                       {editableStopIds?.has(stop.id) && <Button type="button" size="sm" variant="ghost"
                         className="min-h-7 cursor-pointer px-2 text-xs" aria-pressed={isSelected} onClick={() => onToggleStop(stop.id)}>

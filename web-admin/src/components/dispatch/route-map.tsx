@@ -25,6 +25,7 @@ export interface RouteMapProps {
   showPlanDetails?: boolean;
   isPlansOpen?: boolean;
   onSelectOverviewRoute?: (planId: string) => void;
+  onClearOverviewSelection?: () => void;
   onHoverOverviewPlan?: (highlight: MapPlanHighlight | null) => void;
   fleetDrivers?: MapDriverMarker[];
   fleetOrigin?: MapDriverMarker;

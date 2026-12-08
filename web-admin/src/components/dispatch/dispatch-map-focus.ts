@@ -8,6 +8,7 @@ import type { DispatchPlanRecord, MapOverviewRoute } from '@/domain/entities/rou
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { LngLatBounds, Marker } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
+import { animateMapToBounds, animateMapToPoint } from './gsap-map-camera';
 
 /** One camera request for the map. `nonce` changes on every request so repeated focuses still fire. */
 export interface MapFocusRequest {
@@ -137,7 +138,11 @@ export function useMapFocusCamera(
         ? { top: 64, left: 56, bottom: 56, right: 440 }
         : { top: 56, left: 40, bottom: 40, right: 40 };
       if (request.point) {
-        map.easeTo({ center: request.point, zoom: Math.max(map.getZoom(), 15), padding, duration: 550 });
+        animateMapToPoint(map, request.point, {
+          zoom: Math.max(map.getZoom(), 16),
+          padding,
+          mode: 'point',
+        });
         pulse = new Marker({ element: pulseElement(request.label) }).setLngLat(request.point).addTo(map);
         timer = window.setTimeout(() => pulse?.remove(), PULSE_MS);
         return;
@@ -147,7 +152,10 @@ export function useMapFocusCamera(
       const bounds = new LngLatBounds();
       bounds.extend([route.depot.lng, route.depot.lat]);
       for (const stop of route.stops) bounds.extend([stop.location.lng, stop.location.lat]);
-      map.fitBounds(bounds, { padding, maxZoom: 15, duration: 550 });
+      if (route.roadCoordinates) {
+        for (const coord of route.roadCoordinates) bounds.extend(coord);
+      }
+      animateMapToBounds(map, bounds, { padding, maxZoom: 15.5, mode: 'overview' });
     };
 
     // Run on the next animation frame so it supersedes any default fitBounds from the same commit.
