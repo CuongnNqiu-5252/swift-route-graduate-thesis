@@ -2,6 +2,7 @@
 
 import { AuthFrame } from '@/components/auth/auth-frame';
 import styles from '@/components/auth/auth-frame.module.css';
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
 import { useLocale } from '@/i18n/provider';
 
 import { authRepository } from '@/infrastructure/repositories/auth.repository';
@@ -40,11 +41,12 @@ function humanizeVerifyError(rawMsg: string | undefined): string {
 }
 
 export default function VerifyEmailPage() {
+  const { t } = useLocale();
   return (
     <Suspense
       fallback={
-        <main className="flex min-h-dvh items-center justify-center bg-[#eef1f4]">
-          <LoaderCircle className="animate-spin text-[var(--swift-brand-primary)]" aria-hidden="true" />
+        <main className="grid min-h-dvh place-items-center bg-[#eef1f4] p-4">
+          <LoadingSkeleton label={t('Đang xác minh liên kết an toàn…')} variant="form" className="w-full max-w-md" />
         </main>
       }
     >

@@ -194,7 +194,7 @@ export function buildAttachmentPrompts(items: AssistantAttachment[], locale: str
   if (routes.length === 1) {
     const [code] = routes;
     return [
-      tr(locale, `Tuyến đường ${code} như thế nào?`, `How is route ${code} doing?`),
+      tr(locale, `Kiểm tra trạng thái tuyến ${code}`, `Check status of route ${code}`),
       tr(locale, `Tuyến ${code} có rủi ro mưa hoặc trễ điểm giao không?`, `Does route ${code} have rain or late-stop risk?`),
       tr(locale, `Chi tiết các điểm giao của tuyến ${code}`, `Stop details for route ${code}`),
     ];
@@ -208,7 +208,7 @@ export function buildAttachmentPrompts(items: AssistantAttachment[], locale: str
   if (orders.length === 1) {
     const [code] = orders;
     return [
-      tr(locale, `Đơn hàng ${code} như thế nào?`, `How is order ${code} doing?`),
+      tr(locale, `Kiểm tra trạng thái đơn hàng ${code}`, `Check status of order ${code}`),
       tr(locale, `Đơn ${code} có nguy cơ trễ hẹn không?`, `Is order ${code} at risk of missing its appointment?`),
     ];
   }

@@ -3,7 +3,7 @@
 import { AUDIT_ACTIONS, AUDIT_CATEGORIES } from '@/application/platform-audit';
 import { useLocale } from '@/i18n/provider';
 import type { PlatformAuditEntry } from '@/infrastructure/repositories/platform.repository';
-import { formatVNDate } from '@/lib/utils';
+import { formatIsoDateTimesInText, formatVNDate } from '@/lib/utils';
 import Link from 'next/link';
 
 export function PlatformAuditRow({ entry, compact = false }: { entry: PlatformAuditEntry; compact?: boolean }) {
@@ -28,7 +28,7 @@ export function PlatformAuditRow({ entry, compact = false }: { entry: PlatformAu
           <dt>{t('Mã sự kiện')}</dt><dd className="break-all">{entry.id}</dd>
           <dt>{t('Hành động')}</dt><dd className="break-all">{entry.action}</dd>
           <dt>{t('Đối tượng')}</dt><dd className="break-all">{entry.aggregate_type} · {entry.aggregate_id}</dd>
-          {Object.entries(entry.details).map(([key, value]) => <div key={key} className="contents"><dt>{key}</dt><dd className="break-words whitespace-pre-wrap">{String(value)}</dd></div>)}
+          {Object.entries(entry.details).map(([key, value]) => <div key={key} className="contents"><dt>{key}</dt><dd className="break-words whitespace-pre-wrap">{formatIsoDateTimesInText(String(value))}</dd></div>)}
         </dl>
       </details>}
       {entry.aggregate_type === 'TENANT_VERIFICATION' && entry.action.startsWith('VERIFICATION_') && (

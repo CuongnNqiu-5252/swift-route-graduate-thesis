@@ -490,6 +490,14 @@ export const orderRepository = {
     return (response.data?.data ?? response.data) as DispatchPlanRecord;
   },
 
+  async reassignDispatchDriver(plan: DispatchPlanRecord, driverId: string): Promise<DispatchPlanRecord> {
+    const response = await api.post<{ data?: DispatchPlanRecord }>(`/orders/dispatch/plans/${plan.plan_id}/reassign-driver`, {
+      driver_id: driverId,
+      expected_version: plan.version,
+    });
+    return (response.data?.data ?? response.data) as DispatchPlanRecord;
+  },
+
   async dispatchApprovedPlan(planId: string): Promise<DispatchPlanRecord> {
     const response = await api.post<{ data?: DispatchPlanRecord }>(`/orders/dispatch/plans/${planId}/dispatch`);
     return (response.data?.data ?? response.data) as DispatchPlanRecord;

@@ -91,11 +91,7 @@ export function DriverActivationCodeModal({
       <div className="space-y-4">
         <div className="flex items-start gap-2.5 rounded-sm border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-5 text-amber-900">
           <ShieldAlert size={16} className="mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
-          <p>
-            {t(
-              'Vì lý do bảo mật, mã gốc chỉ hiển thị một lần tại đây. Sau khi đóng hộp thoại, bạn sẽ cần bấm "Tạo lại mã" nếu muốn cấp mã mới.'
-            )}
-          </p>
+          <p>{t('Mã chỉ hiển thị một lần. Đóng xong sẽ cần tạo mã mới.')}</p>
         </div>
 
         <div className="space-y-3">
@@ -163,7 +159,7 @@ export function DriverActivationCodeModal({
                           [item.driver_id]: event.target.value,
                         }))
                       }
-                      placeholder={t('Nhập email tài xế để gửi mã (tùy chọn)')}
+                      placeholder={t('Email tài xế')}
                       className="h-9 ps-8 text-sm"
                     />
                   </div>
@@ -188,15 +184,6 @@ export function DriverActivationCodeModal({
               </div>
             );
           })}
-        </div>
-
-        <div className="rounded-sm border border-slate-200 bg-white p-3.5 text-xs leading-5 text-slate-700">
-          <p className="font-semibold text-slate-900">{t('Hướng dẫn kích hoạt trên ứng dụng SwiftRoute Driver:')}</p>
-          <ul className="mt-1.5 list-disc space-y-1 ps-4">
-            <li>{t('Tài xế mở ứng dụng SwiftRoute Driver trên điện thoại Android hoặc iOS.')}</li>
-            <li>{t('Tại màn hình đăng nhập, chọn nút "Kích hoạt bằng mã".')}</li>
-            <li>{t('Nhập hoặc dán dãy 12 chữ số ở trên để đăng nhập trực tiếp không cần mật khẩu.')}</li>
-          </ul>
         </div>
 
         <div className="flex justify-end border-t border-slate-200 pt-3">

@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
+
 import { formatIncidentType } from '@/application/operations-display';
 import { Button } from '@/components/ui/button';
 import { CustomSelect } from '@/components/ui/select';
@@ -114,7 +116,7 @@ export function DeliveryReportView() {
         {validation && <p id="report-date-error" role="alert" className="text-sm text-red-700">{t(validation)}</p>}
       </form>
       {!current ? (
-        <div role="status" className="min-h-28 rounded-xl border border-slate-200 px-4 py-5 text-sm text-slate-600">{t('Đang tải báo cáo giao hàng…')}</div>
+        <LoadingSkeleton label={t('Đang tải báo cáo giao hàng…')} className="rounded-xl border border-slate-200" />
       ) : !current.data ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3">
           <p role="alert" className="text-sm text-slate-700">{t('Không tải được báo cáo giao hàng.')}</p>

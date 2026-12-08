@@ -1,8 +1,9 @@
 'use client';
 
-import { cn } from '@/lib/utils';
+import { cn, formatIsoDateTimesInText } from '@/lib/utils';
 import type {
   AssistantBlock,
+  AssistantOrderTimelineBlock,
   AssistantTableBlock,
   AssistantTableCell,
   AssistantTone,
@@ -72,7 +73,7 @@ function KpiGrid({ block, wide }: { block: Extract<AssistantBlock, { type: 'kpi_
                 {item.value}
                 {item.unit && <span className="ml-1 text-xs font-medium text-slate-600">{item.unit}</span>}
               </dd>
-              {item.sublabel && <p className="mt-0.5 truncate text-xs text-slate-600 tabular-nums">{item.sublabel}</p>}
+              {item.sublabel && <p className="mt-0.5 truncate text-xs text-slate-600 tabular-nums">{formatIsoDateTimesInText(item.sublabel)}</p>}
             </div>
           );
         })}
@@ -95,7 +96,7 @@ function compareCells(a: number | string, b: number | string): number {
 }
 
 function TableCell({ cell, kind }: { cell: AssistantTableCell | undefined; kind: string }) {
-  const text = cell?.text?.trim();
+  const text = cell?.text ? formatIsoDateTimesInText(cell.text.trim()) : '';
   if (!text) return <span className="text-slate-600" aria-label="—">—</span>;
   if (kind === 'badge') {
     return (
@@ -147,7 +148,7 @@ function TableBlock({ block, locale, onFocus }: { block: AssistantTableBlock; lo
           {block.variant === 'comparison' && (
             <span className="rounded-sm bg-teal-50 px-1.5 py-0.5 text-xs font-medium text-teal-900">{tr(locale, 'So sánh', 'Comparison')}</span>
           )}
-          {block.subtitle && <p className="text-xs text-slate-600 tabular-nums">{block.subtitle}</p>}
+          {block.subtitle && <p className="text-xs text-slate-600 tabular-nums">{formatIsoDateTimesInText(block.subtitle)}</p>}
         </header>
       )}
       <div className="max-h-80 overflow-x-auto overflow-y-auto">
@@ -209,12 +210,72 @@ function TableBlock({ block, locale, onFocus }: { block: AssistantTableBlock; lo
           </tbody>
         </table>
       </div>
-      {block.footnote && <p className="border-t border-slate-200 px-3 py-1.5 text-xs text-slate-600">{block.footnote}</p>}
+      {block.footnote && <p className="border-t border-slate-200 px-3 py-1.5 text-xs text-slate-600">{formatIsoDateTimesInText(block.footnote)}</p>}
     </section>
   );
 }
 
-// ---------------------------------------------------------------------------
+function OrderTimeline({ block, locale, onFocus }: {
+  block: AssistantOrderTimelineBlock;
+  locale: string;
+  onFocus: FocusHandler;
+}) {
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white">
+      <header className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-slate-200 px-3 py-2">
+        <h3 className="text-sm font-semibold text-slate-950">{block.title}</h3>
+        {block.subtitle && <p className="text-xs text-slate-600 tabular-nums">{formatIsoDateTimesInText(block.subtitle)}</p>}
+      </header>
+      <ol role="list" className="m-0 list-none px-2 py-1">
+        {block.entries.map((entry, index) => {
+          const target = entry.focus_target;
+          return (
+            <li key={`${entry.order_code}-${index}`}
+              className={cn(
+                'relative grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-2 rounded-sm px-1.5 py-2.5',
+                'not-last:before:absolute not-last:before:start-[1.125rem] not-last:before:top-5 not-last:before:-bottom-5 not-last:before:w-px not-last:before:bg-slate-200',
+                entry.highlighted && 'bg-teal-50',
+              )}>
+              <span
+                aria-label={entry.sequence ? tr(locale, `Điểm giao ${entry.sequence}`, `Stop ${entry.sequence}`) : undefined}
+                aria-hidden={entry.sequence == null || undefined}
+                className={cn('z-[1] flex size-6 items-center justify-center rounded-full text-xs font-medium tabular-nums',
+                  entry.highlighted ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700')}>
+                {entry.sequence ?? <span className="size-1.5 rounded-full bg-current" />}
+              </span>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <strong className="text-sm text-slate-950 tabular-nums">{entry.order_code}</strong>
+                  {entry.status && <TableCell cell={entry.status} kind="badge" />}
+                  {entry.highlighted && (
+                    <span className="text-xs font-medium text-teal-800">{tr(locale, 'Đơn đang hỏi', 'Requested order')}</span>
+                  )}
+                </div>
+                {entry.details.length > 0 && (
+                  <dl className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                    {entry.details.map((detail) => (
+                      <div key={detail.label} className="flex max-w-full flex-wrap items-baseline gap-x-1">
+                        <dt className="text-slate-600">{detail.label}</dt>
+                        <dd className={cn('min-w-0 break-words tabular-nums', valueTone[detail.tone ?? 'neutral'])}>{formatIsoDateTimesInText(detail.value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </div>
+              {target && (
+                <button type="button" onClick={() => onFocus(target)}
+                  aria-label={tr(locale, `Định vị ${entry.order_code} trên bản đồ`, `Locate ${entry.order_code} on map`)}
+                  className="-my-1 inline-flex size-9 cursor-pointer items-center justify-center rounded-sm text-slate-600 hover:bg-slate-100 hover:text-teal-800 focus-visible:outline-2 focus-visible:outline-blue-700 pointer-coarse:size-11">
+                  <MapPin size={15} aria-hidden="true" />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
 
 export function AssistantBlocks({ blocks, locale, wide, onFocus }: {
   blocks: AssistantBlock[];
@@ -225,9 +286,16 @@ export function AssistantBlocks({ blocks, locale, wide, onFocus }: {
   if (!blocks.length) return null;
   return (
     <div className="mt-3 space-y-3">
-      {blocks.map((block, index) => block.type === 'kpi_grid'
-        ? <KpiGrid key={index} block={block} wide={wide} />
-        : <TableBlock key={index} block={block} locale={locale} onFocus={onFocus} />)}
+      {blocks.map((block, index) => {
+        switch (block.type) {
+          case 'kpi_grid':
+            return <KpiGrid key={index} block={block} wide={wide} />;
+          case 'table':
+            return <TableBlock key={index} block={block} locale={locale} onFocus={onFocus} />;
+          case 'order_timeline':
+            return <OrderTimeline key={index} block={block} locale={locale} onFocus={onFocus} />;
+        }
+      })}
     </div>
   );
 }

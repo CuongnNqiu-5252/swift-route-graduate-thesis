@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
+
 import { stripVietnameseDiacritics } from '@/application/vietqr';
 import { driverVehicleLabel, formatDriverShift } from '@/components/drivers/driver-formatters';
 import { Button } from '@/components/ui/button';
@@ -72,8 +74,8 @@ export function DriverProfilesTable({
           </label>
         </div>
       </div>
-      {isLoading ? (
-        <p role="status" className="px-4 py-10 text-center text-sm text-slate-600">{t('Đang tải hồ sơ…')}</p>
+      {isLoading && drivers.length === 0 ? (
+        <LoadingSkeleton label={t('Đang tải hồ sơ…')} />
       ) : error ? (
         <p role="alert" className="bg-red-50 px-4 py-4 text-sm text-red-800">{error}</p>
       ) : visible.length === 0 ? (

@@ -16,7 +16,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { CustomSelect } from '@/components/ui/select';
-import { tenantSettingsRepository } from '@/infrastructure/repositories/tenant-settings.repository';
 import { Membership, switchTenant, tenantWorkflow } from '@/infrastructure/repositories/tenant-workflow.repository';
 import { Globe, LogOut, UserRound } from 'lucide-react';
 import Link from 'next/link';
@@ -28,7 +27,7 @@ export function Navbar() {
   const { pending: languagePending, changeLanguage } = useLanguagePreference();
   const canUseAssistant = ['OWNER', 'TENANT_ADMIN', 'OPERATOR'].includes(user?.tenantRole ?? user?.role ?? '')
     && hasPermission(['order:read', 'dispatch:read', 'dispatch:execute']);
-  const [workspaces, setWorkspaces] = useState<Array<Membership & { businessName?: string }>>([]);
+  const [workspaces, setWorkspaces] = useState<Membership[]>([]);
   const displayName = user?.name?.trim() || user?.email || t('Quản trị viên');
   const avatarInitial = Array.from(displayName)[0].toLocaleUpperCase(locale);
   const accountMenuLabel = t('Menu tài khoản');
@@ -36,18 +35,6 @@ export function Navbar() {
   useEffect(() => {
     tenantWorkflow
       .memberships()
-      .then((items) =>
-        Promise.all(
-          items.map(async (item) => {
-            try {
-              const businessName = await tenantSettingsRepository.getBusinessName(item.tenant_id);
-              return { ...item, businessName };
-            } catch {
-              return item;
-            }
-          })
-        )
-      )
       .then(setWorkspaces)
       .catch(() => setWorkspaces([]));
   }, []);
@@ -65,7 +52,7 @@ export function Navbar() {
             className="min-w-0 max-w-56"
             options={workspaces.map((item) => ({
               value: item.tenant_id,
-              label: item.businessName || `${t("Doanh nghiệp")} ${item.tenant_id.slice(0, 8)}`,
+              label: item.business_name?.trim() || t('Không tải được tên doanh nghiệp'),
             }))}
           />
         ) : (

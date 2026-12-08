@@ -230,8 +230,8 @@ export function NotificationBell() {
                 )}
                 title={
                   isConnected
-                    ? t("Đang nhận thông báo trực tiếp thời gian thực (SSE)")
-                    : t("Đang kết nối lại luồng sự kiện")
+                    ? t("Đang nhận thông báo trực tiếp")
+                    : t("Đang kết nối lại")
                 }
               >
                 <Radio
@@ -275,7 +275,7 @@ export function NotificationBell() {
                   : 'text-slate-600 hover:text-slate-900',
               )}
             >
-              {t("Tất cả (")}{inbox.length})
+              {t("Tất cả")} · {inbox.length}
             </button>
             <button
               type="button"
@@ -287,7 +287,7 @@ export function NotificationBell() {
                   : 'text-slate-600 hover:text-slate-900',
               )}
             >
-              {t("Sự cố (")}{inbox.filter((i) => i.category === 'INCIDENT').length})
+              {t("Sự cố")} · {inbox.filter((i) => i.category === 'INCIDENT').length}
             </button>
             <button
               type="button"

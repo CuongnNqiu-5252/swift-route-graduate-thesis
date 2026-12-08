@@ -9,6 +9,7 @@ import { useAuth } from '@/application/contexts/auth-context';
 import { AdminShell } from '@/components/admin/admin-shell';
 import { PlatformLiveProvider } from '@/components/admin/platform-live-provider';
 import { Button } from '@/components/ui/button';
+import { WorkspaceSkeleton } from '@/components/ui/loading-skeleton';
 import { isSystemAdmin } from '@/lib/portal-access';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -23,14 +24,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, [isLoading, token, router]);
 
   if (isLoading) {
-    return (
-      <div
-        role="status"
-        className="flex min-h-screen items-center justify-center bg-[#eef1f4] text-sm text-slate-600"
-      >
-        {t("Đang xác thực quyền quản trị hệ thống…")}
-      </div>
-    );
+    return <WorkspaceSkeleton label={t('Đang xác thực quyền quản trị hệ thống…')} />;
   }
 
   if (!token) {

@@ -3,10 +3,12 @@ import { GoogleAuthProvider } from '@/application/providers/google-auth-provider
 import { localeCookie, resolveLocale } from '@/i18n/locale';
 import { LocaleProvider } from '@/i18n/provider';
 import { translate } from '@/i18n/translate';
+import { X } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import { cookies } from 'next/headers';
 import { Toaster } from 'sonner';
+import 'react-loading-skeleton/dist/skeleton.css';
 import './globals.css';
 
 const inter = Inter({
@@ -40,7 +42,13 @@ export default async function RootLayout({
             <GoogleAuthProvider>
               {children}
             </GoogleAuthProvider>
-            <Toaster richColors position="top-right" />
+            <Toaster
+              richColors
+              position="top-right"
+              closeButton
+              icons={{ close: <X size={12} aria-hidden="true" /> }}
+              toastOptions={{ closeButtonAriaLabel: translate(locale, 'Đóng') }}
+            />
           </AuthProvider>
         </LocaleProvider>
       </body>

@@ -82,8 +82,8 @@ export function getFieldValidationMessage(el: ValidatableElement, labelOverride?
 
   if (el.required && typeof value === 'string' && value.length > 0 && value.trim().length === 0) {
     return isEn
-      ? `Please enter a valid ${lowerLabel} (cannot be only spaces).`
-      : `Vui lòng nhập ${lowerLabel} hợp lệ (không chỉ nhập khoảng trắng).`;
+      ? `Please enter a valid ${lowerLabel}.`
+      : `Vui lòng nhập ${lowerLabel} hợp lệ.`;
   }
 
   const validity = el.validity;
@@ -104,13 +104,13 @@ export function getFieldValidationMessage(el: ValidatableElement, labelOverride?
     const type = el instanceof HTMLInputElement ? el.type : '';
     if (type === 'email') {
       return isEn
-        ? 'Please enter a valid email address (e.g. name@company.vn).'
-        : 'Email chưa đúng định dạng (ví dụ: ten@doanhnghiep.vn).';
+        ? 'Enter a valid email address.'
+        : 'Email chưa đúng định dạng.';
     }
     if (type === 'url') {
       return isEn
-        ? 'Please enter a valid URL starting with http:// or https://.'
-        : 'Đường dẫn URL chưa đúng định dạng (bắt đầu bằng http:// hoặc https://).';
+        ? 'URL must start with http:// or https://.'
+        : 'URL phải bắt đầu bằng http:// hoặc https://.';
     }
     if (type === 'tel') {
       return isEn
@@ -122,8 +122,8 @@ export function getFieldValidationMessage(el: ValidatableElement, labelOverride?
 
   if (validity.tooShort && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
     return isEn
-      ? `${capLabel} must be at least ${el.minLength} characters (currently ${value.length}).`
-      : `${capLabel} cần tối thiểu ${el.minLength} ký tự (hiện tại ${value.length} ký tự).`;
+      ? `${capLabel} needs at least ${el.minLength} characters.`
+      : `${capLabel} cần tối thiểu ${el.minLength} ký tự.`;
   }
 
   if (validity.tooLong && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
@@ -139,13 +139,13 @@ export function getFieldValidationMessage(el: ValidatableElement, labelOverride?
     const hint = `${el.name} ${label}`.toLowerCase();
     if (pattern.includes('9,15') || hint.includes('phone') || hint.includes('điện thoại')) {
       return isEn
-        ? 'Phone number must contain 9–15 digits (e.g. 0901234567).'
-        : 'Số điện thoại chưa đúng định dạng (cần 9–15 chữ số, ví dụ: 0901234567).';
+        ? 'Phone number must be 9–15 digits.'
+        : 'Số điện thoại cần 9–15 chữ số.';
     }
     if (pattern.includes('4,40') || hint.includes('tài khoản') || hint.includes('stk')) {
       return isEn
-        ? 'Account number must be 4–40 letters or digits without spaces.'
-        : 'Số tài khoản cần từ 4 đến 40 ký tự chữ hoặc số, không chứa ký tự đặc biệt.';
+        ? 'Account number must be 4–40 letters or digits.'
+        : 'Số tài khoản cần 4–40 chữ hoặc số.';
     }
     return isEn
       ? `${capLabel} does not match the required format.`

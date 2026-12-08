@@ -98,7 +98,7 @@ export function OrderPaginationBar<TData>({
                 label: String(size),
               })),
               ...(!isPresetSize
-                ? [{ value: String(pageSize), label: `${pageSize} (${t('tùy chỉnh')})` }]
+                ? [{ value: String(pageSize), label: `${pageSize} · ${t('tùy chỉnh')}` }]
                 : []),
               { value: 'custom', label: t('Nhập số khác…') },
             ]}
@@ -137,7 +137,7 @@ export function OrderPaginationBar<TData>({
                   setCustomInput(event.target.value);
                   if (customError) setCustomError('');
                 }}
-                aria-label={t('Số đơn tùy chỉnh (1–100)')}
+                aria-label={t('Số đơn tùy chỉnh, 1–100')}
                 className="h-8 w-16 rounded-md border border-slate-300 bg-white px-2 text-xs tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none"
               />
               <Button type="submit" size="sm" className="h-8 px-2.5 text-xs">

@@ -8,10 +8,6 @@ export interface UpdateSettingsPayload {
 }
 
 export const tenantSettingsRepository = {
-  async getBusinessName(tenantId: string): Promise<string> {
-    const { data } = await api.get<{ business_name: string }>(`/tenants/${tenantId}`);
-    return data.business_name;
-  },
   async getDeliveryProofConfig(): Promise<TenantDeliveryProofConfig> {
     const { data } = await api.get<any>(`/tenants/me/delivery-proof-config`);
 

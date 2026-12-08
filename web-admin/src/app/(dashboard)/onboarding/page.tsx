@@ -186,7 +186,7 @@ export default function OnboardingPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="text-2xl font-semibold text-gray-950">{t("Thiết lập")}{" "}{progress.tenant.business_name}</h1><p className="mt-1 text-sm text-gray-600">{t("Hoàn thành hồ sơ vận hành trước khi gửi quản trị viên xét duyệt.")}</p></div>
+        <div><h1 className="text-2xl font-semibold text-gray-950">{t("Thiết lập")}{" "}{progress.tenant.business_name}</h1></div>
         <Button variant="outline" onClick={load}>{t("Cập nhật trạng thái")}</Button>
       </div>
 
@@ -219,7 +219,7 @@ export default function OnboardingPage() {
 
               {step === 'PICKUP_POINT' && <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm text-gray-600">{t("Chọn đúng vị trí kho xuất phát mặc định trên bản đồ. SĐT liên hệ tự động kế thừa từ hồ sơ doanh nghiệp.")}</p>
+                  <p className="text-sm text-gray-600">{t("Chọn vị trí kho mặc định trên bản đồ.")}</p>
                   {pickup.id && (
                     <Link href="/locations" className="text-sm font-medium text-blue-700 underline underline-offset-4">
                       {t("Quản lý nhiều kho / điểm lấy hàng")}
@@ -236,7 +236,7 @@ export default function OnboardingPage() {
                 </p>
               </>}
 
-              {step === 'VERIFICATION_SUBMISSION' && <><p className="text-sm text-gray-600">{t("Khi gửi, hệ thống lưu hồ sơ, cấu hình và các điểm lấy hàng đang hoạt động. Các chỉnh sửa sau đó không cập nhật bản đã gửi.")}</p><dl className="grid gap-3 rounded-sm bg-gray-50 p-4 sm:grid-cols-2"><div><dt className="text-xs text-gray-500">{t("Doanh nghiệp")}</dt><dd className="font-medium">{profile.business_name}</dd></div><div><dt className="text-xs text-gray-500">{t("Số điện thoại")}</dt><dd className="font-medium tabular-nums">{profile.contact_phone}</dd></div><div className="sm:col-span-2"><dt className="text-xs text-gray-500">{t("Điểm lấy hàng mặc định")}</dt><dd className="font-medium">{pickup.address ? `${pickup.name} — ${pickup.address}` : (progress.completed_steps.includes('PICKUP_POINT') ? t("Đã cấu hình") : t("Chưa hoàn tất"))}</dd></div></dl>{!submissionReady && <p className="rounded-sm bg-amber-50 p-3 text-sm text-amber-900">{t("Hoàn tất hồ sơ doanh nghiệp và điểm lấy hàng trước khi gửi xét duyệt.")}</p>}<Button type="button" onClick={submit} isLoading={busy} disabled={!owner || Boolean(isReviewLocked) || !submissionReady}>{t("Gửi hồ sơ xét duyệt")}</Button></>}
+              {step === 'VERIFICATION_SUBMISSION' && <><dl className="grid gap-3 rounded-sm bg-gray-50 p-4 sm:grid-cols-2"><div><dt className="text-xs text-gray-500">{t("Doanh nghiệp")}</dt><dd className="font-medium">{profile.business_name}</dd></div><div><dt className="text-xs text-gray-500">{t("Số điện thoại")}</dt><dd className="font-medium tabular-nums">{profile.contact_phone}</dd></div><div className="sm:col-span-2"><dt className="text-xs text-gray-500">{t("Điểm lấy hàng mặc định")}</dt><dd className="font-medium">{pickup.address ? `${pickup.name} · ${pickup.address}` : (progress.completed_steps.includes('PICKUP_POINT') ? t("Đã cấu hình") : t("Chưa hoàn tất"))}</dd></div></dl>{!submissionReady && <p className="rounded-sm bg-amber-50 p-3 text-sm text-amber-900">{t("Hoàn tất hồ sơ doanh nghiệp và điểm lấy hàng trước khi gửi xét duyệt.")}</p>}<Button type="button" onClick={submit} isLoading={busy} disabled={!owner || Boolean(isReviewLocked) || !submissionReady}>{t("Gửi hồ sơ xét duyệt")}</Button></>}
             </fieldset>
 
             <div className="flex justify-between border-t border-gray-100 pt-4"><Button variant="outline" type="button" disabled={index <= 0} onClick={() => setStep(steps[index - 1])}>{t("Quay lại")}</Button>{step !== 'VERIFICATION_SUBMISSION' && <Button type="submit" disabled={!owner || stepLocked} isLoading={busy}>{t("Lưu và tiếp tục")}</Button>}</div>

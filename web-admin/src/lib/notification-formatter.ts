@@ -60,19 +60,19 @@ export function cleanNotificationText(raw: string | undefined | null): string {
   // Replace raw tenant status strings anywhere in body
   cleaned = cleaned.replace(
     /(?:Trạng thái:\s*)?tenant\.verification_submitted(\.v\d+)?\b/gi,
-    'Hồ sơ xác minh doanh nghiệp đã được tiếp nhận và đang chờ ban quản trị phê duyệt. Hệ thống sẽ thông báo ngay khi có kết quả.'
+    'Hồ sơ xác minh đã gửi và đang chờ duyệt.'
   );
   cleaned = cleaned.replace(
     /(?:Trạng thái:\s*)?tenant\.verification_under_review(\.v\d+)?\b/gi,
-    'Đội ngũ quản trị đang thẩm định thông tin và hồ sơ đăng ký của doanh nghiệp.'
+    'Ban quản trị đang thẩm định hồ sơ doanh nghiệp.'
   );
   cleaned = cleaned.replace(
     /(?:Trạng thái:\s*)?tenant\.created(\.v\d+)?\b/gi,
-    'Không gian làm việc cho doanh nghiệp đã sẵn sàng. Hãy hoàn thiện hồ sơ xác minh để bắt đầu vận hành.'
+    'Không gian làm việc đã sẵn sàng. Hoàn thiện hồ sơ để bắt đầu vận hành.'
   );
   cleaned = cleaned.replace(
     /(?:Trạng thái:\s*)?tenant\.approved(\.v\d+)?\b/gi,
-    'Hồ sơ doanh nghiệp đã được phê duyệt thành công. Bạn hiện có thể tạo đơn hàng và bắt đầu điều phối giao vận.'
+    'Hồ sơ đã được duyệt. Bạn có thể bắt đầu tạo đơn và điều phối.'
   );
   cleaned = cleaned.replace(
     /(?:Trạng thái:\s*)?tenant\.verification_changes_requested(\.v\d+)?(\s*-\s*)?(?:Lý do:\s*)?/gi,
@@ -163,8 +163,7 @@ export function formatNotification(item: FormattableNotification): FormattedNoti
     case 'tenant.verification_submitted.v1':
       title = 'Hồ sơ xác minh doanh nghiệp đã được gửi';
       if (!body || body.includes('tenant.verification_submitted.v1')) {
-        body =
-          'Hồ sơ xác minh doanh nghiệp đã được tiếp nhận và đang chờ ban quản trị phê duyệt. Hệ thống sẽ thông báo ngay khi có kết quả.';
+        body = 'Hồ sơ xác minh đã gửi và đang chờ duyệt.';
       }
       category = 'WORKSPACE';
       severity = 'LOW';
@@ -177,7 +176,7 @@ export function formatNotification(item: FormattableNotification): FormattedNoti
     case 'tenant.verification_under_review.v1':
       title = 'Hồ sơ xác minh đang được thẩm định';
       if (!body) {
-        body = 'Đội ngũ quản trị đang thẩm định thông tin và hồ sơ đăng ký của doanh nghiệp.';
+        body = 'Ban quản trị đang thẩm định hồ sơ doanh nghiệp.';
       }
       category = 'WORKSPACE';
       severity = 'LOW';
@@ -201,8 +200,7 @@ export function formatNotification(item: FormattableNotification): FormattedNoti
     case 'tenant.approved.v1':
       title = 'Hồ sơ doanh nghiệp đã được phê duyệt';
       if (!body || body.includes('tenant.approved')) {
-        body =
-          'Hồ sơ doanh nghiệp đã được phê duyệt thành công. Bạn hiện có thể tạo đơn hàng và bắt đầu điều phối giao vận.';
+        body = 'Hồ sơ đã được duyệt. Bạn có thể bắt đầu tạo đơn và điều phối.';
       }
       category = 'WORKSPACE';
       severity = 'LOW';
@@ -236,8 +234,7 @@ export function formatNotification(item: FormattableNotification): FormattedNoti
     case 'tenant.created.v1':
       title = 'Khởi tạo doanh nghiệp thành công';
       if (!body || body.includes('tenant.created')) {
-        body =
-          'Không gian làm việc cho doanh nghiệp đã sẵn sàng. Hãy hoàn thiện hồ sơ xác minh để bắt đầu vận hành.';
+        body = 'Không gian làm việc đã sẵn sàng. Hoàn thiện hồ sơ để bắt đầu vận hành.';
       }
       category = 'WORKSPACE';
       severity = 'LOW';
@@ -250,7 +247,7 @@ export function formatNotification(item: FormattableNotification): FormattedNoti
     case 'plan.completed':
       title = 'Lộ trình giao hàng đã hoàn tất';
       if (!body || body.includes('plan.completed')) {
-        body = 'Tài xế đã hoàn thành tất cả các điểm dừng trong lộ trình giao hàng.';
+        body = 'Tài xế đã hoàn thành lộ trình giao hàng.';
       }
       category = 'DISPATCH';
       severity = 'LOW';
@@ -263,7 +260,7 @@ export function formatNotification(item: FormattableNotification): FormattedNoti
     case 'assignment.timeout':
       title = 'Cảnh báo: Tài xế chưa nhận chuyến đúng hạn';
       if (!body) {
-        body = 'Tài xế không phản hồi nhận lộ trình trước thời hạn. Hệ thống đang tự động tìm tài xế thay thế.';
+        body = 'Tài xế không phản hồi đúng hạn. Hệ thống đang tìm tài xế thay thế.';
       }
       category = 'DISPATCH';
       severity = 'MEDIUM';
@@ -276,7 +273,7 @@ export function formatNotification(item: FormattableNotification): FormattedNoti
     case 'assignment.escalated':
       title = 'Cần can thiệp điều phối thủ công';
       if (!body) {
-        body = 'Không tìm được tài xế thay thế sau khi hết hạn nhận lộ trình. Vui lòng điều phối thủ công.';
+        body = 'Không tìm được tài xế thay thế. Vui lòng điều phối thủ công.';
       }
       category = 'DISPATCH';
       severity = 'HIGH';

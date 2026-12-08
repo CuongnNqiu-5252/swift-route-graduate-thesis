@@ -1,6 +1,5 @@
 'use client';
 
-import type { TrackingSignal } from '@/application/hooks/use-order-live-tracking';
 import { useRoadRoute } from '@/application/hooks/use-road-route';
 import {
   DispatchDepot,
@@ -16,6 +15,11 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DispatchMapEditing, type DispatchMapEditControls } from './dispatch-map-editing';
 import { useMapFocusCamera } from './dispatch-map-focus';
+import {
+  buildDriverPopupContent,
+  createDriverMapMarker,
+  type DriverMapMarkerController,
+} from './driver-map-marker';
 import type { RouteMapProps } from './route-map';
 import { RouteMapLayers, TRAFFIC_LAYER_ID } from './route-map-layers';
 import {
@@ -34,8 +38,7 @@ const EMPTY_LEGS: readonly (number | null)[] = [];
 
 function markerElement(
   label: string,
-  tone: 'depot' | 'stop' | 'driver' | 'origin',
-  signal: TrackingSignal = 'live',
+  tone: 'depot' | 'stop' | 'origin',
   customColor?: string,
 ) {
   // MapLibre owns the transform of the outer element for positioning, so every
@@ -49,23 +52,18 @@ function markerElement(
     'aria-label',
     tone === 'depot'
       ? 'Xem kho xuất phát'
-      : tone === 'driver'
-        ? 'Vị trí tài xế trực tiếp'
-        : tone === 'origin'
-          ? 'Điểm bắt đầu giả lập'
-          : `Xem điểm giao ${label}`,
+      : tone === 'origin'
+        ? 'Điểm bắt đầu giả lập'
+        : `Xem điểm giao ${label}`,
   );
-  const isLiveDriver = tone === 'driver' && signal === 'live';
   const background = tone === 'depot'
     ? '#0f172a'
-    : tone === 'driver'
-      ? (isLiveDriver ? '#059669' : '#64748b')
-      : tone === 'origin'
-        ? '#0284c7'
-        : (customColor || '#dc2626');
+    : tone === 'origin'
+      ? '#0284c7'
+      : (customColor || '#dc2626');
   Object.assign(element.style, {
-    width: tone === 'depot' ? '36px' : tone === 'driver' || tone === 'origin' ? '34px' : '30px',
-    height: tone === 'depot' ? '36px' : tone === 'driver' || tone === 'origin' ? '34px' : '30px',
+    width: tone === 'depot' ? '36px' : tone === 'origin' ? '34px' : '30px',
+    height: tone === 'depot' ? '36px' : tone === 'origin' ? '34px' : '30px',
     borderRadius: tone === 'depot' ? '11px' : '50%',
     border: '3px solid white',
     background,
@@ -73,14 +71,12 @@ function markerElement(
     fontSize: '12px',
     fontWeight: '800',
     fontVariantNumeric: 'tabular-nums',
-    boxShadow: isLiveDriver
-      ? '0 0 0 6px rgb(5 150 105 / 26%), 0 6px 18px rgb(15 23 42 / 34%)'
-      : '0 6px 18px rgb(15 23 42 / 30%)',
+    boxShadow: '0 6px 18px rgb(15 23 42 / 30%)',
     cursor: 'pointer',
     transition: 'transform 120ms ease, box-shadow 120ms ease, opacity 120ms ease',
     transformOrigin: 'center',
   });
-  container.style.zIndex = isLiveDriver ? '20' : tone === 'driver' ? '18' : tone === 'origin' ? '15' : '10';
+  container.style.zIndex = tone === 'origin' ? '15' : '10';
   container.append(element);
   return container;
 }
@@ -209,7 +205,6 @@ function OverviewRoadLine({
       const element = markerElement(
         String(index + 1),
         'stop',
-        'live',
         route.color,
       );
       const pin = markerPin(element);
@@ -244,7 +239,7 @@ function OverviewRoadLine({
               stop.order?.delivery_address ?? 'Chưa có địa chỉ',
               [
                 stop.order?.order_code ? `Đơn ${stop.order.order_code}` : null,
-                route.driverName ? `TX ${route.driverName}` : null,
+                route.driverName ? `Tài xế ${route.driverName}` : null,
               ]
                 .filter(Boolean)
                 .join(' · ') || 'Điểm giao hàng',
@@ -386,12 +381,12 @@ function OverviewRoadLine({
       onSelectRef.current?.(route.id);
     };
     const handleMouseEnter = () => {
-      if (editRef.current?.drawing) return;
+      if (editRef.current?.drawing || (!onHoverRef.current && !onSelectRef.current)) return;
       map.getCanvas().style.cursor = 'grab';
       onHoverRef.current?.({ planId: route.id });
     };
     const handleMouseLeave = () => {
-      if (editRef.current?.drawing) return;
+      if (editRef.current?.drawing || (!onHoverRef.current && !onSelectRef.current)) return;
       map.getCanvas().style.cursor = '';
       onHoverRef.current?.(null);
     };
@@ -507,18 +502,27 @@ export default function RouteMapInner({
   driver,
   driverName,
   driverVehicle,
+  driverVehicleType,
+  driverAvatarPath,
+  driverBearing,
   trackingSignal = 'waiting',
   editControls,
   dropTarget,
   dropCandidatePlanIds,
   focusRequest,
+  deliveryPointPicker,
 }: RouteMapProps) {
   const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<Marker[]>([]);
-  const driverMarkerRef = useRef<Marker | null>(null);
-  const fleetMarkersRef = useRef<Map<string, { marker: Marker; animationFrame: number | null; displayed: [number, number] }>>(new Map());
+  const driverMarkerRef = useRef<{ marker: Marker; controller: DriverMapMarkerController } | null>(null);
+  const fleetMarkersRef = useRef<Map<string, {
+    marker: Marker;
+    controller: DriverMapMarkerController;
+    animationFrame: number | null;
+    displayed: [number, number];
+  }>>(new Map());
   const driverAnimationFrameRef = useRef<number | null>(null);
   const displayedDriverRef = useRef<[number, number] | null>(null);
   const styleReadyRef = useRef(false);
@@ -537,6 +541,7 @@ export default function RouteMapInner({
   const firstFleetDriver = fleetOrigin ?? fleetDrivers[0];
   const firstOverviewDepot = overviewRoutes[0]?.depot;
   const hasMapOrigin = Boolean(depot) || Boolean(firstFleetDriver) || Boolean(firstOverviewDepot);
+  const showMap = hasMapOrigin || Boolean(deliveryPointPicker);
   const initialCenterRef = useRef<[number, number] | null>(null);
 
   useEffect(() => {
@@ -552,13 +557,13 @@ export default function RouteMapInner({
   }, [depot, firstFleetDriver, firstOverviewDepot]);
   useEffect(() => {
     const initialCenter = initialCenterRef.current;
-    if (!containerRef.current || mapRef.current || !mapKey || !hasMapOrigin || !initialCenter) return;
+    if (!containerRef.current || mapRef.current || !mapKey || !showMap) return;
     styleReadyRef.current = false;
     framedViewRef.current = '';
     const map = new MapLibreMap({
       container: containerRef.current,
       style: resolveBasemapStyle(appliedBasemapRef.current, mapKey),
-      center: initialCenter, zoom: 13, attributionControl: false,
+      center: initialCenter ?? [106.7009, 10.7769], zoom: initialCenter ? 13 : 9, attributionControl: false,
     });
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     map.addControl(new AttributionControl({ compact: true, customAttribution: '© Goong' }), 'bottom-right');
@@ -605,12 +610,14 @@ export default function RouteMapInner({
         window.cancelAnimationFrame(driverAnimationFrameRef.current);
         driverAnimationFrameRef.current = null;
       }
-      driverMarkerRef.current?.remove();
+      driverMarkerRef.current?.controller.destroy();
+      driverMarkerRef.current?.marker.remove();
       driverMarkerRef.current = null;
       fleetMarkers.forEach((entry) => {
         if (entry.animationFrame !== null) {
           window.cancelAnimationFrame(entry.animationFrame);
         }
+        entry.controller.destroy();
         entry.marker.remove();
       });
       fleetMarkers.clear();
@@ -618,7 +625,7 @@ export default function RouteMapInner({
       map.remove();
       mapRef.current = null;
     };
-  }, [hasMapOrigin, mapKey]);
+  }, [showMap, mapKey]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -745,6 +752,45 @@ export default function RouteMapInner({
 
   useMapFocusCamera(readyMap, focusRequest, overviewRoutes, Boolean(selectedOverviewRouteId) && showPlanDetails);
 
+  const deliveryPoint = deliveryPointPicker?.point;
+  const pickingDeliveryPoint = deliveryPointPicker?.picking;
+  const onPickDeliveryPoint = deliveryPointPicker?.onPick;
+  useEffect(() => {
+    if (!readyMap || !deliveryPoint) return;
+    const element = document.createElement('div');
+    element.className = 'pointer-events-none z-40 grid size-8 place-items-center rounded-full border-[3px] border-white bg-teal-700 shadow-md after:size-2 after:rounded-full after:bg-white';
+    element.setAttribute('role', 'img');
+    element.setAttribute('aria-label', t('Điểm giao đã ghim'));
+    const center: [number, number] = [deliveryPoint.lng, deliveryPoint.lat];
+    const marker = new Marker({ element }).setLngLat(center).addTo(readyMap);
+    if (deliveryPoint.address) {
+      readyMap.resize();
+      readyMap.easeTo({ center, zoom: Math.max(readyMap.getZoom(), 16), padding: { top: 0, right: 0, bottom: 0, left: 0 }, duration: 400 });
+    }
+    return () => { marker.remove(); };
+  }, [deliveryPoint, readyMap, t]);
+
+  useEffect(() => {
+    if (!readyMap || !pickingDeliveryPoint || !onPickDeliveryPoint) return;
+    const pick = (event: MapMouseEvent) => {
+      const point = event.lngLat.wrap();
+      onPickDeliveryPoint({ lat: point.lat, lng: point.lng });
+    };
+    const canvas = readyMap.getCanvas();
+    const pickCenter = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      const point = readyMap.getCenter().wrap();
+      onPickDeliveryPoint({ lat: point.lat, lng: point.lng });
+    };
+    readyMap.on('click', pick);
+    canvas.addEventListener('keydown', pickCenter);
+    return () => {
+      readyMap.off('click', pick);
+      canvas.removeEventListener('keydown', pickCenter);
+    };
+  }, [onPickDeliveryPoint, pickingDeliveryPoint, readyMap]);
+
   // Smooth real-time driver marker update (runs every second on SSE location_update)
   useEffect(() => {
     const map = mapRef.current;
@@ -754,37 +800,54 @@ export default function RouteMapInner({
         window.cancelAnimationFrame(driverAnimationFrameRef.current);
         driverAnimationFrameRef.current = null;
       }
-      driverMarkerRef.current?.remove();
+      driverMarkerRef.current?.controller.destroy();
+      driverMarkerRef.current?.marker.remove();
       driverMarkerRef.current = null;
       displayedDriverRef.current = null;
       return;
     }
     const [lat, lng] = driver;
-    const popup = popupContent(
-      driverName || t("Vị trí tài xế"),
-      `${driverVehicle ? `${driverVehicle} · ` : ''}Toạ độ ${lat.toFixed(5)}, ${lng.toFixed(5)}`,
-      trackingSignal === 'live' ? 'GPS trực tiếp từ ứng dụng tài xế' : 'Vị trí gần nhất nhận từ tài xế',
-    );
+    const displayName = driverName || t('Vị trí tài xế');
+    const popup = buildDriverPopupContent({
+      name: displayName,
+      vehicle: driverVehicle,
+      lat,
+      lng,
+      signal: trackingSignal,
+      avatarPath: driverAvatarPath,
+    });
+    const markerState = {
+      name: displayName,
+      vehicle: driverVehicle,
+      vehicleType: driverVehicleType,
+      avatarPath: driverAvatarPath,
+      signal: trackingSignal,
+      bearing: driverBearing,
+      selected: true,
+    };
     if (!driverMarkerRef.current) {
-      driverMarkerRef.current = new Marker({ element: markerElement('TX', 'driver', trackingSignal) })
+      const controller = createDriverMapMarker(markerState);
+      const marker = new Marker({ element: controller.element, anchor: 'bottom' })
         .setLngLat([lng, lat])
-        .setPopup(new Popup({ offset: 22, closeButton: false }).setDOMContent(popup))
+        .setPopup(new Popup({ offset: [0, -58], closeButton: false }).setDOMContent(popup))
         .addTo(map);
+      driverMarkerRef.current = { marker, controller };
       displayedDriverRef.current = [lng, lat];
     } else {
-      driverMarkerRef.current.getPopup()?.setDOMContent(popup);
+      driverMarkerRef.current.controller.update(markerState);
+      driverMarkerRef.current.marker.getPopup()?.setDOMContent(popup);
       if (driverAnimationFrameRef.current !== null) {
         window.cancelAnimationFrame(driverAnimationFrameRef.current);
       }
 
       const target: [number, number] = [lng, lat];
-      const currentLngLat = driverMarkerRef.current.getLngLat();
+      const currentLngLat = driverMarkerRef.current.marker.getLngLat();
       const from = displayedDriverRef.current ?? [currentLngLat.lng, currentLngLat.lat];
       driverAnimationFrameRef.current = animateLngLat(
         from,
         target,
         (position) => {
-          driverMarkerRef.current?.setLngLat(position);
+          driverMarkerRef.current?.marker.setLngLat(position);
           displayedDriverRef.current = position;
         },
         () => {
@@ -792,7 +855,7 @@ export default function RouteMapInner({
         },
       );
     }
-  }, [driver, driverName, driverVehicle, trackingSignal, hasMapOrigin, t]);
+  }, [driver, driverName, driverVehicle, driverVehicleType, driverAvatarPath, driverBearing, trackingSignal, hasMapOrigin, t]);
 
   // Real-time markers for all streaming drivers in the tenant fleet
   useEffect(() => {
@@ -806,25 +869,35 @@ export default function RouteMapInner({
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
       activeIds.add(item.id);
       const signal = item.signal ?? 'live';
-      const popup = popupContent(
-        item.name || t("Tài xế"),
-        `${item.vehicle ? `${item.vehicle} · ` : ''}Toạ độ ${lat.toFixed(5)}, ${lng.toFixed(5)}`,
-        signal === 'live' ? 'GPS trực tiếp từ ứng dụng tài xế' : 'Vị trí gần nhất nhận từ tài xế',
-      );
+      const displayName = item.name || t('Tài xế');
+      const popup = buildDriverPopupContent({
+        name: displayName,
+        vehicle: item.vehicle,
+        lat,
+        lng,
+        signal,
+        avatarPath: item.avatarPath,
+      });
+      const markerState = {
+        name: displayName,
+        vehicle: item.vehicle,
+        vehicleType: item.vehicleType,
+        avatarPath: item.avatarPath,
+        signal,
+        bearing: item.bearing,
+        selected: false,
+      };
       const existing = entries.get(item.id);
       if (!existing) {
-        const marker = new Marker({ element: markerElement('TX', 'driver', signal) })
+        const controller = createDriverMapMarker(markerState);
+        const marker = new Marker({ element: controller.element, anchor: 'bottom' })
           .setLngLat([lng, lat])
-          .setPopup(new Popup({ offset: 22, closeButton: false }).setDOMContent(popup))
+          .setPopup(new Popup({ offset: [0, -52], closeButton: false }).setDOMContent(popup))
           .addTo(map);
-        entries.set(item.id, { marker, animationFrame: null, displayed: [lng, lat] });
+        entries.set(item.id, { marker, controller, animationFrame: null, displayed: [lng, lat] });
       } else {
+        existing.controller.update(markerState);
         existing.marker.getPopup()?.setDOMContent(popup);
-        const el = markerPin(existing.marker.getElement());
-        el.style.background = signal === 'live' ? '#059669' : '#64748b';
-        el.style.boxShadow = signal === 'live'
-          ? '0 0 0 6px rgb(5 150 105 / 26%), 0 6px 18px rgb(15 23 42 / 34%)'
-          : '0 6px 18px rgb(15 23 42 / 30%)';
 
         if (existing.animationFrame !== null) {
           window.cancelAnimationFrame(existing.animationFrame);
@@ -855,6 +928,7 @@ export default function RouteMapInner({
         if (existing.animationFrame !== null) {
           window.cancelAnimationFrame(existing.animationFrame);
         }
+        existing.controller.destroy();
         existing.marker.remove();
         entries.delete(id);
       }
@@ -869,7 +943,7 @@ export default function RouteMapInner({
     [selectedOverviewRoute],
   );
   const noMatchingRoutes = Boolean(filterKey) && overviewRoutes.length === 0;
-  if (!hasMapOrigin) return <div className="flex h-full items-center justify-center bg-slate-50 px-6 text-center"><div className="max-w-sm"><MapPinned className="mx-auto text-blue-700" size={28} /><p role="status" className="mt-4 font-semibold text-slate-900">{noMatchingRoutes ? t('Không có tuyến phù hợp với bộ lọc.') : t('Chưa có kho xuất phát')}</p>{!noMatchingRoutes && <p className="mt-1 text-sm leading-6 text-slate-600">{t('Chọn đơn hoặc thiết lập kho mặc định để bắt đầu lập tuyến.')}</p>}</div></div>;
+  if (!showMap) return <div className="flex h-full items-center justify-center bg-slate-50 px-6 text-center"><div className="max-w-sm"><MapPinned className="mx-auto text-blue-700" size={28} /><p role="status" className="mt-4 font-semibold text-slate-900">{noMatchingRoutes ? t('Không có tuyến phù hợp với bộ lọc.') : t('Chưa có kho xuất phát')}</p>{!noMatchingRoutes && <p className="mt-1 text-sm leading-6 text-slate-600">{t('Chọn đơn hoặc thiết lập kho mặc định để bắt đầu lập tuyến.')}</p>}</div></div>;
   if (!mapKey) return <div role="alert" className="flex h-full items-center justify-center bg-slate-100 px-6 text-center text-sm text-rose-700">{t("Chưa cấu hình NEXT_PUBLIC_GOONG_MAP_KEY cho Web Admin.")}</div>;
 
   function retryBasemap() {
@@ -886,7 +960,7 @@ export default function RouteMapInner({
   return <div className="relative isolate h-full w-full overflow-hidden bg-slate-100">
     <div
       ref={containerRef}
-      className="h-full w-full"
+      className={`h-full w-full ${deliveryPointPicker ? '[&_.maplibregl-marker]:pointer-events-none' : ''} ${pickingDeliveryPoint ? '[&_.maplibregl-canvas]:cursor-crosshair!' : ''}`}
       style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
       aria-label={t("Bản đồ điều phối theo đường phố")}
     />
@@ -909,27 +983,27 @@ export default function RouteMapInner({
     )}
     <div
       aria-hidden={isPlansOpen}
-      className={`pointer-events-none absolute inset-x-2 bottom-4 z-10 flex items-end justify-between gap-2 transition-all duration-200 sm:inset-x-3 ${
+      className={`pointer-events-none absolute inset-x-2 bottom-4 z-10 flex items-end justify-end gap-2 transition-all duration-200 sm:inset-x-3 ${
         isPlansOpen ? 'translate-y-2 opacity-0' : 'translate-y-0 opacity-100'
       }`}
     >
-      <div className="max-w-lg rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-2 text-slate-950 shadow-lg backdrop-blur-md">
+      {(isOverviewMode || noMatchingRoutes) && <div className="me-auto max-w-lg rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-2 text-slate-950 shadow-lg backdrop-blur-md">
         <div className="flex items-center gap-2 text-sm font-semibold tabular-nums">
           <Route className="shrink-0 text-[#17766c]" size={16} aria-hidden="true" />
           {selectedOverviewRoute
             ? `${selectedOverviewRoute.label} · ${selectedOverviewRoute.stops.length} ${t('điểm giao')}`
             : isOverviewMode
               ? `${overviewRoutes.length} ${t('kế hoạch đang hiển thị')}`
-              : noMatchingRoutes ? t('Không có tuyến phù hợp với bộ lọc.') : t('Theo dõi đội xe trực tiếp')}
+              : t('Không có tuyến phù hợp với bộ lọc.')}
         </div>
         <p className="mt-1 text-xs leading-5 tabular-nums text-slate-600">
           {selectedOverviewRoute
             ? `${selectedOverviewRoute.driverName ? `${selectedOverviewRoute.driverName} · ` : ''}${t('Bấm vào tuyến khác để chuyển hoặc Đóng để xem tất cả')}`
             : isOverviewMode
               ? `${totalOverviewStops} ${t('điểm giao')}${fleetDrivers.length > 0 ? ` · ${fleetDrivers.length} ${t('tài xế trực tuyến')}` : ''} · ${t('Bấm hoặc kéo tuyến/điểm giao sang khung AI')}`
-              : noMatchingRoutes ? t('Đổi hoặc xóa bộ lọc để xem tuyến.') : `${fleetDrivers.length} ${t('tài xế đang trực tuyến')}`}
+              : t('Đổi hoặc xóa bộ lọc để xem tuyến.')}
         </p>
-      </div>
+      </div>}
       {readyMap && <RouteMapLayers
         map={readyMap}
         styleVersion={styleVersion}

@@ -55,9 +55,6 @@
   font-size: 1rem;
 }
 
-.content input:focus-visible {
-  box-shadow: 0 0 0 2px var(--swift-brand-primary);
-}
 
 .primary {
   min-height: 48px;

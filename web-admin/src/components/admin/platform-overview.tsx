@@ -2,6 +2,7 @@
 
 import { useLocale } from '@/i18n/provider';
 import { formatVNDate } from '@/lib/utils';
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
 import { ArrowRight, ClipboardCheck, ScrollText } from 'lucide-react';
 import Link from 'next/link';
 import { PlatformAuditRow } from './platform-audit-row';
@@ -20,13 +21,13 @@ export function PlatformOverview() {
 
   return <div className="mx-auto max-w-[90rem] space-y-7">
     <header className="flex flex-wrap items-start justify-between gap-4">
-      <div><h1 className="text-2xl font-semibold tracking-tight text-slate-950">{t('Tổng quan nền tảng')}</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">{t('Theo dõi vòng đời doanh nghiệp, ưu tiên hồ sơ cần xử lý và đối chiếu mọi thay đổi đã được ghi nhận.')}</p></div>
+      <div><h1 className="text-2xl font-semibold tracking-tight text-slate-950">{t('Tổng quan nền tảng')}</h1></div>
       <div className="space-y-2"><PlatformConnection />{snapshot && <p className="text-xs tabular-nums text-slate-500">{t('Dữ liệu lúc:')} {formatVNDate(snapshot.as_of)}</p>}</div>
     </header>
-    {!snapshot ? <div role="status" className="rounded-xl bg-slate-50 px-6 py-12 text-sm text-slate-600">
-      {t(status === 'connecting' ? 'Đang tải dữ liệu nền tảng…' : 'Chưa nhận được dữ liệu nền tảng. Hệ thống sẽ tự kết nối lại.')}
-    </div> : data && <>
+    {!snapshot && status === 'connecting' ? <LoadingSkeleton label={t('Đang tải dữ liệu nền tảng…')} variant="form" />
+      : !snapshot ? <div role="status" className="rounded-xl bg-slate-50 px-6 py-12 text-sm text-slate-600">
+        {t('Chưa nhận được dữ liệu nền tảng. Hệ thống sẽ tự kết nối lại.')}
+      </div> : data && <>
       <div className="grid grid-cols-3 gap-3 border-y border-slate-200 py-4 sm:gap-6 sm:py-6">
         {[{ value: totalTenants, label: 'Doanh nghiệp trên nền tảng', note: 'Tất cả trạng thái' },
         { value: data.pending_reviews, label: 'Hồ sơ chờ xử lý', note: 'Đã gửi hoặc đang xét duyệt' },
@@ -39,7 +40,6 @@ export function PlatformOverview() {
         <div className="space-y-7">
           <section aria-labelledby="priority-review-title">
             <div className="flex items-center justify-between gap-3"><h2 id="priority-review-title" className="text-base font-semibold text-slate-950">{t('Hồ sơ chờ lâu nhất')}</h2><ClipboardCheck size={17} className="text-[#17766c]" aria-hidden="true" /></div>
-            <p className="mt-1 text-xs leading-5 text-slate-500">{t('Ưu tiên theo thời gian gửi, không tự động phê duyệt.')}</p>
             <ul className="mt-3 divide-y divide-slate-100">{data.review_priority.map((item) => <li key={item.request_id}>
               <Link href={`/admin/tenant-verifications?request=${encodeURIComponent(item.request_id)}`} className="group flex items-center justify-between gap-3 rounded py-3 focus-visible:outline-2 focus-visible:outline-teal-700">
                 <div className="min-w-0"><p className="break-words text-sm font-medium text-slate-900 group-hover:text-[#17766c]">{item.business_name}</p>
@@ -56,7 +56,6 @@ export function PlatformOverview() {
               <p className="break-words text-sm font-medium text-amber-950">{item.business_name}</p>
               <p className="mt-1 break-words text-xs text-amber-900">{item.attempts} {t('lần thử')} · {item.last_error_code || t('Chưa có mã lỗi')}</p>
             </li>)}</ul>
-            <p className="mt-3 text-xs leading-5 text-amber-900">{t('Chỉ hiển thị tình trạng cấp workspace, không tự thử lại hoặc thay đổi quyền.')}</p>
           </section>}
           <section aria-labelledby="tenant-distribution-title">
             <h2 id="tenant-distribution-title" className="text-base font-semibold text-slate-950">{t('Vòng đời doanh nghiệp')}</h2>

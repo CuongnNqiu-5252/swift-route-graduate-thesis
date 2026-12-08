@@ -92,10 +92,28 @@ const assistantBlock = z.discriminatedUnion('type', [
     })).max(500),
     footnote: z.string().nullish(),
   }),
+  z.object({
+    type: z.literal('order_timeline'),
+    title: z.string(),
+    subtitle: z.string().nullish(),
+    entries: z.array(z.object({
+      order_code: z.string().min(1),
+      sequence: z.number().int().positive().nullish(),
+      highlighted: z.boolean(),
+      status: tableCell.nullish(),
+      details: z.array(z.object({
+        label: z.string(),
+        value: z.string(),
+        tone: tone.nullish(),
+      })).max(12),
+      focus_target: focusTarget.nullish(),
+    })).min(1).max(500),
+  }),
 ]);
 
 export type AssistantBlock = z.infer<typeof assistantBlock>;
 export type AssistantTableBlock = Extract<AssistantBlock, { type: 'table' }>;
+export type AssistantOrderTimelineBlock = Extract<AssistantBlock, { type: 'order_timeline' }>;
 export type AssistantTableCell = z.infer<typeof tableCell>;
 export type AssistantTone = z.infer<typeof tone>;
 

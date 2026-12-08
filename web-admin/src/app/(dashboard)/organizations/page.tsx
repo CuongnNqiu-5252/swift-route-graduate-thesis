@@ -10,7 +10,6 @@ import { Modal } from '@/components/ui/modal';
 import type { TenantMembershipRole, TenantMembershipStatus } from '@/domain/entities/member.entity';
 import { MEMBER_ROLE_LABEL, MEMBER_STATUS_LABEL } from '@/domain/entities/member.entity';
 import { authRepository } from '@/infrastructure/repositories/auth.repository';
-import { tenantSettingsRepository } from '@/infrastructure/repositories/tenant-settings.repository';
 import {
   Membership,
   ProvisioningState,
@@ -25,7 +24,7 @@ const PENDING_TENANT_KEY = 'pending_tenant_id';
 export default function OrganizationsPage() {
   const { t } = useLocale();
   const { user, refreshProfile } = useAuth();
-  const [memberships, setMemberships] = useState<Array<Membership & { business_name?: string }>>([]);
+  const [memberships, setMemberships] = useState<Membership[]>([]);
   const [provisioning, setProvisioning] = useState<ProvisioningState | null>(null);
   const [pendingTenantId, setPendingTenantId] = useState<string | null>(() => typeof window === 'undefined' ? null : sessionStorage.getItem(PENDING_TENANT_KEY));
   const [error, setError] = useState('');
@@ -35,15 +34,7 @@ export default function OrganizationsPage() {
   const [createError, setCreateError] = useState('');
 
   useEffect(() => {
-    tenantWorkflow.memberships().then(async (items) => {
-      const named = await Promise.all(items.map(async (membership) => {
-        try {
-          const businessName = await tenantSettingsRepository.getBusinessName(membership.tenant_id);
-          return { ...membership, business_name: businessName };
-        } catch { return membership; }
-      }));
-      setMemberships(named);
-    }).catch((e) => setError(e.message));
+    tenantWorkflow.memberships().then(setMemberships).catch((e) => setError(e.message));
   }, []);
 
   useEffect(() => {
@@ -155,7 +146,7 @@ export default function OrganizationsPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="overflow-hidden rounded-2xl bg-slate-950 p-6 text-white sm:p-8">
-        <div className="flex flex-wrap items-end justify-between gap-6"><div><p className="text-sm text-slate-400">SwiftRoute</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">{t("Không gian vận hành của bạn")}</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">{t("Mỗi doanh nghiệp quản lý riêng đơn hàng, tài xế, điểm lấy hàng và đối soát. Chọn doanh nghiệp để làm việc hoặc tạo doanh nghiệp mới.")}</p></div><div className="rounded-xl bg-white/10 px-5 py-4"><p className="text-xs text-slate-400">{t("Doanh nghiệp đang tham gia")}</p><p className="mt-1 text-3xl font-semibold tabular-nums">{memberships.length}</p></div></div>
+        <div className="flex flex-wrap items-end justify-between gap-6"><div><p className="text-sm text-slate-400">SwiftRoute</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">{t("Không gian vận hành của bạn")}</h1></div><div className="rounded-xl bg-white/10 px-5 py-4"><p className="text-xs text-slate-400">{t("Doanh nghiệp đang tham gia")}</p><p className="mt-1 text-3xl font-semibold tabular-nums">{memberships.length}</p></div></div>
       </header>
 
       {error && <p role="alert" className="rounded-sm bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -202,7 +193,6 @@ export default function OrganizationsPage() {
               setCreateOpen(open);
             }}
             title={t("Thêm không gian vận hành")}
-            description={t("Thông tin này dùng để lập hồ sơ doanh nghiệp và có thể bổ sung ở bước tiếp theo.")}
             trigger={
               <Button type="button" size="sm" className="min-h-11 cursor-pointer" disabled={busy || !user?.emailVerified || Boolean(waitingForWorkspace)}>
                 <Plus size={16} aria-hidden="true" />
@@ -227,7 +217,7 @@ export default function OrganizationsPage() {
           {memberships.map((membership) => (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4" key={membership.tenant_id}>
               <div className="min-w-0">
-                <p className="truncate font-medium text-gray-950">{membership.business_name || `${t("Doanh nghiệp")} ${membership.tenant_id.slice(0, 8)}`}</p>
+                <p className="truncate font-medium text-gray-950">{membership.business_name?.trim() || t('Không tải được tên doanh nghiệp')}</p>
                 <p className="mt-1 text-xs text-gray-500">{t(MEMBER_ROLE_LABEL[membership.role as TenantMembershipRole] ?? t("Vai trò chưa xác định"))} · {t(MEMBER_STATUS_LABEL[membership.status as TenantMembershipStatus] ?? t("Trạng thái chưa xác định"))}</p>
               </div>
               <Button variant="outline" onClick={() => switchTenant(membership.tenant_id).catch((e) => setError(e.message))}>{t("Mở doanh nghiệp")}</Button>

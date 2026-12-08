@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { parseOrderCsv } from '../src/application/order-import-csv.ts';
+import { exportOrderCsvErrors, orderImportIssue, parseOrderCsv } from '../src/application/order-import-csv.ts';
 
-const template = readFileSync(new URL('../public/templates/order-import.csv', import.meta.url), 'utf8');
-const headers = template.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0];
-const example = 'DEMO-001,Nguyễn Văn A,0900000000,"225 đường 3/2, TP. Hồ Chí Minh",,,2026-11-16T08:00:00+07:00,2026-11-16T12:00:00+07:00,1.5,125000,Hàng mẫu';
+const headers = 'externalOrderCode,recipientName,recipientPhone,deliveryAddress,deliveryLat,deliveryLng,timeWindowStart,timeWindowEnd,weightKg,notes,serviceDurationMinutes';
+const example = 'DEMO-001,Nguyễn Văn A,0900000000,"225 đường 3/2, TP. Hồ Chí Minh",,,2026-11-16T08:00:00+07:00,2026-11-16T12:00:00+07:00,1.5,Hàng mẫu,8';
 
-test('reads the template columns, preserving leading zeroes and an unresolved address', () => {
+test('reads the supported columns, preserving leading zeroes and an unresolved address', () => {
   const { rows, errors } = parseOrderCsv('\uFEFF' + headers + '\n' + example);
   assert.deepEqual(errors, []);
   assert.equal(rows[0].recipientPhone, '0900000000');
@@ -21,5 +19,44 @@ test('preserves quoted newlines and reports a bad date on the physical CSV line'
   const { rows, errors } = parseOrderCsv([headers, multiline, invalid].join('\r\n'));
   assert.equal(rows[0].notes, 'Hàng "mẫu"\r\nGiao tận nơi');
   assert.equal(errors[0].line, 4);
-  assert.equal(errors[0].message, 'timeWindowStart');
+  assert.match(errors[0].message, /^timeWindowStart: .*lệch cột/);
+});
+
+test('reports a shifted date, a missing weight and an extra CSV field on their own rows', () => {
+  const shifted = 'DEMO-003,Người nhận,0900000000,Lý Chính Thắng,,,,2,,6,';
+  const missingWeight = 'DEMO-004,Người nhận,0900000000,Đường Lê Bình,,,,,,Ghi chú,7';
+  const { rows, errors } = parseOrderCsv([headers, example, shifted, missingWeight, `${example},thừa`].join('\n'));
+  assert.deepEqual(rows.map((row) => row.externalOrderCode), ['DEMO-001']);
+  assert.deepEqual(errors.map((row) => [row.line, row.status]), [[3, 'INVALID'], [4, 'INVALID'], [5, 'INVALID']]);
+  assert.match(errors[0].message, /^timeWindowEnd: .*lệch cột/);
+  assert.match(errors[1].message, /^weightKg: .*để trống/);
+  assert.match(errors[2].message, /Số cột.*lệch cột/);
+});
+
+test('exports only requested lines and reimports their corrected values and source metadata', async () => {
+  const broken = example.replace('DEMO-001', 'DEMO-003').replace('2026-11-16T12:00:00+07:00', '2')
+    .replace('Hàng mẫu', '"=mẫu, có dấu phẩy"');
+  const extra = `${example.replace('DEMO-001', 'DEMO-004')},ô thừa`;
+  const source = [headers, example.replace('Hàng mẫu', '"Ghi chú\n2 dòng"'), broken, extra].join('\r\n');
+  const file = new File([source], 'orders.csv');
+  const { errors } = parseOrderCsv(source);
+  const report = await exportOrderCsvErrors(file, errors.map(({ line, message }) => orderImportIssue(line, message)));
+  const text = await report.text();
+  assert.match(text, /^originalLine,errorColumn,errorReason,externalOrderCode,/);
+  assert.match(text, /\r\n4,timeWindowEnd,.*DEMO-003/);
+  assert.match(text, /\r\n5,,.*DEMO-004.*ô thừa/);
+  assert.match(text, /"'=mẫu, có dấu phẩy"/);
+  assert.doesNotMatch(text, /DEMO-001/);
+  assert.deepEqual(parseOrderCsv(text).errors.map(({ externalOrderCode }) => externalOrderCode), ['DEMO-003', 'DEMO-004']);
+
+  const retryFile = new File([text], 'orders-dong-loi.csv');
+  const retryReport = await exportOrderCsvErrors(retryFile, [orderImportIssue(2, 'timeWindowEnd: Vẫn sai giờ.')]);
+  assert.match(await retryReport.text(), /\r\n4,timeWindowEnd,Vẫn sai giờ\.,DEMO-003/);
+
+  const retry = parseOrderCsv(text.replace(',,,2026-11-16T08:00:00+07:00,2,',
+    ',,,2026-11-16T08:00:00+07:00,2026-11-16T12:00:00+07:00,').replace(',ô thừa', ''));
+  assert.deepEqual(retry.errors, []);
+  assert.deepEqual(retry.rows.map(({ externalOrderCode }) => externalOrderCode), ['DEMO-003', 'DEMO-004']);
+  assert.equal(retry.rows[0].recipientPhone, '0900000000');
+  assert.equal(retry.rows[0].notes, '=mẫu, có dấu phẩy');
 });

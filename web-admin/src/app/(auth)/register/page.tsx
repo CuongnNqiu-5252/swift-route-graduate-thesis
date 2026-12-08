@@ -122,7 +122,7 @@ export default function RegisterPage() {
           <Button onClick={resend} variant="outline" className="min-h-12 w-full cursor-pointer" isLoading={busy}>
             {t('Gửi lại email xác minh')}
           </Button>
-          <Link href="/login" className={`${styles.link} inline-flex min-h-11 items-center text-sm`}>{t('Tôi đã xác minh — đăng nhập')}</Link>
+          <Link href="/login" className={`${styles.link} inline-flex min-h-11 items-center text-sm`}>{t('Đã xác minh, đăng nhập ngay')}</Link>
         </div>
       ) : (
         <p className="mt-6 text-sm text-slate-600">

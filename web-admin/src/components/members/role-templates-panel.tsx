@@ -12,7 +12,7 @@ import {
 } from '@/domain/entities/member.entity';
 import { useLocale } from '@/i18n/provider';
 import { memberRepository } from '@/infrastructure/repositories/member.repository';
-import { Check, Info, RotateCcw, Save, ShieldCheck } from 'lucide-react';
+import { Info, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -78,9 +78,7 @@ export function RoleTemplatesPanel({ catalog, tenantId, onUpdated }: RoleTemplat
         Array.from(draftPerms),
         tenantId
       );
-      toast.success(
-        t('Đã lưu mẫu quyền mặc định cho vai trò. Tất cả thành viên giữ vai trò này đã được đồng bộ.')
-      );
+      toast.success(t('Đã lưu mẫu quyền vai trò.'));
       setDraftOverride(null);
       await onUpdated();
     } catch (err) {
@@ -105,11 +103,7 @@ export function RoleTemplatesPanel({ catalog, tenantId, onUpdated }: RoleTemplat
       {!isOwner && (
         <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-          <p>
-            {t(
-              'Chỉ Chủ sở hữu doanh nghiệp (OWNER) mới được chỉnh sửa bộ quyền mẫu theo vai trò. Bạn đang xem ở chế độ chỉ đọc.'
-            )}
-          </p>
+          <p>{t('Chỉ chủ sở hữu doanh nghiệp mới được chỉnh sửa bộ quyền mẫu.')}</p>
         </div>
       )}
 
@@ -190,19 +184,13 @@ export function RoleTemplatesPanel({ catalog, tenantId, onUpdated }: RoleTemplat
                     className={`flex items-start gap-3 px-4 py-3 ${isOwner ? 'cursor-pointer hover:bg-slate-50/70' : 'cursor-default'
                       }`}
                   >
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={checked}
+                    <input
+                      type="checkbox"
+                      checked={checked}
                       disabled={!isOwner}
-                      onClick={() => toggleCode(perm.code)}
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${checked
-                          ? 'border-blue-600 bg-blue-600 text-white'
-                          : 'border-slate-300 bg-white text-transparent'
-                        } disabled:opacity-75`}
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                    </button>
+                      onChange={() => toggleCode(perm.code)}
+                      className="mt-0.5 size-5 shrink-0 accent-blue-600 disabled:opacity-75"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-medium text-slate-900">

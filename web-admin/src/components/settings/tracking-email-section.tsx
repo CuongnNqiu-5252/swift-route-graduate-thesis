@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
+
 import type { CustomField } from '@/domain/entities/custom-field.entity';
 import { customFieldRepository } from '@/infrastructure/repositories/custom-field.repository';
 import { Button } from '@/components/ui/button';
@@ -54,7 +56,7 @@ export function TrackingEmailSection({ tenantId, canEdit }: { tenantId: string; 
       </div>
     );
   }
-  if (!draft) return <p className="text-sm text-slate-600" role="status">{t('Đang tải cấu hình email theo dõi…')}</p>;
+  if (!draft) return <LoadingSkeleton label={t('Đang tải cấu hình email theo dõi…')} variant="form" className="max-w-4xl" />;
 
   const busy = Boolean(request);
   const editable = canEdit && !busy;

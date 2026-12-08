@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
+
 import { useAuth } from '@/application/contexts/auth-context';
 import {
   EMPTY_DISPATCH_MAP_FILTERS, filterDispatchMapRoutes, UNASSIGNED_DRIVER, UNKNOWN_WAREHOUSE,
@@ -15,6 +17,7 @@ import { usePlanLiveTracking } from '@/application/hooks/use-plan-live-tracking'
 import { AccessDeniedNotice } from '@/components/auth/permission-guard';
 import type { AssistantFocusTarget } from '@/components/assistant/assistant-dnd';
 import type { MapDraggedOrders, MapStopDrop, MapStopTarget } from '@/components/dispatch/dispatch-map-editing';
+import { DeliveryAddressEditor, type DeliveryPoint } from '@/components/dispatch/delivery-address-editor';
 import {
   resolveFocusTarget,
   useAssistantMapFocus,
@@ -26,6 +29,7 @@ import { ResizableDispatchPanel } from '@/components/dispatch/resizable-dispatch
 import { RouteMap } from '@/components/dispatch/route-map';
 import { RouteMapFilters } from '@/components/dispatch/route-map-filters';
 import { OrdersWorkspace } from '@/components/orders/orders-workspace';
+import type { OpenPendingAddressEditor } from '@/components/orders/order-import-panel';
 import { Button } from '@/components/ui/button';
 import { Order } from '@/domain/entities/order.entity';
 import { PickupLocation } from '@/domain/entities/pickup-location.entity';
@@ -37,11 +41,14 @@ import {
   MapPlanHighlight,
 } from '@/domain/entities/routing.entity';
 import { useLocale } from '@/i18n/provider';
+import { tenantUserAvatarPath } from '@/infrastructure/repositories/avatar.repository';
 import { operationFlowRepository } from '@/infrastructure/repositories/operation-flow.repository';
+import { orderImportRepository, type ImportAddress, type PendingAddress } from '@/infrastructure/repositories/order-import.repository';
 import { orderRepository } from '@/infrastructure/repositories/order.repository';
 import { pickupLocationRepository } from '@/infrastructure/repositories/pickup-location.repository';
 import { tenantSettingsRepository } from '@/infrastructure/repositories/tenant-settings.repository';
 import { ApiError } from '@/lib/api';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Tabs from '@radix-ui/react-tabs';
 import { ChevronDown, ClipboardList, Pentagon, Play, RefreshCw, Undo2, X } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
@@ -59,6 +66,14 @@ type PendingMapEdit = {
   targetIds: string[];
 };
 
+type PendingAddressEdit = {
+  row: PendingAddress;
+  onSaved: (address: ImportAddress) => void;
+  trigger: HTMLButtonElement;
+  point?: DeliveryPoint;
+  picking: boolean;
+};
+
 function isEditablePlan(plan: DispatchPlanRecord | undefined): plan is DispatchPlanRecord {
   return plan?.plan_status === 'DRAFT' && !plan.driver_id && typeof plan.version === 'number';
 }
@@ -73,12 +88,13 @@ function setDispatchTab(tab: string) {
 }
 
 export default function DispatchPage() {
+  const { t } = useLocale();
   const { hasPermission, user } = useAuth();
   const canReadOrders = hasPermission('order:read');
   const canViewRoutes = hasPermission(['dispatch:read', 'dispatch:execute']);
 
   return (
-    <Suspense fallback={<div className="min-h-40 flex-1 animate-pulse bg-slate-100" />}>
+    <Suspense fallback={<LoadingSkeleton label={t('Đang tải bản đồ điều phối...')} variant="map" className="min-h-48 flex-1" />}>
       {canViewRoutes ? (
         <DispatchWorkspace
           canReadOrders={canReadOrders}
@@ -95,6 +111,7 @@ export default function DispatchPage() {
 
 function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boolean; canExecute: boolean }) {
   const { locale, t } = useLocale();
+  const { user } = useAuth();
   const searchParams = useSearchParams();
   const activeTab = canReadOrders && searchParams.get('tab') === 'orders' ? 'orders' : 'routes';
   const { orders, isLoading: isLoadingOrders, refetch: fetchOrdersForMap } = useOrders();
@@ -125,7 +142,13 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
   const [linkedPlanId, setLinkedPlanId] = useState<string | null>(null);
   const [maxOrdersPerDriver, setMaxOrdersPerDriver] = useState<number | undefined>(undefined);
   const [isPlanningMenuOpen, setIsPlanningMenuOpen] = useState(false);
-  const planningMenuRef = useRef<HTMLDivElement>(null);
+  const [addOrderContainer, setAddOrderContainer] = useState<HTMLDivElement | null>(null);
+  const [pendingAddressEdit, setPendingAddressEdit] = useState<PendingAddressEdit | null>(null);
+  const [savingAddress, setSavingAddress] = useState(false);
+
+  const selectDeliveryPoint = useCallback((point: DeliveryPoint) => {
+    setPendingAddressEdit((current) => current ? { ...current, point, picking: false } : current);
+  }, []);
 
   const plansButtonRef = useRef<HTMLButtonElement | null>(null);
   const planningInProgress = useRef(false);
@@ -134,17 +157,6 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
     await fetchOrdersForMap();
     setOrderPageRevision((revision) => revision + 1);
   }, [fetchOrdersForMap]);
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (planningMenuRef.current && !planningMenuRef.current.contains(event.target as Node)) {
-        setIsPlanningMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    }
-  }, []);
   const plans = useMemo(() => {
     const ordersById = new Map(orders.map((order) => [order.id, order]));
     return fetchedPlans
@@ -226,11 +238,16 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
       );
       if (matched && (excludedIds.has(matched.id) || excludedIds.has(matched.user_id))) continue;
       const markerKey = matched?.user_id || matched?.id || streamDriverId;
+      const avatarUserId = matched?.user_id || streamDriverId;
       byDriverId.set(markerKey, {
         id: markerKey,
+        userId: avatarUserId,
         position: live.position,
         name: matched?.name || t('Tài xế'),
         vehicle: matched?.vehicle_plate || matched?.vehicle_type,
+        vehicleType: matched?.vehicle_type,
+        avatarPath: tenantUserAvatarPath(matched?.tenant_id || user?.tenantId, avatarUserId),
+        bearing: live.bearing,
         signal: live.signal,
       });
     }
@@ -252,16 +269,19 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
       ) {
         byDriverId.set(markerKey, {
           id: markerKey,
+          userId: driver.user_id,
           position: [lat, lng],
           name: driver.name || t('Tài xế'),
           vehicle: driver.vehicle_plate || driver.vehicle_type,
+          vehicleType: driver.vehicle_type,
+          avatarPath: tenantUserAvatarPath(driver.tenant_id || user?.tenantId, driver.user_id),
           signal: 'stale',
         });
       }
     }
 
     return Array.from(byDriverId.values());
-  }, [activeDriverPosition, drivers, fleetTracking.positions, selectedDriver, selectedDriverId, t]);
+  }, [activeDriverPosition, drivers, fleetTracking.positions, selectedDriver, selectedDriverId, t, user?.tenantId]);
 
   const loadPlans = useCallback(async () => {
     const request = ++planRequest.current;
@@ -557,6 +577,16 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
     }
   };
 
+  const handleReassignDriver = async (plan: DispatchPlanRecord, driverId: string) => {
+    try {
+      await orderRepository.reassignDispatchDriver(plan, driverId);
+      toast.success(t('Đã đổi tài xế'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('Không thể đổi tài xế'));
+    }
+    await loadPlans();
+  };
+
   const handleDispatchPlan = async (planId: string) => {
     try {
       const updated = await orderRepository.dispatchApprovedPlan(planId);
@@ -813,6 +843,33 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
     setIsPlanningPanelOpen(false);
     plansButtonRef.current?.focus();
   };
+  const openAddressEditor: OpenPendingAddressEditor = (row, onSaved, trigger) => {
+    setDrawingPolygon(false);
+    setHighlightedPlan(null);
+    setMapDrag(null);
+    setDropTarget(null);
+    setFocusRequest(null);
+    setPendingAddressEdit({ row, onSaved, trigger, picking: false });
+  };
+  function closeAddressEditor() {
+    const trigger = pendingAddressEdit?.trigger;
+    setPendingAddressEdit(null);
+    window.requestAnimationFrame(() => {
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+      else plansButtonRef.current?.focus({ preventScroll: true });
+    });
+  }
+  async function confirmDeliveryAddress(address: ImportAddress) {
+    if (!pendingAddressEdit || savingAddress) return;
+    setSavingAddress(true);
+    try {
+      await orderImportRepository.complete(pendingAddressEdit.row.externalOrderCode, address);
+      pendingAddressEdit.onSaved(address);
+      closeAddressEditor();
+    } finally {
+      setSavingAddress(false);
+    }
+  }
   const selectedPlanTimeline = selectedPlan && (!mapFilterKey || visibleSelectedPlan) && (
     <DispatchStopTimeline
       key={selectedPlan.plan_id}
@@ -834,50 +891,40 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
   );
 
   const planningButton = canExecute ? (
-    <div ref={planningMenuRef} className="relative inline-block">
-      <Button
-        type="button"
-        size="sm"
-        className="min-h-11 cursor-pointer bg-teal-700 text-white hover:bg-teal-800 sm:min-h-9"
-        aria-expanded={isPlanningMenuOpen}
-        onClick={() => setIsPlanningMenuOpen(prev => !prev)}
-        isLoading={isTriggeringPlan}
-        disabled={isTriggeringPlan}
-      >
-        {!isTriggeringPlan && <Play size={14} />}
-        {t('Lập tuyến')}
-        <ChevronDown size={14} />
-      </Button>
-
-      {isPlanningMenuOpen && (
-        <div className="absolute right-0 top-full z-50 mt-1 min-w-[250px] rounded-md border border-gray-200 bg-white p-1 shadow-lg">
-          <button
-            type="button"
-            className="w-full cursor-pointer rounded px-4 py-2 text-left text-sm hover:bg-gray-100"
-            onClick={() => { void handleTriggerPlanning('ALL'); }}
-          >
+    <DropdownMenu.Root modal={false} open={isPlanningMenuOpen} onOpenChange={setIsPlanningMenuOpen}>
+      <DropdownMenu.Trigger asChild>
+        <Button type="button" size="sm" isLoading={isTriggeringPlan}
+          className="min-h-11 cursor-pointer whitespace-nowrap bg-teal-700 text-white hover:bg-teal-800 sm:min-h-9">
+          {!isTriggeringPlan && <Play size={14} aria-hidden="true" />}
+          {t('Lập tuyến')}
+          <ChevronDown size={14} aria-hidden="true" />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={6} collisionPadding={8}
+          className="z-50 min-w-60 rounded-sm bg-white p-1 text-sm text-slate-800 shadow-lg ring-1 ring-slate-200">
+          <DropdownMenu.Item onSelect={() => { void handleTriggerPlanning('ALL'); }}
+            className="flex min-h-11 cursor-pointer items-center rounded px-3 outline-none data-highlighted:bg-slate-100 sm:min-h-9">
             {t('Lập tuyến tất cả đơn hàng')}
-          </button>
-
-          <button
-            type="button"
-            disabled={selectedOrderCount === 0}
-            className="w-full cursor-pointer rounded px-4 py-2 text-left text-sm hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
-            onClick={() => { void handleTriggerPlanning('SELECTED'); }}
-          >
+          </DropdownMenu.Item>
+          <DropdownMenu.Item disabled={selectedOrderCount === 0} onSelect={() => { void handleTriggerPlanning('SELECTED'); }}
+            className="flex min-h-11 cursor-pointer items-center rounded px-3 outline-none data-disabled:cursor-not-allowed data-disabled:opacity-40 data-highlighted:bg-slate-100 sm:min-h-9">
             {t('Lập tuyến các đơn đã chọn')}
-          </button>
-        </div>
-      )}
-    </div>
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   ) : null;
 
   return (
     <div className="flex min-w-0 flex-1 flex-col"
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && !event.defaultPrevented && isPlansOpen
+        if (event.key === 'Escape' && !event.defaultPrevented && (isPlansOpen || pendingAddressEdit)
           && event.target instanceof Node && event.currentTarget.contains(event.target)) {
-          closePlansPanel();
+          if (pendingAddressEdit) {
+            event.preventDefault();
+            if (!savingAddress) closeAddressEditor();
+          } else closePlansPanel();
         }
       }}>
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 py-1.5 sm:px-4">
@@ -901,7 +948,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
         aria-label={t('Bản đồ điều phối theo đường phố')}
         className="relative isolate min-h-[26rem] flex-1 overflow-hidden bg-slate-100"
       >
-        <div className="absolute left-2 right-14 top-2 z-20 flex flex-wrap items-center gap-2 sm:left-3 sm:top-3">
+        {!pendingAddressEdit && <div className="absolute left-2 right-14 top-2 z-20 flex flex-wrap items-center gap-2 sm:left-3 sm:top-3">
           <Button
             ref={plansButtonRef}
             type="button"
@@ -975,9 +1022,9 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
               )}
             </div>
           )}
-        </div>
+        </div>}
 
-        <div className="absolute inset-0">
+        <div className={pendingAddressEdit ? 'absolute inset-x-0 top-0 bottom-[48%] md:bottom-0 md:left-[23rem]' : 'absolute inset-0'}>
           <RouteMap
             depot={depotForMap ?? mapRoutes[0]?.depot ?? null}
             depots={allDepots}
@@ -986,6 +1033,12 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
             driver={!mapFilterKey || visibleSelectedPlan ? activeDriverPosition : undefined}
             driverName={selectedDriver?.name}
             driverVehicle={selectedDriver?.vehicle_plate || selectedDriver?.vehicle_type}
+            driverVehicleType={selectedDriver?.vehicle_type}
+            driverAvatarPath={tenantUserAvatarPath(
+              selectedDriver?.tenant_id || user?.tenantId,
+              selectedDriver?.user_id || selectedDriverId,
+            )}
+            driverBearing={planTracking.bearing}
             trackingSignal={planTracking.signal}
             overviewRoutes={overviewRoutes}
             selectedOverviewRouteId={visibleSelectedPlan?.plan_id}
@@ -993,11 +1046,14 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
             filterKey={mapFilterKey}
             showDeliveryStops={showDeliveryStops}
             showPlanDetails={Boolean(visibleSelectedPlan) && !isPlansOpen}
-            isPlansOpen={isPlansOpen}
+            isPlansOpen={isPlansOpen || Boolean(pendingAddressEdit)}
             dropTarget={dropTarget}
             dropCandidatePlanIds={mapDrag ? dropCandidatePlanIds : undefined}
-            focusRequest={focusRequest}
-            editControls={canExecute ? {
+            focusRequest={pendingAddressEdit ? null : focusRequest}
+            deliveryPointPicker={pendingAddressEdit ? {
+              point: pendingAddressEdit.point, picking: pendingAddressEdit.picking, onPick: selectDeliveryPoint,
+            } : undefined}
+            editControls={canExecute && !pendingAddressEdit ? {
               drawing: drawingPolygon,
               selectedIds: selectedMapStops,
               editableIds: pendingMapEdit || editingPlanId !== null ? new Set() : editableStopIds,
@@ -1008,23 +1064,35 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
               getDropError,
               onDrop: stageMapEdit,
             } : undefined}
-            onHoverOverviewPlan={setHighlightedPlan}
-            onSelectOverviewRoute={(planId) =>
+            onHoverOverviewPlan={pendingAddressEdit ? undefined : setHighlightedPlan}
+            onSelectOverviewRoute={pendingAddressEdit ? undefined : (planId) =>
               setSelectedPlanId((current) => (current === planId ? null : planId))
             }
           />
           {!isPlansOpen && selectedPlanTimeline}
         </div>
 
-        <ResizableDispatchPanel open={isPlansOpen}
+        {pendingAddressEdit && <DeliveryAddressEditor
+          row={pendingAddressEdit.row}
+          center={depotForMap ?? mapRoutes[0]?.depot}
+          point={pendingAddressEdit.point}
+          picking={pendingAddressEdit.picking}
+          saving={savingAddress}
+          onSelect={selectDeliveryPoint}
+          onPickingChange={(picking) => setPendingAddressEdit((current) => current ? { ...current, picking } : current)}
+          onConfirm={confirmDeliveryAddress}
+          onClose={closeAddressEditor}
+        />}
+
+        <ResizableDispatchPanel open={isPlansOpen && !pendingAddressEdit}
           reserveMapControls={drawingPolygon || selectedMapStops.size > 0 || Boolean(pendingMapEdit)}>
           <Tabs.Root value={activeTab} onValueChange={(tab) => {
             setHighlightedPlan(null);
             setIsPlanningMenuOpen(false);
             setIsPlanningPanelOpen(true);
             setDispatchTab(tab);
-          }} className="flex min-h-0 flex-1 flex-col">
-            <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-slate-200 px-2 sm:px-3">
+          }} className="@container flex min-h-0 flex-1 flex-col">
+            <div className="flex shrink-0 flex-wrap items-center gap-x-2 border-b border-slate-200 px-2 sm:px-3">
               <Tabs.List aria-label={t('Kế hoạch điều phối')} className="mr-auto flex items-center gap-1">
                 <Tabs.Trigger value="routes" className={tabClass}>
                   {locale === 'en' ? 'Routes' : 'Tuyến đường'}
@@ -1035,13 +1103,16 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
                   {selectedOrderCount > 0 && <span className="text-xs tabular-nums text-teal-800">{selectedOrderCount}</span>}
                 </Tabs.Trigger>}
               </Tabs.List>
-              <div className="ml-auto flex items-center gap-1 py-1">
-                {activeTab === 'routes' && planningButton}
-                <Button type="button" variant="ghost" size="sm" className="size-9 cursor-pointer px-0"
-                  onClick={closePlansPanel} aria-label={t('Thu gọn')} title={t('Thu gọn')}>
-                  <X size={17} aria-hidden="true" />
-                </Button>
-              </div>
+              {activeTab === 'orders' ? (
+                <div className="order-last ml-auto hidden w-full items-center justify-end gap-2 pb-1 has-[button]:flex @min-[30rem]:order-none @min-[30rem]:w-auto @min-[30rem]:py-1">
+                  <div ref={setAddOrderContainer} className="empty:hidden" />
+                  {planningButton}
+                </div>
+              ) : planningButton && <div className="py-1">{planningButton}</div>}
+              <Button type="button" variant="ghost" size="sm" className="size-11 shrink-0 cursor-pointer p-0 sm:size-9"
+                onClick={closePlansPanel} aria-label={t('Thu gọn')} title={t('Thu gọn')}>
+                <X size={17} aria-hidden="true" />
+              </Button>
             </div>
 
             <Tabs.Content value="routes" forceMount className="min-h-0 flex-1 overflow-hidden data-[state=inactive]:hidden">
@@ -1059,6 +1130,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
                 onSelectPlan={selectPlanFromPanel}
                 onHighlightPlan={setHighlightedPlan}
                 onApprovePlan={handleApprovePlan}
+                onReassignDriver={handleReassignDriver}
                 onDispatchPlan={handleDispatchPlan}
                 onCancelPlan={handleCancelPlan}
                 onInsertOrderIntoPlan={handleInsertOrderIntoPlan}
@@ -1087,8 +1159,9 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
             {canReadOrders && isPlansOpen && (
               <Tabs.Content value="orders" forceMount className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5 data-[state=inactive]:hidden sm:p-4">
                 <OrdersWorkspace embedded refreshRevision={orderPageRevision} onOrdersChanged={fetchOrdersForMap}
+                  onEditPendingAddress={openAddressEditor}
                   onStopDurationChanged={() => void loadPlans()}
-                  headerActions={activeTab === 'orders' ? planningButton : undefined}
+                  addOrderContainer={activeTab === 'orders' ? addOrderContainer : null}
                   selection={canExecute ? {
                     ids: selectedOrderIds,
                     disabled: isTriggeringPlan,

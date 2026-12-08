@@ -41,12 +41,12 @@ export const ENFORCEMENT_MODE_OPTIONS: Array<{
   {
     value: 'STRICT_BLOCK',
     label: 'Chặn ngoài vùng',
-    description: 'Từ chối tạo đơn hàng nếu điểm giao nằm ngoài bán kính phục vụ.',
+    description: 'Không cho tạo đơn ngoài bán kính.',
   },
   {
     value: 'WARN_ONLY',
     label: 'Chỉ cảnh báo',
-    description: 'Ghi nhận cảnh báo trên hệ thống nhưng vẫn cho phép tạo đơn.',
+    description: 'Cảnh báo nhưng vẫn cho tạo đơn.',
   },
 ];
 

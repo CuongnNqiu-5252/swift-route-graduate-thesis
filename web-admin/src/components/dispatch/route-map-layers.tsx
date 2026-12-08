@@ -14,7 +14,7 @@ export const TRAFFIC_LAYER_ID = 'dispatch-traffic';
 const forecastRefreshMs = 10 * 60_000;
 const minimumRainProbability = 40;
 
-function weatherMarker(probability: number, label: string) {
+function weatherMarker(probability: number, label: string, icon: SVGSVGElement) {
   const button = document.createElement('button');
   button.type = 'button';
   const highlighted = probability >= minimumRainProbability;
@@ -23,18 +23,7 @@ function weatherMarker(probability: number, label: string) {
     highlighted ? 'border-blue-800 bg-blue-700 text-white hover:bg-blue-800' : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100',
   ].join(' ');
   button.setAttribute('aria-label', label);
-  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  icon.setAttribute('viewBox', '0 0 24 24');
-  icon.setAttribute('width', '14');
-  icon.setAttribute('height', '14');
-  icon.setAttribute('fill', 'none');
-  icon.setAttribute('stroke', 'currentColor');
-  icon.setAttribute('stroke-width', '2');
-  icon.setAttribute('aria-hidden', 'true');
-  const shape = document.createElementNS(icon.namespaceURI, 'path');
-  shape.setAttribute('d', 'M20 16a4 4 0 0 0-2-7h-2A6 6 0 1 0 4 15m4 1v4m4-6v4m4-2v4');
-  icon.append(shape);
-  button.append(icon, document.createTextNode(`${probability}%`));
+  button.append(icon.cloneNode(true), `${probability}%`);
   return button;
 }
 
@@ -72,6 +61,7 @@ export function RouteMapLayers({
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLFieldSetElement>(null);
+  const weatherIcon = useRef<SVGSVGElement>(null);
   const [weather, setWeather] = useState(false);
   const [traffic, setTraffic] = useState(false);
   const [forecast, setForecast] = useState<{ points: string; data?: RainForecast[][]; now: number }>();
@@ -127,7 +117,8 @@ export function RouteMapLayers({
     });
   }, [visibleForecast, samples, plannedLegs, firstStopIndex]);
   useEffect(() => {
-    if (!weather || !showStopMarkers) return;
+    const icon = weatherIcon.current;
+    if (!weather || !showStopMarkers || !icon) return;
     const markers = rain.map((point) => {
       const hour = timeFormat.format((point.arrival ?? point.timestamp) * 1000);
       const title = `${t('Điểm giao')} ${point.index + 1} · ${point.probability}% ${t('khả năng mưa')}`;
@@ -139,7 +130,7 @@ export function RouteMapLayers({
         ? `${t('Giờ dự báo')}: ${hour}`
         : `${t('Nếu xuất phát bây giờ, dự kiến qua điểm lúc')}: ${hour}`;
       detail.append(heading, note);
-      const element = weatherMarker(point.probability, title);
+      const element = weatherMarker(point.probability, title, icon);
       return new Marker({ element, anchor: 'bottom', offset: [22, -21] })
         .setLngLat([point.lng, point.lat])
         .setPopup(new Popup({ offset: 48 }).setDOMContent(detail))
@@ -221,6 +212,7 @@ export function RouteMapLayers({
         trigger.current?.focus();
       }
     }}>
+      <span hidden><CloudRain ref={weatherIcon} size={14} aria-hidden="true" /></span>
       <button ref={trigger} type="button" aria-expanded={open} aria-controls={open ? 'dispatch-map-layers' : undefined}
         onClick={() => setOpen((value) => !value)}
         className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-sm border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-700">

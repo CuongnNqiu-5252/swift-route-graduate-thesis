@@ -4,12 +4,13 @@ import { useLocale } from '@/i18n/provider';
 
 import { useAuth } from '@/application/contexts/auth-context';
 import { AccessDeniedNotice, PermissionGuard } from '@/components/auth/permission-guard';
-import DeliveryZoneSection from '@/components/settings/delivery-zone-section';
 import { CustomFieldSettings } from '@/components/settings/custom-field-settings';
+import DeliveryZoneSection from '@/components/settings/delivery-zone-section';
 import { TrackingEmailSection } from '@/components/settings/tracking-email-section';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
 import type { TenantSettings } from '@/domain/entities/tenant-settings.entity';
 import { tenantSettingsRepository } from '@/infrastructure/repositories/tenant-settings.repository';
 import * as Tabs from '@radix-ui/react-tabs';
@@ -97,13 +98,15 @@ export default function SettingsPage() {
     return <AccessDeniedNotice requiredPermission="tenant:settings:read" />;
   }
 
-  if (isLoading || !settings) {
+  if (!settings && isLoading) {
+    return <LoadingSkeleton label={t('Đang tải thông tin cấu hình...')} variant="form" className="max-w-6xl" />;
+  }
+
+  if (!settings) {
     return (
-      <div className="flex h-96 items-center justify-center">
-        <div className="flex flex-col items-center gap-2">
-          <div className="h-7 w-7 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-          <p className="text-sm text-gray-500">{t("Đang tải thông tin cấu hình...")}</p>
-        </div>
+      <div className="space-y-3">
+        <p role="alert" className="text-sm text-rose-700">{t('Không thể tải cấu hình doanh nghiệp')}</p>
+        <Button type="button" variant="outline" onClick={reloadSettings}>{t('Thử lại')}</Button>
       </div>
     );
   }
@@ -124,7 +127,7 @@ export default function SettingsPage() {
                 variant="outline"
                 size="sm"
                 onClick={reloadSettings}
-                disabled={isSaving}
+                disabled={isSaving || isLoading}
               >
                 <RotateCcw size={14} className="mr-1.5" />{" "}{t("Bỏ thay đổi")}
               </Button>
@@ -132,6 +135,7 @@ export default function SettingsPage() {
                 size="sm"
                 onClick={handleSave}
                 isLoading={isSaving}
+                disabled={isLoading}
                 className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
               >
                 <Save size={15} className="mr-1.5" />{" "}{t("Lưu cài đặt")}
@@ -162,7 +166,7 @@ export default function SettingsPage() {
             className="inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors data-[state=active]:bg-slate-900 data-[state=active]:text-white"
           >
             <MapPin size={15} />
-            {t("Vùng giao hàng")}
+            {t("Phạm vi giao hàng")}
           </Tabs.Trigger>
           {user?.tenantId && (
             <Tabs.Trigger value="tracking-email"
@@ -200,9 +204,6 @@ export default function SettingsPage() {
                     onChange={(e) => setMaxOrders(parseInt(e.target.value) || 1)}
                     className="font-medium tabular-nums"
                   />
-                  <p className="mt-1.5 px-1 text-xs text-slate-500">
-                    {t("đơn hàng / chuyến xe (Khuyến nghị 2 - 10)")}
-                  </p>
                 </div>
 
               </fieldset>

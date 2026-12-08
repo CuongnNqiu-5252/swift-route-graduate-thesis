@@ -1,4 +1,5 @@
 import type { OrderPriority } from '@/domain/entities/order.entity';
+import type { OrderImportIssue } from '@/application/order-import-csv';
 import api from '@/lib/api';
 
 export interface ImportAddress {
@@ -72,6 +73,7 @@ export const orderImportRepository = {
     });
     return {
       name: file.name,
+      file,
       rows: data.rows.map((row): ImportRow => ({
         line: row.line,
         externalOrderCode: row.external_order_code,
@@ -89,6 +91,16 @@ export const orderImportRepository = {
       })),
       errors: data.errors.map(importResult),
     };
+  },
+  async exportExcelErrors(file: File, issues: OrderImportIssue[]) {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('issues', new Blob([JSON.stringify(issues)], { type: 'application/json' }));
+    const { data } = await api.post<Blob>('/orders/import/file/errors', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      responseType: 'blob',
+    });
+    return data;
   },
   async submit(rows: ImportRow[]) {
     const response = await api.post<ImportResultPayload[]>('/orders/import', rows.map((row) => ({

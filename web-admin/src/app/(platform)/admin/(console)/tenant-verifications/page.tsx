@@ -94,9 +94,6 @@ export default function TenantVerificationsPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-slate-950">
             {t("Xét duyệt doanh nghiệp")}
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {t("Kiểm tra hồ sơ vận hành đã gửi, phê duyệt kích hoạt và quản lý trạng thái hoạt động doanh nghiệp.")}
-          </p>
         </div>
 
         <Button
@@ -125,7 +122,7 @@ export default function TenantVerificationsPage() {
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div
-          role="tablist"
+          role="group"
           aria-label={t("Lọc theo trạng thái hồ sơ")}
           className="flex flex-wrap items-center gap-1 rounded-sm border border-slate-200 bg-slate-50/70 p-1"
         >
@@ -134,9 +131,8 @@ export default function TenantVerificationsPage() {
             return (
               <button
                 key={option.value || 'all'}
-                role="tab"
                 type="button"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => changeStatusFilter(option.value)}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${active
                     ? 'border border-slate-200 bg-white text-slate-950'

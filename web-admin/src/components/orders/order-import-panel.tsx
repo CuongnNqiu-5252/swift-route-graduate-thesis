@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { AlertCircle, Cloud, Download, FileSpreadsheet, Loader2, Upload } from 'lucide-react';
 
-import { readOrderCsv } from '@/application/order-import-csv';
+import { selectOrderImportAddress } from '@/application/order-import-address';
+import { exportOrderCsvErrors, orderImportIssue, readOrderCsv } from '@/application/order-import-csv';
 import LocationMapPicker from '@/components/locations/location-map-picker';
 import { DriveCsvPicker } from '@/components/orders/drive-csv-picker';
 import { OrderImportReview, type ImportReviewRow } from '@/components/orders/order-import-review';
@@ -21,18 +22,19 @@ function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-const normalizeAddress = (address: string) => address.normalize('NFC').toLocaleLowerCase('vi')
-  .replace(/[,;]+/g, ' ').replace(/\s+/g, ' ').trim();
-
-async function locateExactAddress(address: string, signal?: AbortSignal) {
+async function locateAddress(address: string, allowSuggestion: boolean, signal?: AbortSignal) {
   const session = crypto.randomUUID();
   const candidates = await goongMapsClient.searchPlaces(address, undefined, session, signal);
-  // A suggestion that only matches part of the address needs an operator to confirm the point.
-  const exact = candidates.filter((candidate) =>
-    normalizeAddress(candidate.description) === normalizeAddress(address));
-  if (exact.length !== 1) return null;
-  const detail = await goongMapsClient.getPlaceDetail(exact[0].place_id, session, signal);
-  return detail && Math.abs(detail.lat) <= 90 && Math.abs(detail.lng) <= 180 ? detail : null;
+  const selection = selectOrderImportAddress(address, candidates, allowSuggestion);
+  if (!selection) return null;
+
+  const { candidate, isSuggestion } = selection;
+  const detail = await goongMapsClient.getPlaceDetail(candidate.place_id, session, signal);
+  if (!detail || !(Math.abs(detail.lat) <= 90 && Math.abs(detail.lng) <= 180)) return null;
+
+  const resolvedAddress = detail.address.trim() || candidate.description.trim();
+  if (isSuggestion && (!resolvedAddress || resolvedAddress.length > 500)) return null;
+  return { ...detail, address: resolvedAddress, isSuggestion };
 }
 
 function hasCoordinates(row: ImportRow) {
@@ -43,7 +45,7 @@ function hasCoordinates(row: ImportRow) {
 async function resolveAddress(row: ImportRow, signal: AbortSignal) {
   if (hasCoordinates(row) || row.deliveryAddress.length < 3 || row.deliveryAddress.length > 500) return null;
   try {
-    return await locateExactAddress(row.deliveryAddress, signal);
+    return await locateAddress(row.deliveryAddress, true, signal);
   } catch {
     return null;
   }
@@ -66,10 +68,12 @@ export function OrderImportPanel({
   const [localPreview, setPreview] = useState<PreparedFile | null>(null);
   const preview = prepared ?? localPreview;
   const [lookups, setLookups] = useState<{ source: PreparedFile; matches: Map<number, LocationMatch> }>();
+  const [dismissedSuggestions, setDismissedSuggestions] = useState<{ source: PreparedFile; lines: Set<number> }>();
   const [priorityOverrides, setPriorityOverrides] = useState<Record<number, OrderPriority>>({});
   const [submission, setSubmission] = useState<{ source: PreparedFile; rows: ImportReviewRow[] }>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [downloadingErrors, setDownloadingErrors] = useState(false);
   const [driveBusy, setDriveBusy] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -78,6 +82,7 @@ export function OrderImportPanel({
   const shouldResolve = Boolean(resolveCoordinates && preview?.rows.some((row) =>
     !hasCoordinates(row) && row.deliveryAddress.length >= 3 && row.deliveryAddress.length <= 500));
   const matches = shouldResolve && lookups?.source === preview ? lookups?.matches : undefined;
+  const dismissedLines = dismissedSuggestions?.source === preview ? dismissedSuggestions?.lines : undefined;
   const checking = shouldResolve && !matches;
   const blocked = stopOnCsvErrors && Boolean(preview?.errors.length);
   const results = submission?.source === preview ? submission?.rows : undefined;
@@ -101,6 +106,7 @@ export function OrderImportPanel({
 
   async function choose(file?: File) {
     setPreview(null);
+    setDismissedSuggestions(undefined);
     setPriorityOverrides({});
     setSubmission(undefined);
     setError('');
@@ -119,29 +125,73 @@ export function OrderImportPanel({
   function discard() {
     setPreview(null);
     setLookups(undefined);
+    setDismissedSuggestions(undefined);
     setPriorityOverrides({});
     setSubmission(undefined);
     setError('');
     onDiscard?.();
   }
 
+  function toggleSuggestion(line: number) {
+    if (!preview) return;
+    setDismissedSuggestions((previous) => {
+      const lines = new Set(previous?.source === preview ? previous.lines : []);
+      if (!lines.delete(line)) lines.add(line);
+      return { source: preview, lines };
+    });
+  }
+
   const reviewRows: ImportReviewRow[] = preview ? [
     ...preview.errors,
     ...preview.rows.map((row): ImportReviewRow => {
       const matched = matches?.get(row.line);
+      const selected = matched?.isSuggestion && dismissedLines?.has(row.line) ? undefined : matched;
       const priority = priorityOverrides[row.line] ?? row.priority ?? 'NORMAL';
       const rowWithPriority = { ...row, priority };
       return {
         line: row.line,
         externalOrderCode: row.externalOrderCode,
-        status: matched ? 'GEOCODED' : hasCoordinates(row) && row.deliveryAddress.trim()
+        status: selected ? (selected.isSuggestion ? 'SUGGESTED' : 'GEOCODED') : hasCoordinates(row) && row.deliveryAddress.trim()
           ? 'COORDINATES' : checking && row.deliveryAddress.length >= 3
             && row.deliveryAddress.length <= 500 && !hasCoordinates(row) ? 'CHECKING' : 'NEEDS_ADDRESS',
-        data: matched ? { ...rowWithPriority, deliveryLat: matched.lat, deliveryLng: matched.lng } : rowWithPriority,
-        matchedAddress: matched?.address,
+        data: selected ? { ...rowWithPriority, deliveryLat: selected.lat, deliveryLng: selected.lng } : rowWithPriority,
+        matchedAddress: matched?.isSuggestion ? undefined : matched?.address,
+        suggestedAddress: matched?.isSuggestion ? matched.address : undefined,
       };
     }),
   ].sort((a, b) => a.line - b.line) : [];
+
+  async function downloadErrors() {
+    if (!preview || downloadingErrors) return;
+    const issues = (results ?? reviewRows)
+      .filter((row) => row.status === 'INVALID')
+      .map((row) => {
+        const issue = orderImportIssue(row.line, row.message ?? '');
+        return { ...issue, message: t(issue.message || 'Kiểm tra giá trị của dòng này.') };
+      });
+    if (!issues.length) return;
+
+    setDownloadingErrors(true);
+    setError('');
+    try {
+      const isExcel = /\.xlsx$/i.test(preview.name);
+      const report = isExcel
+        ? await orderImportRepository.exportExcelErrors(preview.file, issues)
+        : await exportOrderCsvErrors(preview.file, issues);
+      const url = URL.createObjectURL(report);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${preview.name.replace(/\.[^.]+$/, '')}-dong-loi.${isExcel ? 'xlsx' : 'csv'}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (failure) {
+      setError(errorMessage(failure, 'Không thể tải dòng lỗi. Vui lòng thử lại.'));
+    } finally {
+      setDownloadingErrors(false);
+    }
+  }
 
   async function submit() {
     if (!preview?.rows.length || results || busy || driveBusy || blocked || checking) return;
@@ -149,7 +199,10 @@ export function OrderImportPanel({
     setError('');
     try {
       const byLine = new Map(reviewRows.map((row) => [row.line, row]));
-      const rows = reviewRows.flatMap((row) => row.data ? [row.data] : []);
+      const rows = reviewRows.flatMap(({ data, status, suggestedAddress }) => {
+        if (!data) return [];
+        return [status === 'SUGGESTED' && suggestedAddress ? { ...data, deliveryAddress: suggestedAddress } : data];
+      });
       const imported = await orderImportRepository.submit(rows);
       setSubmission({
         source: preview,
@@ -194,8 +247,8 @@ export function OrderImportPanel({
     if (busy || driveBusy) return;
     const file = event.dataTransfer.files?.[0];
     if (!file) return;
-    if (!/\.xlsx$/i.test(file.name)) {
-      setError('Vui lòng chọn file Excel định dạng .xlsx.');
+    if (!/\.(xlsx|csv)$/i.test(file.name)) {
+      setError('Vui lòng chọn file Excel (.xlsx) hoặc CSV.');
       return;
     }
     void choose(file);
@@ -206,7 +259,7 @@ export function OrderImportPanel({
       <div className={inModal ? 'flex flex-wrap items-center justify-end gap-2' : 'flex flex-wrap items-center justify-between gap-2'}>
         {!inModal && (
           <h2 id="order-import-heading" className="font-semibold text-slate-950">
-            {t('Nhập đơn từ Excel')}
+            {t('Nhập đơn từ Excel hoặc CSV')}
           </h2>
         )}
         <a
@@ -224,7 +277,7 @@ export function OrderImportPanel({
             ref={fileInputRef}
             id="order-import-file"
             type="file"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
             disabled={busy || driveBusy}
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
@@ -283,8 +336,8 @@ export function OrderImportPanel({
                   : busy
                     ? t('Đang đọc file vận đơn…')
                     : isDragging
-                      ? t('Thả file Excel vào đây')
-                      : t('Kéo thả file Excel vào đây')}
+                      ? t('Thả file Excel hoặc CSV vào đây')
+                      : t('Kéo thả file Excel hoặc CSV vào đây')}
               </p>
               <p className="mt-1 text-xs text-slate-500">
                 {t('hoặc chọn file từ máy tính hay Google Drive')}
@@ -302,7 +355,7 @@ export function OrderImportPanel({
                   className="h-10 w-full cursor-pointer rounded-md bg-[#17766c] text-white hover:bg-[#136159]"
                 >
                   <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {t('Chọn file Excel')}
+                  {t('Chọn file Excel hoặc CSV')}
                 </Button>
                 <DriveCsvPicker
                   disabled={busy || driveBusy}
@@ -356,9 +409,12 @@ export function OrderImportPanel({
         saved={Boolean(results)}
         checking={checking}
         saving={busy}
+        downloadingErrors={downloadingErrors}
         blocked={blocked}
         onSave={() => void submit()}
         onDiscard={discard}
+        onDownloadErrors={() => void downloadErrors()}
+        onToggleSuggestion={toggleSuggestion}
         onPriorityChange={(line, nextPriority) => {
           setPriorityOverrides((previous) => ({ ...previous, [line]: nextPriority }));
         }}
@@ -368,6 +424,7 @@ export function OrderImportPanel({
             rows: previous.rows.map((item) => item.line === row.line ? {
               ...item, status, data: address ? { ...row, ...address } : row,
               matchedAddress: address ? undefined : item.matchedAddress,
+              suggestedAddress: undefined,
             } : item),
           } : previous);
           onImported?.();
@@ -377,7 +434,15 @@ export function OrderImportPanel({
   );
 }
 
-export function OrderImportAddressQueue({ revision, onCompleted }: { revision: number; onCompleted: () => void }) {
+export type OpenPendingAddressEditor = (
+  row: PendingAddress, onSaved: (address: ImportAddress) => void, trigger: HTMLButtonElement,
+) => void;
+
+export function OrderImportAddressQueue({ revision, onCompleted, onEditAddress }: {
+  revision: number;
+  onCompleted: () => void;
+  onEditAddress?: OpenPendingAddressEditor;
+}) {
   const { t } = useLocale();
   const [cursor, setCursor] = useState(['']);
   const [page, setPage] = useState<{ key: string; rows: PendingAddress[]; error?: string }>();
@@ -415,7 +480,7 @@ export function OrderImportAddressQueue({ revision, onCompleted }: { revision: n
           {rows.map((row) => (
             <li key={row.externalOrderCode} className="py-3">
               <p className="break-all text-sm font-medium text-slate-900">{row.externalOrderCode}</p>
-              <PendingRowActions row={row} onResolved={onCompleted} />
+              <PendingRowActions row={row} onResolved={onCompleted} onEditAddress={onEditAddress} />
             </li>
           ))}
         </ul>
@@ -432,9 +497,10 @@ export function OrderImportAddressQueue({ revision, onCompleted }: { revision: n
   );
 }
 
-function PendingRowActions({ row, onResolved }: {
+function PendingRowActions({ row, onResolved, onEditAddress }: {
   row: PendingAddress;
   onResolved: (status: 'CREATED' | 'CANCELLED', address?: ImportAddress) => void;
+  onEditAddress?: OpenPendingAddressEditor;
 }) {
   const { t } = useLocale();
   const [mode, setMode] = useState<'edit' | 'cancel'>();
@@ -461,7 +527,10 @@ function PendingRowActions({ row, onResolved }: {
           {row.recipientName} · {row.deliveryAddress || t('Thiếu địa chỉ')}
         </p>
         {!mode && <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => setMode('edit')}>{t('Bổ sung địa chỉ')}</Button>
+          <Button size="sm" variant="outline" onClick={(event) => {
+            if (onEditAddress) onEditAddress(row, (address) => onResolved('CREATED', address), event.currentTarget);
+            else setMode('edit');
+          }}>{t('Bổ sung địa chỉ')}</Button>
           <Button size="sm" variant="outline" className="text-red-700" onClick={() => setMode('cancel')}>{t('Hủy dòng nhập')}</Button>
         </div>}
       </div>
@@ -502,7 +571,7 @@ function AddressEditor({ row, onClose, onSaved }: { row: PendingAddress; onClose
         await orderImportRepository.complete(row.externalOrderCode, resolved);
         onSaved(resolved);
       } catch (failure) {
-        setError(errorMessage(failure, 'Không thể tạo vận đơn. Kiểm tra địa chỉ và thử lại.'));
+        setError(errorMessage(failure, 'Không thể tạo vận đơn. Vui lòng thử lại.'));
       } finally {
         setSaving(false);
       }
@@ -525,7 +594,7 @@ function AddressEditor({ row, onClose, onSaved }: { row: PendingAddress; onClose
             setPoint(undefined);
             setError('');
             try {
-              const match = await locateExactAddress(address.trim());
+              const match = await locateAddress(address.trim(), false);
               if (match) setPoint({ lat: match.lat, lng: match.lng });
               else setError('Chưa xác định được điểm giao. Hãy chọn vị trí trên bản đồ.');
             } catch {

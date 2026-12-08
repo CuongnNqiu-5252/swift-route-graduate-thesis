@@ -8,9 +8,11 @@ import {
   MapPlanHighlight,
 } from '@/domain/entities/routing.entity';
 import { useLocale } from '@/i18n/provider';
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
 import dynamic from 'next/dynamic';
 import type { DispatchMapEditControls, MapStopTarget } from './dispatch-map-editing';
 import type { MapFocusRequest } from './dispatch-map-focus';
+import type { DeliveryPoint } from './delivery-address-editor';
 
 export interface RouteMapProps {
   depot: DispatchDepot | null;
@@ -29,25 +31,26 @@ export interface RouteMapProps {
   driver?: [number, number];
   driverName?: string;
   driverVehicle?: string;
+  driverVehicleType?: string;
+  driverAvatarPath?: string;
+  driverBearing?: number;
   trackingSignal?: TrackingSignal;
   editControls?: DispatchMapEditControls;
   dropTarget?: MapStopTarget | null;
   dropCandidatePlanIds?: ReadonlySet<string>;
   focusRequest?: MapFocusRequest | null;
+  deliveryPointPicker?: {
+    point?: DeliveryPoint;
+    picking: boolean;
+    onPick: (point: DeliveryPoint) => void;
+  };
 }
 
 const DynamicRouteMap = dynamic(() => import('./route-map-inner'), {
   ssr: false,
   loading: function MapLoading() {
     const { t } = useLocale();
-    return (
-      <div className="flex h-full w-full items-center justify-center bg-slate-50">
-        <div className="flex flex-col items-center gap-2">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
-          <p className="text-sm text-gray-500">{t("Đang tải bản đồ điều phối...")}</p>
-        </div>
-      </div>
-    );
+    return <LoadingSkeleton label={t('Đang tải bản đồ điều phối...')} variant="map" className="h-full w-full" />;
   },
 });
 

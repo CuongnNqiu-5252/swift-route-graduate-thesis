@@ -45,6 +45,7 @@ function mapDriver(rawInput: any): Driver {
     email: raw.email || undefined,
     vehicle_type: raw.vehicle_type || raw.vehicleType || '',
     vehicle_plate: raw.license_plate || raw.licensePlate || raw.vehicle_plate || '',
+    driver_type: raw.driver_type ?? raw.driverType,
     status: mapDriverStatus(raw.status, raw.is_available ?? raw.isAvailable),
     onboarding_status: raw.status || 'INACTIVE',
     is_available: Boolean(raw.is_available ?? raw.isAvailable),

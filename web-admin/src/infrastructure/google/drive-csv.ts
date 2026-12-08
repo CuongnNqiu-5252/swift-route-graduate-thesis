@@ -63,7 +63,7 @@ export async function exportSheetAsXlsx(selection: DriveCsvSelection, token: str
     throw new GoogleDriveAuthorizationError();
   }
   if (!response.ok || !response.body) {
-    throw new Error('Không thể xuất Google Sheets sang định dạng Excel (.xlsx).');
+    throw new Error('Không thể xuất Google Sheets sang Excel .xlsx.');
   }
   const bytes = await readBounded(response, 5 * 1024 * 1024, 'File Google Sheets vượt quá 5 MB.');
   const fileName = selection.name.replace(/\.xlsx$/i, '') + '.xlsx';

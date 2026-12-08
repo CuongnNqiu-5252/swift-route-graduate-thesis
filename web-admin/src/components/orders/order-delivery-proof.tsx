@@ -164,7 +164,7 @@ export function OrderDeliveryProof({
           {proof?.has_signature && (
             <SignatureImage key={proof.attempt_id} orderId={timeline.order_id} attemptId={proof.attempt_id} />
           )}
-          {photo && <ProofImage key={photo} src={photo} label={t('Ảnh bằng chứng giao hàng (POD)')} />}
+          {photo && <ProofImage key={photo} src={photo} label={t('Ảnh bằng chứng giao hàng')} />}
         </div>
       )}
       {!proof && !photo && <p className="text-sm text-slate-500">{t('Chưa có bằng chứng giao hàng')}</p>}

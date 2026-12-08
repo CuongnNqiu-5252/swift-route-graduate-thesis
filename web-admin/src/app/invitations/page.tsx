@@ -129,11 +129,11 @@ export default function InvitationPage() {
 
   const subheadingText = accepted
     ? isDriver
-      ? t('Tài khoản đã được liên kết với doanh nghiệp. Đăng nhập lại ứng dụng tài xế, hoàn thiện hồ sơ và gửi duyệt trước khi nhận đơn.')
-      : t('Tài khoản đã được liên kết với doanh nghiệp. Bạn có thể truy cập hệ thống quản trị để bắt đầu làm việc.')
+      ? t('Tài khoản đã liên kết. Mở ứng dụng tài xế để hoàn thiện hồ sơ.')
+      : t('Tài khoản đã liên kết. Bạn có thể vào trang quản trị.')
     : isDriver
-      ? t('Thiết lập tài khoản và xác nhận tham gia trên trình duyệt. Bạn có thể cài ứng dụng tài xế sau.')
-      : t('Thiết lập tài khoản và xác nhận tham gia vận hành cùng doanh nghiệp trên SwiftRoute.');
+      ? t('Xác nhận tham gia trên trình duyệt, sau đó cài ứng dụng tài xế.')
+      : t('Xác nhận tham gia vận hành cùng doanh nghiệp.');
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-slate-50 p-4">
@@ -149,10 +149,7 @@ export default function InvitationPage() {
           <div className="mt-6 space-y-4">
             <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4">
               <p className="text-sm font-semibold text-slate-900">
-                {t('Nhập mã kích hoạt lời mời (Token)')}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {t('Nếu bạn nhận được mã kích hoạt từ người quản trị, hãy dán mã vào đây để mở thông tin lời mời:')}
+                {t('Nhập mã lời mời')}
               </p>
               <form onSubmit={handleManualTokenSubmit} className="mt-3 space-y-3">
                 <Input
@@ -189,7 +186,7 @@ export default function InvitationPage() {
                   {invitation.role === 'DRIVER'
                     ? t('Tài xế')
                     : invitation.role === 'OPERATOR'
-                      ? t('Điều phối viên (OPERATOR)')
+                      ? t('Điều phối viên')
                       : t('Thành viên quản trị')}
                 </dd>
               </div>

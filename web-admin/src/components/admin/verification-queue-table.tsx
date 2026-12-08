@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
+
 import { useLocale } from '@/i18n/provider';
 
 import { Button } from '@/components/ui/button';
@@ -131,9 +133,7 @@ export function VerificationQueueTable({
 
   if (loading && items.length === 0) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-sm border border-slate-200 bg-white">
-        <p className="text-sm text-slate-500">{t("Đang tải danh sách hồ sơ xét duyệt…")}</p>
-      </div>
+      <LoadingSkeleton label={t('Đang tải danh sách hồ sơ xét duyệt…')} className="rounded-sm border border-slate-200 bg-white" />
     );
   }
 

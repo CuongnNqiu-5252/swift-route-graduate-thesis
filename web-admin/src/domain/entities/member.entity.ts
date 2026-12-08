@@ -16,6 +16,7 @@ export interface TenantMember {
   revoked_permissions: string[];
   effective_permissions: string[];
   permissions_version: number;
+  avatar_version?: string;
 }
 
 export interface PermissionCatalogItem {

@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
+
 import { useLocale } from '@/i18n/provider';
 
 import { useAuth } from '@/application/contexts/auth-context';
@@ -7,10 +9,13 @@ import { AccessDeniedNotice, PermissionGuard } from '@/components/auth/permissio
 import { MemberPermissionsModal } from '@/components/members/member-permissions-modal';
 import { extractApiErrorMessage } from '@/components/members/permission-utils';
 import { RoleTemplatesPanel } from '@/components/members/role-templates-panel';
+import { AccountAvatar } from '@/components/profile/account-avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
 import { CustomSelect } from '@/components/ui/select';
 import { StatusIndicator, type StatusTone } from '@/components/ui/status-indicator';
 import {
@@ -26,18 +31,17 @@ import {
   memberRepository,
 } from '@/infrastructure/repositories/member.repository';
 import {
-  CheckCircle2,
   Clock,
   Copy,
   Lock,
   Mail,
+  MoreHorizontal,
   RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
   Unlock,
   UserPlus,
   Users,
-  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -198,10 +202,8 @@ export default function MembersPage() {
     return true;
   };
 
-  const totalCatalogCount = catalog?.permissions.length ?? 29;
-
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6 sm:p-2 lg:p-6">
       {statusTarget && (
         <ConfirmationDialog
           title={statusTarget.status === 'ACTIVE' ? t('Khoá tài khoản') : t('Mở khoá tài khoản')}
@@ -219,9 +221,6 @@ export default function MembersPage() {
             <Users className="h-7 w-7 text-blue-600" />
             <h1 className="text-2xl font-bold tracking-tight text-gray-900">{t('Quản lý Nhân sự')}</h1>
           </div>
-          <p className="mt-1 text-sm text-gray-500">
-            {t('Xem danh sách nhân viên, tùy chỉnh vai trò, phân quyền từng thành viên và quản trị trạng thái tài khoản.')}
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <Button variant="outline" size="sm" onClick={() => void fetchData()} className="gap-2">
@@ -247,7 +246,7 @@ export default function MembersPage() {
             }`}
         >
           <Users className="h-4 w-4" />
-          {t('Thành viên (')}{members.length})
+          {t('Thành viên')} · {members.length}
         </button>
         <button
           onClick={() => setActiveTab('invitations')}
@@ -257,7 +256,7 @@ export default function MembersPage() {
             }`}
         >
           <Mail className="h-4 w-4" />
-          {t('Lời mời đang chờ (')}{invitations.filter((i) => i.status === 'PENDING').length})
+          {t('Lời mời đang chờ')} · {invitations.filter((i) => i.status === 'PENDING').length}
         </button>
         <button
           onClick={() => setActiveTab('role-templates')}
@@ -276,33 +275,38 @@ export default function MembersPage() {
         <Card className="overflow-hidden border-slate-200 shadow-none">
           <CardContent className="p-0">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-slate-600">
-                <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-medium text-slate-500">
+              <table className="w-full text-left text-sm text-slate-600" aria-label={t('Thành viên')}>
+                <thead className="border-b border-slate-200 text-xs font-medium text-slate-600">
                   <tr>
                     <th className="px-4 py-3 font-medium">{t('Nhân sự')}</th>
-                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Vai trò')}</th>
-                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Quyền hiệu lực')}</th>
-                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Trạng thái')}</th>
-                    <th className="px-4 py-3 font-medium whitespace-nowrap">{t('Ngày gia nhập')}</th>
-                    <th className="px-4 py-3 text-right font-medium whitespace-nowrap">{t('Thao tác')}</th>
+                    <th className="hidden px-4 py-3 font-medium whitespace-nowrap lg:table-cell">{t('Vai trò')}</th>
+                    <th className="hidden px-4 py-3 font-medium whitespace-nowrap lg:table-cell">{t('Trạng thái')}</th>
+                    <th className="hidden px-4 py-3 font-medium whitespace-nowrap lg:table-cell">{t('Ngày gia nhập')}</th>
+                    <th className="w-0 px-3 py-3 text-right font-medium"><span className="sr-only lg:not-sr-only lg:whitespace-nowrap">{t('Thao tác')}</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {isLoading ? (
+                  {isLoading && members.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-slate-400">
-                        {t('Đang tải danh sách nhân sự...')}
+                      <td colSpan={5}>
+                        <LoadingSkeleton label={t('Đang tải danh sách nhân sự...')} />
                       </td>
                     </tr>
                   ) : members.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-slate-400">
+                      <td colSpan={5} className="py-12 text-center text-slate-600">
                         {t('Chưa có nhân viên nào trong doanh nghiệp.')}
                       </td>
                     </tr>
                   ) : (
                     members.map((member) => {
                       const canManageThis = canModifyTargetMember(member);
+                      const isActive = member.status === 'ACTIVE';
+                      const displayName = member.full_name || t('Chưa đặt tên');
+                      const role = t(MEMBER_ROLE_LABEL[member.role] || member.role);
+                      const joined = member.created_at ? new Date(member.created_at).toLocaleDateString(intlLocale) : '—';
+                      const customized = member.granted_permissions.length > 0 || member.revoked_permissions.length > 0;
+                      const isDriverLogin = member.role === 'DRIVER' && /^driver\+.+@driver\.swiftroute\.internal$/i.test(member.email);
                       const statusTone: StatusTone =
                         member.status === 'ACTIVE'
                           ? 'success'
@@ -311,87 +315,48 @@ export default function MembersPage() {
                             : member.status === 'SUSPENDED'
                               ? 'danger'
                               : 'neutral';
+                      const status = <StatusIndicator tone={statusTone}>{t(MEMBER_STATUS_LABEL[member.status] || member.status)}</StatusIndicator>;
+                      const roleLabel = <><span>{role}</span>{customized && <span className="block text-xs text-slate-600">{t('Quyền tùy chỉnh')}</span>}</>;
                       return (
                         <tr key={member.membership_id} className="transition-colors hover:bg-slate-50/80">
                           <td className="px-4 py-3">
-                            <div>
-                              <div className="font-medium text-slate-900">
-                                {member.full_name || t('Chưa đặt tên')}
-                              </div>
-                              <div className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">
-                                <Mail className="h-3 w-3 shrink-0 text-slate-400" />
-                                <span>{member.email}</span>
+                            <div className="flex items-start gap-3 lg:items-center">
+                              <AccountAvatar key={member.avatar_version} name={member.full_name}
+                                path={member.avatar_version ? `/tenants/${member.tenant_id}/members/${member.membership_id}/avatar` : undefined} />
+                              <div className="min-w-0">
+                                <div className="font-semibold break-words text-slate-900">{displayName}</div>
+                                {member.email && !isDriverLogin && <div className="mt-0.5 break-all text-xs text-slate-600">{member.email}</div>}
+                                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs lg:hidden">
+                                  <span>{roleLabel}</span>{status}
+                                  {member.created_at && <time dateTime={member.created_at} className="text-slate-600">{joined}</time>}
+                                </div>
                               </div>
                             </div>
                           </td>
 
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-700">
-                            {t(MEMBER_ROLE_LABEL[member.role] || member.role)}
-                          </td>
+                          <td className="hidden px-4 py-3 text-slate-700 lg:table-cell">{roleLabel}</td>
+                          <td className="hidden px-4 py-3 lg:table-cell">{status}</td>
+                          <td className="hidden px-4 py-3 text-xs whitespace-nowrap tabular-nums text-slate-600 lg:table-cell">{joined}</td>
 
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <div className="flex items-center gap-1.5 text-xs tabular-nums text-slate-700">
-                              <span className="font-medium">
-                                {member.effective_permissions.length}/{totalCatalogCount} {t('quyền')}
-                              </span>
-                              {member.granted_permissions.length > 0 && (
-                                <span className="text-slate-500">
-                                  (+{member.granted_permissions.length})
-                                </span>
-                              )}
-                              {member.revoked_permissions.length > 0 && (
-                                <span className="text-slate-500">
-                                  (-{member.revoked_permissions.length})
-                                </span>
-                              )}
-                              <span className="font-mono text-[11px] text-slate-400">
-                                v{member.permissions_version}
-                              </span>
-                            </div>
-                          </td>
-
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <StatusIndicator tone={statusTone}>
-                              {t(MEMBER_STATUS_LABEL[member.status] || member.status)}
-                            </StatusIndicator>
-                          </td>
-
-                          <td className="px-4 py-3 whitespace-nowrap text-xs tabular-nums text-slate-500">
-                            {member.created_at ? new Date(member.created_at).toLocaleDateString(intlLocale) : '—'}
-                          </td>
-
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <td className="px-3 py-3 text-right align-top lg:align-middle">
                             {canManageThis && (
-                              <div className="inline-flex items-center justify-end gap-1">
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => setEditingMember(member)}
-                                  className="h-8 cursor-pointer gap-1.5 whitespace-nowrap border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                                >
-                                  <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500" />
-                                  {t('Phân quyền')}
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => setStatusTarget(member)}
-                                  className={`h-8 cursor-pointer gap-1.5 whitespace-nowrap px-2.5 text-xs font-medium ${member.status === 'ACTIVE'
-                                    ? 'text-slate-600 hover:bg-rose-50 hover:text-rose-700'
-                                    : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
-                                    }`}
-                                >
-                                  {member.status === 'ACTIVE' ? (
-                                    <>
-                                      <Lock className="h-3.5 w-3.5" /> {t('Khóa')}
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Unlock className="h-3.5 w-3.5" /> {t('Mở khóa')}
-                                    </>
-                                  )}
-                                </Button>
-                              </div>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button type="button" variant="ghost" size="sm" className="size-11 px-0 lg:size-9"
+                                    aria-label={`${t('Thao tác')} · ${displayName}`}>
+                                    <MoreHorizontal className="size-5" aria-hidden="true" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-48">
+                                  <DropdownMenuItem className="min-h-11" onSelect={() => setEditingMember(member)}>
+                                    <SlidersHorizontal className="size-4" aria-hidden="true" />{t('Chỉnh quyền')}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem className="min-h-11" onSelect={() => setStatusTarget(member)}>
+                                    {isActive ? <Lock className="size-4" aria-hidden="true" /> : <Unlock className="size-4" aria-hidden="true" />}
+                                    {t(isActive ? 'Khóa' : 'Mở khóa')}
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             )}
                           </td>
                         </tr>
@@ -421,10 +386,10 @@ export default function MembersPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {isLoading ? (
+                  {isLoading && invitations.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-12 text-center text-slate-400">
-                        {t('Đang tải danh sách lời mời...')}
+                      <td colSpan={5}>
+                        <LoadingSkeleton label={t('Đang tải danh sách lời mời...')} />
                       </td>
                     </tr>
                   ) : invitations.length === 0 ? (
@@ -493,57 +458,51 @@ export default function MembersPage() {
 
       {/* Invite Modal */}
       {isInviteModalOpen && canInviteMembers && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h2 className="text-lg font-bold text-gray-900">{t('Mời nhân viên vào doanh nghiệp')}</h2>
-              <button onClick={() => setIsInviteModalOpen(false)} className="text-gray-400 hover:text-gray-600">
-                <X className="h-5 w-5" />
-              </button>
+        <Modal
+          open
+          onOpenChange={setIsInviteModalOpen}
+          title={t('Mời nhân viên vào doanh nghiệp')}
+          className="max-w-md"
+          dismissOnPointerDownOutside={false}
+        >
+          <form onSubmit={handleInviteSubmit} className="space-y-4">
+            <Input
+              type="email"
+              label={t('Email nhân viên')}
+              leadingIcon={<Mail size={16} />}
+              required
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder="nhanvien@doanhnghiep.vn"
+            />
+
+            <div>
+              <label className="block text-xs font-medium text-gray-700">{t('Vai trò trong doanh nghiệp *')}</label>
+              <CustomSelect
+                aria-label={t('Vai trò trong doanh nghiệp *')}
+                value={inviteRole}
+                onValueChange={(next) => setInviteRole(next as TenantMembershipRole)}
+                className="mt-1"
+                options={[
+                  { value: 'OPERATOR', label: t('Nhân viên vận hành') },
+                  ...(actorIsOwner
+                    ? [{ value: 'TENANT_ADMIN', label: t('Quản trị viên chi nhánh') }]
+                    : []),
+                  { value: 'VIEWER', label: t('Người xem báo cáo') },
+                ]}
+              />
             </div>
 
-            <form onSubmit={handleInviteSubmit} className="mt-5 space-y-4">
-              <Input
-                type="email"
-                label={t('Email nhân viên')}
-                leadingIcon={<Mail size={16} />}
-                required
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="nhanvien@doanhnghiep.vn"
-              />
-
-              <div>
-                <label className="block text-xs font-medium text-gray-700">{t('Vai trò trong doanh nghiệp *')}</label>
-                <CustomSelect
-                  aria-label={t('Vai trò trong doanh nghiệp *')}
-                  value={inviteRole}
-                  onValueChange={(next) => setInviteRole(next as TenantMembershipRole)}
-                  className="mt-1"
-                  options={[
-                    { value: 'OPERATOR', label: t('Nhân viên vận hành (OPERATOR)') },
-                    ...(actorIsOwner
-                      ? [{ value: 'TENANT_ADMIN', label: t('Quản trị viên chi nhánh (TENANT_ADMIN)') }]
-                      : []),
-                    { value: 'VIEWER', label: t('Người xem báo cáo (VIEWER)') },
-                  ]}
-                />
-                <p className="mt-1 text-xs text-gray-500">
-                  {t('Nhân viên vận hành có quyền tạo đơn, quản lý điểm lấy hàng và theo dõi điều phối.')}
-                </p>
-              </div>
-
-              <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
-                <Button type="button" variant="outline" onClick={() => setIsInviteModalOpen(false)}>
-                  {t('Hủy')}
-                </Button>
-                <Button type="submit" disabled={isSubmitting} className="bg-blue-600 hover:bg-blue-700">
-                  {isSubmitting ? t('Đang tạo...') : t('Tạo lời mời')}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
+              <Button type="button" variant="outline" onClick={() => setIsInviteModalOpen(false)}>
+                {t('Hủy')}
+              </Button>
+              <Button type="submit" disabled={isSubmitting} className="bg-blue-600 hover:bg-blue-700">
+                {isSubmitting ? t('Đang tạo...') : t('Tạo lời mời')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {/* Member Permissions Modal */}
@@ -558,72 +517,70 @@ export default function MembersPage() {
 
       {/* Success Invite Token Display Modal */}
       {createdInviteLink && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl animate-in fade-in zoom-in-95">
-            <div className="flex items-center gap-3 text-emerald-600">
-              <CheckCircle2 className="h-6 w-6" />
-              <h2 className="text-lg font-bold text-gray-900">{t('Tạo lời mời thành công!')}</h2>
-            </div>
-            <p className="mt-2 text-sm text-gray-600">
-              {t('Đã tạo mã kích hoạt cho nhân viên')} <strong>{createdInviteLink.email}</strong>
-              {t('. Bạn có thể gửi đường dẫn sau để nhân viên truy cập và tham gia doanh nghiệp:')}
-            </p>
+        <Modal
+          open
+          onOpenChange={(open) => { if (!open) setCreatedInviteLink(null); }}
+          title={t('Tạo lời mời thành công!')}
+          dismissOnPointerDownOutside={false}
+        >
+          <p className="text-sm text-gray-600">
+            {t('Gửi đường dẫn bên dưới cho')} <strong>{createdInviteLink.email}</strong>:
+          </p>
 
-            <div className="mt-4 rounded-sm bg-gray-50 p-3 border border-gray-200">
-              <label className="block text-xs font-semibold text-gray-500 mb-1">
-                {t('Đường dẫn tham gia (gửi cho nhân viên):')}
-              </label>
-              <div className="flex items-center justify-between gap-2">
-                <code className="text-xs font-mono text-blue-700 break-all select-all">
-                  {typeof window !== 'undefined'
-                    ? `${window.location.origin}/invitations?token=${createdInviteLink.token}`
-                    : `/invitations?token=${createdInviteLink.token}`}
-                </code>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    copyToClipboard(
-                      typeof window !== 'undefined'
-                        ? `${window.location.origin}/invitations?token=${createdInviteLink.token}`
-                        : `/invitations?token=${createdInviteLink.token}`
-                    )
-                  }
-                  className="flex-shrink-0 gap-1"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  {t('Sao chép liên kết')}
-                </Button>
-              </div>
-            </div>
-
-            <div className="mt-3 rounded-sm bg-gray-50 p-3 border border-gray-200">
-              <label className="block text-xs font-semibold text-gray-500 mb-1">
-                {t('Mã kích hoạt (Token):')}
-              </label>
-              <div className="flex items-center justify-between gap-2">
-                <code className="text-xs font-mono text-slate-700 break-all select-all">
-                  {createdInviteLink.token}
-                </code>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => copyToClipboard(createdInviteLink.token)}
-                  className="flex-shrink-0 gap-1"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  {t('Sao chép mã')}
-                </Button>
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end">
-              <Button onClick={() => setCreatedInviteLink(null)} className="bg-blue-600 hover:bg-blue-700">
-                {t('Đã hoàn tất')}
+          <div className="mt-4 rounded-sm bg-gray-50 p-3 border border-gray-200">
+            <label className="block text-xs font-semibold text-gray-500 mb-1">
+              {t('Đường dẫn tham gia:')}
+            </label>
+            <div className="flex items-center justify-between gap-2">
+              <code className="text-xs font-mono text-blue-700 break-all select-all">
+                {typeof window !== 'undefined'
+                  ? `${window.location.origin}/invitations?token=${createdInviteLink.token}`
+                  : `/invitations?token=${createdInviteLink.token}`}
+              </code>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  copyToClipboard(
+                    typeof window !== 'undefined'
+                      ? `${window.location.origin}/invitations?token=${createdInviteLink.token}`
+                      : `/invitations?token=${createdInviteLink.token}`
+                  )
+                }
+                className="flex-shrink-0 gap-1"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {t('Sao chép liên kết')}
               </Button>
             </div>
           </div>
-        </div>
+
+          <div className="mt-3 rounded-sm bg-gray-50 p-3 border border-gray-200">
+            <label className="block text-xs font-semibold text-gray-500 mb-1">
+              {t('Mã kích hoạt:')}
+            </label>
+            <div className="flex items-center justify-between gap-2">
+              <code className="text-xs font-mono text-slate-700 break-all select-all">
+                {createdInviteLink.token}
+              </code>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => copyToClipboard(createdInviteLink.token)}
+                className="flex-shrink-0 gap-1"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {t('Sao chép mã')}
+              </Button>
+            </div>
+          </div>
+
+          <div className="mt-6 flex justify-end">
+            <Button onClick={() => setCreatedInviteLink(null)} className="bg-blue-600 hover:bg-blue-700">
+              {t('Đã hoàn tất')}
+            </Button>
+          </div>
+        </Modal>
       )}
     </div>
   );

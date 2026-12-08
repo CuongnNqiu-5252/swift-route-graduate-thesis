@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
+
 import { useLocale } from '@/i18n/provider';
 
 import { useAuth } from '@/application/contexts/auth-context';
@@ -10,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
 import { StatusIndicator } from '@/components/ui/status-indicator';
 import {
   PICKUP_LOCATION_STATUS_LABEL,
@@ -27,7 +30,6 @@ import {
   Star,
   Trash2,
   User,
-  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -116,11 +118,11 @@ export default function PickupLocationsPage() {
     }
 
     if (isNaN(latNum) || latNum < -90 || latNum > 90) {
-      toast.error(t("Vĩ độ (Latitude) phải nằm trong khoảng [-90, 90]"));
+      toast.error(t("Vĩ độ phải nằm trong khoảng -90 đến 90"));
       return;
     }
     if (isNaN(lngNum) || lngNum < -180 || lngNum > 180) {
-      toast.error(t("Kinh độ (Longitude) phải nằm trong khoảng [-180, 180]"));
+      toast.error(t("Kinh độ phải nằm trong khoảng -180 đến 180"));
       return;
     }
 
@@ -205,9 +207,6 @@ export default function PickupLocationsPage() {
             <MapPin className="h-7 w-7 text-blue-600" />
             <h1 className="text-2xl font-bold tracking-tight text-gray-900">{t("Điểm lấy hàng & Kho")}</h1>
           </div>
-          <p className="mt-1 text-sm text-gray-500">
-            {t("Khai báo và quản lý các địa điểm xuất phát đơn hàng (cửa hàng, chi nhánh, kho bãi) của doanh nghiệp.")}
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <Button variant="outline" size="sm" onClick={() => fetchLocations()} className="gap-2">
@@ -231,21 +230,21 @@ export default function PickupLocationsPage() {
             className={`rounded-sm px-3 py-1.5 text-sm font-medium transition-colors ${statusFilter === undefined ? 'bg-blue-100 text-blue-700' : 'text-gray-600 hover:bg-gray-100'
               }`}
           >
-            {t("Tất cả (")}{locations.length})
+            {t("Tất cả")} · {locations.length}
           </button>
           <button
             onClick={() => setStatusFilter('ACTIVE')}
             className={`rounded-sm px-3 py-1.5 text-sm font-medium transition-colors ${statusFilter === 'ACTIVE' ? 'bg-blue-100 text-blue-700' : 'text-gray-600 hover:bg-gray-100'
               }`}
           >
-            {t("Đang hoạt động (")}{locations.filter((l) => l.status === 'ACTIVE').length})
+            {t("Đang hoạt động")} · {locations.filter((l) => l.status === 'ACTIVE').length}
           </button>
           <button
             onClick={() => setStatusFilter('INACTIVE')}
             className={`rounded-sm px-3 py-1.5 text-sm font-medium transition-colors ${statusFilter === 'INACTIVE' ? 'bg-blue-100 text-blue-700' : 'text-gray-600 hover:bg-gray-100'
               }`}
           >
-            {t("Ngừng hoạt động (")}{locations.filter((l) => l.status === 'INACTIVE').length})
+            {t("Ngừng hoạt động")} · {locations.filter((l) => l.status === 'INACTIVE').length}
           </button>
         </div>
       </div>
@@ -255,7 +254,6 @@ export default function PickupLocationsPage() {
           <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
             <div>
               <h2 id="locations-map-title" className="font-semibold text-slate-950">{t("Bản đồ kho và điểm lấy hàng")}</h2>
-              <p className="mt-1 text-sm text-slate-500">{t("Theo dõi toàn bộ địa điểm xuất phát đơn hàng của doanh nghiệp trên cùng một bản đồ.")}</p>
             </div>
             <div className="flex items-center gap-4 text-xs font-medium text-slate-600">
               <span>{locations.filter((location) => location.status === 'ACTIVE').length}{" "}{t("đang hoạt động")}</span>
@@ -288,16 +286,16 @@ export default function PickupLocationsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {isLoading ? (
+                {isLoading && locations.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-slate-400">
-                      {t("Đang tải danh sách điểm lấy hàng...")}
+                    <td colSpan={5}>
+                      <LoadingSkeleton label={t('Đang tải danh sách điểm lấy hàng...')} />
                     </td>
                   </tr>
                 ) : locations.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-12 text-center text-slate-400">
-                      {t("Chưa có điểm lấy hàng nào. Bấm &quot;Thêm điểm lấy hàng&quot; để tạo điểm đầu tiên.")}
+                      {t("Chưa có điểm lấy hàng.")}
                     </td>
                   </tr>
                 ) : (
@@ -402,133 +400,125 @@ export default function PickupLocationsPage() {
 
       {/* Add / Edit Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h2 className="text-lg font-bold text-gray-900">
-                {editingLoc ? t("Chỉnh sửa điểm lấy hàng") : t("Thêm điểm lấy hàng mới")}
-              </h2>
-              <button onClick={closeModal} className="text-gray-400 hover:text-gray-600">
-                <X className="h-5 w-5" />
+        <Modal
+          open
+          onOpenChange={(open) => { if (!open) closeModal(); }}
+          title={editingLoc ? t("Chỉnh sửa điểm lấy hàng") : t("Thêm điểm lấy hàng mới")}
+          className="max-h-[92dvh] max-w-4xl"
+          dismissOnPointerDownOutside={false}
+        >
+          <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-[1fr_1.15fr]">
+            <div className="space-y-4">
+              <Input
+                type="text"
+                label={t("Tên điểm lấy hàng / kho")}
+                leadingIcon={<Building2 size={16} />}
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t("Ví dụ: Kho Tổng Cần Thơ, Chi nhánh Ninh Kiều")}
+              />
+
+              <Input
+                type="text"
+                label={t("Địa chỉ chi tiết")}
+                leadingIcon={<MapPin size={16} />}
+                required
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder={t("Ví dụ: 123 Đường 3/2, P. Xuân Khánh, Q. Ninh Kiều, Cần Thơ")}
+              />
+
+              <div className="overflow-hidden rounded-xl border border-slate-200">
+                <LocationMapPicker
+                  lat={Number(lat)}
+                  lng={Number(lng)}
+                  address={address}
+                  onResolvingChange={setResolvingAddress}
+                  onChange={(nextLat, nextLng, resolvedAddress) => {
+                    setLat(nextLat.toFixed(6));
+                    setLng(nextLng.toFixed(6));
+                    setLocationConfirmed(true);
+                    if (resolvedAddress) setAddress(resolvedAddress);
+                  }}
+                />
+              </div>
+
+              <button type="button" onClick={() => setShowCoordinates((value) => !value)} className="text-left text-xs font-semibold text-blue-700 underline underline-offset-4">
+                {showCoordinates ? t("Ẩn tọa độ nâng cao") : t("Hiện tọa độ nâng cao")}
               </button>
+
+              {showCoordinates && <div className="grid grid-cols-2 gap-3">
+                <Input
+                  type="number"
+                  label={t("Vĩ độ")}
+                  step="0.000001"
+                  required
+                  value={lat}
+                  onChange={(e) => setLat(e.target.value)}
+                  className="font-mono tabular-nums"
+                />
+                <Input
+                  type="number"
+                  label={t("Kinh độ")}
+                  step="0.000001"
+                  required
+                  value={lng}
+                  onChange={(e) => setLng(e.target.value)}
+                  className="font-mono tabular-nums"
+                />
+              </div>}
+
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  type="text"
+                  label={t("Người liên hệ")}
+                  leadingIcon={<User size={16} />}
+                  value={contactName}
+                  onChange={(e) => setContactName(e.target.value)}
+                  placeholder={t("Mặc định theo tên doanh nghiệp")}
+                />
+                <Input
+                  type="tel"
+                  label={t("Số điện thoại liên hệ")}
+                  leadingIcon={<Phone size={16} />}
+                  value={contactPhone}
+                  onChange={(e) => setContactPhone(e.target.value)}
+                  placeholder={t("Mặc định theo SĐT doanh nghiệp")}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-2">
+                <input
+                  type="checkbox"
+                  id="isDefaultCheckbox"
+                  checked={isDefault}
+                  onChange={(e) => setIsDefault(e.target.checked)}
+                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                />
+                <label htmlFor="isDefaultCheckbox" className="text-sm font-medium text-gray-700">
+                  {t("Đặt làm điểm lấy hàng mặc định của doanh nghiệp")}
+                </label>
+              </div>
+
             </div>
-
-            <form onSubmit={handleSubmit} className="mt-4 grid gap-6 lg:grid-cols-[1fr_1.15fr]">
-              <div className="space-y-4">
-                <Input
-                  type="text"
-                  label={t("Tên điểm lấy hàng / kho")}
-                  leadingIcon={<Building2 size={16} />}
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={t("Ví dụ: Kho Tổng Cần Thơ, Chi nhánh Ninh Kiều")}
-                />
-
-                <Input
-                  type="text"
-                  label={t("Địa chỉ chi tiết")}
-                  leadingIcon={<MapPin size={16} />}
-                  required
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder={t("Ví dụ: 123 Đường 3/2, P. Xuân Khánh, Q. Ninh Kiều, Cần Thơ")}
-                />
-
-                <div className="overflow-hidden rounded-xl border border-slate-200">
-                  <LocationMapPicker
-                    lat={Number(lat)}
-                    lng={Number(lng)}
-                    address={address}
-                    onResolvingChange={setResolvingAddress}
-                    onChange={(nextLat, nextLng, resolvedAddress) => {
-                      setLat(nextLat.toFixed(6));
-                      setLng(nextLng.toFixed(6));
-                      setLocationConfirmed(true);
-                      if (resolvedAddress) setAddress(resolvedAddress);
-                    }}
-                  />
-                </div>
-
-                <button type="button" onClick={() => setShowCoordinates((value) => !value)} className="text-left text-xs font-semibold text-blue-700 underline underline-offset-4">
-                  {showCoordinates ? t("Ẩn tọa độ nâng cao") : t("Hiện tọa độ nâng cao")}
-                </button>
-
-                {showCoordinates && <div className="grid grid-cols-2 gap-3">
-                  <Input
-                    type="number"
-                    label={t("Vĩ độ (Latitude)")}
-                    step="0.000001"
-                    required
-                    value={lat}
-                    onChange={(e) => setLat(e.target.value)}
-                    className="font-mono tabular-nums"
-                  />
-                  <Input
-                    type="number"
-                    label={t("Kinh độ (Longitude)")}
-                    step="0.000001"
-                    required
-                    value={lng}
-                    onChange={(e) => setLng(e.target.value)}
-                    className="font-mono tabular-nums"
-                  />
-                </div>}
-
-                <div className="grid grid-cols-2 gap-3">
-                  <Input
-                    type="text"
-                    label={t("Người liên hệ")}
-                    leadingIcon={<User size={16} />}
-                    value={contactName}
-                    onChange={(e) => setContactName(e.target.value)}
-                    placeholder={t("Mặc định theo tên doanh nghiệp")}
-                  />
-                  <Input
-                    type="tel"
-                    label={t("Số điện thoại liên hệ")}
-                    leadingIcon={<Phone size={16} />}
-                    value={contactPhone}
-                    onChange={(e) => setContactPhone(e.target.value)}
-                    placeholder={t("Mặc định theo SĐT doanh nghiệp")}
-                  />
-                </div>
-
-                <div className="flex items-center gap-2 pt-2">
-                  <input
-                    type="checkbox"
-                    id="isDefaultCheckbox"
-                    checked={isDefault}
-                    onChange={(e) => setIsDefault(e.target.checked)}
-                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                  />
-                  <label htmlFor="isDefaultCheckbox" className="text-sm font-medium text-gray-700">
-                    {t("Đặt làm điểm lấy hàng mặc định của doanh nghiệp")}
-                  </label>
-                </div>
-
+            <div className="space-y-4">
+              <p className="text-xs text-slate-500">{t("Đặt ghim đúng tọa độ để dẫn đường tài xế.")}</p>
+              <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
+                <Button type="button" variant="outline" onClick={closeModal}>
+                  {t("Hủy")}
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={isSubmitting || resolvingAddress || !locationConfirmed}
+                  className="bg-blue-600 hover:bg-blue-700"
+                >
+                  {isSubmitting ? t("Đang lưu...") : resolvingAddress ? t("Đang lấy địa chỉ...") : t("Lưu điểm lấy hàng")}
+                </Button>
               </div>
-              <div className="space-y-4">
-                <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-                  <p className="font-semibold text-slate-900">{t("Cách chọn vị trí")}</p>
-                  <p className="mt-1">{t("Điền địa chỉ để lưu thông tin hiển thị, sau đó đặt ghim chính xác trên bản đồ. Tài xế sẽ được dẫn tới chính tọa độ này.")}</p>
-                </div>
-                <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
-                  <Button type="button" variant="outline" onClick={closeModal}>
-                    {t("Hủy")}
-                  </Button>
-                  <Button
-                    type="submit"
-                    disabled={isSubmitting || resolvingAddress || !locationConfirmed}
-                    className="bg-blue-600 hover:bg-blue-700"
-                  >
-                    {isSubmitting ? t("Đang lưu...") : resolvingAddress ? t("Đang lấy địa chỉ...") : t("Lưu điểm lấy hàng")}
-                  </Button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   );

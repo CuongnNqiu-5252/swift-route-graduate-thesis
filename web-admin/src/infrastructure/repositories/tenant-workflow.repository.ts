@@ -1,5 +1,5 @@
 import api from '@/lib/api';
-export interface Membership { tenant_id: string; role: string; status: string }
+export interface Membership { tenant_id: string; role: string; status: string; business_name?: string | null }
 export interface Verification { request_id: string; tenant_id: string; status: string; reason?: string; version: number; snapshot?: string; submitted_at?: string; reviewed_at?: string; reviewer_id?: string; business_name?: string }
 export interface ProvisioningState { tenant_id: string; status: 'PROVISIONING' | 'READY' | 'RETRY_REQUIRED'; attempts: number; updated_at: string; next_action: string }
 export interface CreateOrganizationResult { tenant_id: string; workspace_status: ProvisioningState['status']; next_action: string }

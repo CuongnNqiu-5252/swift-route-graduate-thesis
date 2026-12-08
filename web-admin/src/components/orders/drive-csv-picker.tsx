@@ -135,7 +135,7 @@ export function DriveCsvPicker({
             }
             if (action !== picker.Action.PICKED) return;
             const selection = docs?.[0];
-            if (!selection?.id || !selection.name) return finish('Hãy chọn file Excel (.xlsx), CSV hoặc Google Sheets trên Drive.');
+            if (!selection?.id || !selection.name) return finish('Chọn file Excel .xlsx, CSV hoặc Google Sheets.');
             try {
               if (selection.mimeType === GOOGLE_SHEET_MIME) {
                 const tabs = await listSheetTabs(selection, token, AbortSignal.any([run.signal, AbortSignal.timeout(20000)]));

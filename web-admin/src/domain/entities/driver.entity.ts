@@ -16,6 +16,7 @@ export interface Driver {
   email?: string;
   vehicle_type: string;
   vehicle_plate: string;
+  driver_type?: string;
   status: DriverStatus;
   onboarding_status: 'INACTIVE' | 'PENDING_APPROVAL' | 'ACTIVE' | 'SUSPENDED';
   is_available: boolean;

@@ -673,8 +673,8 @@ export default function DeliveryZoneMapEditorInner({
             {geoError ||
               mapError ||
               (interactionMode === 'test'
-                ? t("Nhấp lên một vị trí bất kỳ trên bản đồ để kiểm tra đơn có được phép giao tới hay không.")
-                : t("Kéo ghim xanh để đổi tâm vùng hoặc kéo điểm trắng trên viền tròn để thay đổi bán kính."))}
+                ? t("Nhấp trên bản đồ để kiểm tra điểm giao.")
+                : t("Kéo ghim đổi tâm, kéo viền tròn đổi bán kính."))}
           </span>
           {testCoords && checkResult && interactionMode === 'test' && (
             <span

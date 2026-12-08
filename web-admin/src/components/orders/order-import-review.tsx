@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, Check, CircleAlert, ClipboardList, MapPin, Search } from 'lucide-react';
+import { AlertCircle, Check, CircleAlert, ClipboardList, Download, MapPin, Search } from 'lucide-react';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { CustomSelect } from '@/components/ui/select';
@@ -8,7 +8,7 @@ import { ORDER_PRIORITY_BADGE, ORDER_PRIORITY_LABEL, type OrderPriority } from '
 import { useLocale } from '@/i18n/provider';
 import type { ImportResult, ImportRow } from '@/infrastructure/repositories/order-import.repository';
 
-type ReviewStatus = ImportResult['status'] | 'COORDINATES' | 'GEOCODED' | 'CHECKING';
+type ReviewStatus = ImportResult['status'] | 'COORDINATES' | 'GEOCODED' | 'SUGGESTED' | 'CHECKING';
 
 export interface ImportReviewRow {
   line: number;
@@ -16,12 +16,14 @@ export interface ImportReviewRow {
   status: ReviewStatus;
   data?: ImportRow;
   matchedAddress?: string;
+  suggestedAddress?: string;
   message?: string;
 }
 
 const statusStyle = {
   COORDINATES: 'text-slate-700',
   GEOCODED: 'text-emerald-800',
+  SUGGESTED: 'text-amber-800',
   CHECKING: 'text-slate-600',
   CREATED: 'text-emerald-800',
   NEEDS_ADDRESS: 'text-amber-800',
@@ -31,22 +33,27 @@ const statusStyle = {
 };
 
 const statusIcon = {
-  COORDINATES: MapPin, GEOCODED: Check, CHECKING: MapPin, CREATED: Check,
+  COORDINATES: MapPin, GEOCODED: Check, SUGGESTED: MapPin, CHECKING: MapPin, CREATED: Check,
   NEEDS_ADDRESS: CircleAlert, DUPLICATE: CircleAlert, INVALID: AlertCircle, CANCELLED: CircleAlert,
 };
 
 export function OrderImportReview({
-  fileName, rows, saved, checking, saving, blocked, onSave, onDiscard, onPriorityChange, renderPending,
+  fileName, rows, saved, checking, saving, downloadingErrors, blocked, onSave, onDiscard, onDownloadErrors,
+  onPriorityChange, onToggleSuggestion,
+  renderPending,
 }: {
   fileName: string;
   rows: ImportReviewRow[];
   saved: boolean;
   checking: boolean;
   saving: boolean;
+  downloadingErrors: boolean;
   blocked: boolean;
   onSave: () => void;
   onDiscard: () => void;
+  onDownloadErrors: () => void;
   onPriorityChange?: (line: number, priority: OrderPriority) => void;
+  onToggleSuggestion?: (line: number) => void;
   renderPending: (row: ImportRow) => ReactNode;
 }) {
   const { t, intlLocale } = useLocale();
@@ -56,11 +63,12 @@ export function OrderImportReview({
   const labels: Record<ReviewStatus, string> = {
     COORDINATES: t('Tọa độ trong file'),
     GEOCODED: t('Đã khớp địa chỉ'),
+    SUGGESTED: t('Gợi ý từ Goong'),
     CHECKING: t('Đang kiểm tra địa chỉ'),
     CREATED: t('Đã tạo'),
     NEEDS_ADDRESS: t('Cần bổ sung địa chỉ'),
     DUPLICATE: t('Trùng mã nguồn'),
-    INVALID: t('Có lỗi'),
+    INVALID: t('Dữ liệu không hợp lệ'),
     CANCELLED: t('Đã hủy'),
   };
   const counts = rows.reduce<Partial<Record<ReviewStatus, number>>>((acc, row) => {
@@ -70,20 +78,23 @@ export function OrderImportReview({
   const activeFilter = filter !== 'ALL' && counts[filter] ? filter : 'ALL';
   const search = query.trim().toLocaleLowerCase(intlLocale);
   const visible = rows.filter((row) => (activeFilter === 'ALL' || row.status === activeFilter)
-    && (!search || [row.externalOrderCode, row.data?.recipientName, row.data?.deliveryAddress, row.matchedAddress]
+    && (!search || [row.externalOrderCode, row.data?.recipientName, row.data?.deliveryAddress, row.matchedAddress, row.suggestedAddress]
       .some((value) => value?.toLocaleLowerCase(intlLocale).includes(search))));
-  const saveCount = rows.length - (counts.INVALID ?? 0);
+  const invalidCount = counts.INVALID ?? 0;
+  const saveCount = rows.length - invalidCount;
   const headings = [t('Dòng / Mã đơn'), t('Người nhận'), t('Địa chỉ giao hàng'), t('Tọa độ'), t('Trạng thái')];
   const columns: Record<string, string> = {
     externalOrderCode: t('Mã đơn nguồn'),
     recipientName: t('Người nhận'),
     recipientPhone: t('Số điện thoại'),
+    deliveryAddress: t('Địa chỉ giao hàng'),
     weightKg: t('Khối lượng'),
-    serviceDurationMinutes: t('Thời gian dừng (phút)'),
+    serviceDurationMinutes: t('Thời gian dừng, phút'),
     deliveryLat: t('Vĩ độ'),
     deliveryLng: t('Kinh độ'),
     timeWindowStart: t('Giờ hẹn bắt đầu'),
     timeWindowEnd: t('Giờ hẹn kết thúc'),
+    notes: t('Ghi chú'),
     priority: t('Mức độ ưu tiên'),
   };
   const dateTime = new Intl.DateTimeFormat(intlLocale, {
@@ -123,6 +134,9 @@ export function OrderImportReview({
           </label>
         </div>
         {checking && <p role="status" className="text-sm text-slate-600">{t('Đang dò tọa độ cho các dòng chưa có điểm giao…')}</p>}
+        {!saved && Boolean(counts.SUGGESTED) && <p className="text-sm text-slate-600">
+          {t('Kiểm tra các địa chỉ Goong gợi ý trước khi lưu.')}
+        </p>}
         {!saved && !checking && !blocked && Boolean(counts.NEEDS_ADDRESS) && <p className="text-sm text-slate-600">
           {t('Dòng cần bổ sung địa chỉ sẽ vào hàng đợi sau khi lưu.')}
         </p>}
@@ -144,6 +158,17 @@ export function OrderImportReview({
               const { data } = row;
               const Icon = statusIcon[row.status];
               const pending = saved && row.status === 'NEEDS_ADDRESS' ? data : undefined;
+              let message = row.message ?? '';
+              if (!message && row.status === 'NEEDS_ADDRESS') {
+                if (row.suggestedAddress) message = 'Đã bỏ gợi ý Goong.';
+                else if (data?.deliveryAddress.trim()) message = 'Chưa xác định được tọa độ điểm giao.';
+                else message = 'Cột deliveryAddress đang để trống.';
+              }
+              const suggestionAction = row.status === 'SUGGESTED' ? t('Bỏ gợi ý') : t('Dùng lại gợi ý');
+              const separator = message.indexOf(': ');
+              const field = separator === -1 ? message : message.slice(0, separator);
+              const column = Object.hasOwn(columns, field) ? columns[field] : undefined;
+              const reason = column && separator !== -1 ? message.slice(separator + 2) : message;
               const start = Date.parse(data?.timeWindowStart ?? '');
               const end = Date.parse(data?.timeWindowEnd ?? '');
               const appointment = Number.isFinite(start) && Number.isFinite(end) && start <= end
@@ -189,6 +214,12 @@ export function OrderImportReview({
                     <td className="break-words px-3 py-3 text-slate-800">
                       {data?.deliveryAddress || '—'}
                       {row.matchedAddress && <p className="mt-1 text-xs text-emerald-800">{t('Địa chỉ trên bản đồ')}: {row.matchedAddress}</p>}
+                      {row.suggestedAddress && (!saved || row.status === 'CREATED') && (
+                        <p className="mt-1 text-xs text-slate-600">
+                          <span className="block font-medium">{t('Địa chỉ Goong gợi ý')}</span>
+                          {row.suggestedAddress}
+                        </p>
+                      )}
                     </td>
                     <td className="px-3 py-3 text-right text-xs tabular-nums text-slate-700">
                       {data?.deliveryLat != null && data.deliveryLng != null ? <>{data.deliveryLat.toFixed(6)}<br />{data.deliveryLng.toFixed(6)}</> : '—'}
@@ -197,9 +228,19 @@ export function OrderImportReview({
                       <span className={`flex items-start gap-1.5 font-medium ${statusStyle[row.status]}`}>
                         <Icon size={15} aria-hidden="true" className="mt-0.5 shrink-0" />{labels[row.status]}
                       </span>
-                      {row.message && <p className="mt-1 text-xs text-slate-600">
-                        {Object.hasOwn(columns, row.message) ? `${t('Kiểm tra cột')}: ${columns[row.message]}` : t(row.message)}
-                      </p>}
+                      {message && (
+                        <div className="mt-1 space-y-0.5 text-xs text-slate-600">
+                          {column && <p className="font-semibold">{column} ({field})</p>}
+                          {(!column || separator !== -1) && <p>{t(reason)}</p>}
+                        </div>
+                      )}
+                      {!saved && row.suggestedAddress && onToggleSuggestion && (
+                        <Button type="button" size="sm" variant="outline" className="mt-1.5" disabled={saving}
+                          aria-label={`${suggestionAction} ${row.externalOrderCode || row.line}`}
+                          onClick={() => onToggleSuggestion(row.line)}>
+                          {suggestionAction}
+                        </Button>
+                      )}
                       {pending && <button type="button" onClick={() => setExpanded(expanded === row.line ? undefined : row.line)}
                         aria-expanded={expanded === row.line} className="mt-1 min-h-8 rounded text-xs font-semibold text-blue-700 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-blue-600">
                         {expanded === row.line ? t('Ẩn thao tác') : t('Xử lý địa chỉ')}
@@ -217,6 +258,12 @@ export function OrderImportReview({
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
         <p className="text-xs text-slate-600" role="status">{visible.length}/{rows.length} {t('dòng đang hiển thị')}</p>
         <div className="flex flex-wrap gap-2">
+          {invalidCount > 0 && (
+            <Button size="sm" variant="outline" isLoading={downloadingErrors} disabled={saving} onClick={onDownloadErrors}>
+              {!downloadingErrors && <Download size={15} aria-hidden="true" />}
+              {t('Tải dòng lỗi')} ({invalidCount})
+            </Button>
+          )}
           <Button size="sm" variant="outline" disabled={saving} onClick={onDiscard}>
             {saved ? t('Đóng') : t('Bỏ lần nhập')}
           </Button>

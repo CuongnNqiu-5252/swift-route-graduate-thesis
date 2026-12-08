@@ -1,12 +1,14 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, GripVertical, Plus } from 'lucide-react';
-import { toast } from 'sonner';
+import { CustomFieldRenderer } from '@/components/orders/custom-field-renderer';
 import { Button } from '@/components/ui/button';
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
 import { Modal } from '@/components/ui/modal';
 import { CustomSelect } from '@/components/ui/select';
-import { CustomFieldRenderer } from '@/components/orders/custom-field-renderer';
 import { fieldOptions, type CustomField, type CustomFieldDraft, type CustomFieldMetadata } from '@/domain/entities/custom-field.entity';
 import { customFieldRepository } from '@/infrastructure/repositories/custom-field.repository';
+import { ApiError } from '@/lib/api';
+import { ArrowDown, ArrowUp, GripVertical, Plus } from 'lucide-react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import { toast } from 'sonner';
 
 const input = 'min-h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-offset-2';
 const typeLabels = {
@@ -25,7 +27,7 @@ const configLabels: Record<string, string> = {
   trueLabel: 'Nhãn Có', falseLabel: 'Nhãn Không', minSelections: 'Số lựa chọn tối thiểu', maxSelections: 'Số lựa chọn tối đa',
   minDate: 'Ngày sớm nhất', maxDate: 'Ngày muộn nhất', minTime: 'Giờ sớm nhất', maxTime: 'Giờ muộn nhất',
   minDateTime: 'Thời điểm sớm nhất', maxDateTime: 'Thời điểm muộn nhất', minImages: 'Số ảnh tối thiểu',
-  maxImages: 'Số ảnh tối đa', maxFileSizeMb: 'Dung lượng tối đa mỗi ảnh (MB)',
+  maxImages: 'Số ảnh tối đa', maxFileSizeMb: 'Dung lượng tối đa mỗi ảnh, MB',
 };
 
 const imageLimits: Record<string, { min: number; max: number }> = {
@@ -119,9 +121,6 @@ function FieldEditor({ field, metadata, close, onSaved }: {
         <label className="flex min-h-10 items-center gap-2 text-sm">
           <input type="checkbox" checked={draft.required} onChange={(event) => change({ required: event.target.checked })} /> Bắt buộc
         </label>
-        <label className="flex min-h-10 items-center gap-2 text-sm">
-          <input type="checkbox" checked={draft.active} onChange={(event) => change({ active: event.target.checked })} /> Đang hoạt động
-        </label>
       </div>
       {(type?.validation.length || type?.display.length) ? <section className="space-y-3 border-t border-slate-200 pt-4">
         <h3 className="text-sm font-semibold">Cấu hình giá trị</h3>
@@ -185,7 +184,7 @@ function FieldEditor({ field, metadata, close, onSaved }: {
       </section>}
       {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
       <div className="flex gap-2">
-        <Button type="submit" isLoading={busy}>Lưu trường</Button>
+        <Button type="submit" isLoading={busy}>Lưu</Button>
         <Button type="button" variant="outline" onClick={close} disabled={busy}>Hủy</Button>
       </div>
     </form>
@@ -226,14 +225,31 @@ export function CustomFieldSettings({ canEdit }: { canEdit: boolean }) {
     }
   }
 
+  async function toggleActive(field: CustomField) {
+    if (busy || editing || !data) return;
+    setBusy(true);
+    try {
+      const saved = await customFieldRepository.save({ ...definition(field), active: !field.active }, field.id);
+      setData({ ...data, fields: data.fields.map((item) => item.id === saved.id ? saved : item) });
+    } catch (problem) {
+      toast.error(problem instanceof Error ? problem.message : 'Không đổi được trạng thái trường tùy chỉnh.');
+      if (problem instanceof ApiError && problem.status === 409) {
+        setData(undefined);
+        setAttempt((value) => value + 1);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (error) return <div className="space-y-2"><p role="alert">{error}</p><Button type="button" variant="outline"
     onClick={() => { setError(''); setAttempt((value) => value + 1); }}>Thử lại</Button></div>;
-  if (!data) return <p role="status" className="text-sm text-slate-600">Đang tải trường tùy chỉnh…</p>;
+  if (!data) return <LoadingSkeleton label="Đang tải trường tùy chỉnh…" className="max-w-4xl rounded-md border border-slate-200 bg-white p-4" />;
 
   return <section className="max-w-4xl space-y-4 rounded-md border border-slate-200 bg-white p-4 sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-base font-semibold">Trường tùy chỉnh vận đơn</h2>
-      {canEdit && <Button type="button" onClick={() => setEditing('new')}><Plus size={16} /> Thêm trường</Button>}
+      {canEdit && <Button type="button" disabled={busy} onClick={() => setEditing('new')}><Plus size={16} /> Thêm trường</Button>}
     </div>
     {data.fields.length === 0 && <p className="text-sm text-slate-600">Doanh nghiệp chưa cấu hình trường tùy chỉnh.</p>}
     <ul className="divide-y divide-slate-200">
@@ -248,10 +264,17 @@ export function CustomFieldSettings({ canEdit }: { canEdit: boolean }) {
           <p className="text-sm font-medium">{field.label}</p>
           <p className="text-xs text-slate-600">{typeLabels[field.field_type]} · {field.active ? 'Đang hoạt động' : 'Đã tắt'}{field.required ? ' · Bắt buộc' : ''}</p>
         </div>
-        {canEdit && <div className="flex gap-1">
+        {canEdit && <div className="ml-auto flex items-center gap-1">
           <Button type="button" size="sm" variant="outline" aria-label={'Đưa lên ' + field.label} disabled={busy || index === 0} onClick={() => move(field.id, index - 1)}><ArrowUp size={15} /></Button>
           <Button type="button" size="sm" variant="outline" aria-label={'Đưa xuống ' + field.label} disabled={busy || index === data.fields.length - 1} onClick={() => move(field.id, index + 1)}><ArrowDown size={15} /></Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => setEditing(field)}>Sửa</Button>
+          <button type="button" role="switch" aria-checked={field.active} aria-disabled={busy}
+            aria-label={'Trạng thái hoạt động của ' + field.label} onClick={() => void toggleActive(field)}
+            className="group inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 aria-disabled:cursor-wait aria-disabled:opacity-60">
+            <span aria-hidden="true" className="relative h-5 w-9 rounded-full bg-slate-500 motion-safe:transition-colors group-hover:bg-slate-600 group-aria-checked:bg-teal-700 group-aria-checked:group-hover:bg-teal-800">
+              <span className="absolute left-0.5 top-0.5 size-4 rounded-full bg-white motion-safe:transition-transform group-aria-checked:translate-x-4" />
+            </span>
+          </button>
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setEditing(field)}>Sửa</Button>
         </div>}
       </li>)}
     </ul>

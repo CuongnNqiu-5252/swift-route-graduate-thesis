@@ -11,6 +11,7 @@ import { Navbar } from '@/components/layout/navbar';
 import { isSystemAdmin, portalHome } from '@/lib/portal-access';
 import { SetupProgress } from '@/components/layout/setup-progress';
 import { isSettingsPath, SettingsNavigation } from '@/components/layout/settings-navigation';
+import { WorkspaceSkeleton } from '@/components/ui/loading-skeleton';
 
 export default function DashboardLayout({
   children,
@@ -35,14 +36,7 @@ export default function DashboardLayout({
   }, [isLoading, token, user, router, pathname]);
 
   if (isLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-gray-50">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
-          <p className="text-sm font-medium text-gray-500">{t("Đang khởi tạo phiên làm việc...")}</p>
-        </div>
-      </div>
-    );
+    return <WorkspaceSkeleton label={t('Đang khởi tạo phiên làm việc...')} />;
   }
 
   if (token && !user && !isLoading) {

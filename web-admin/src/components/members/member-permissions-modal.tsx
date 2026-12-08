@@ -13,7 +13,8 @@ import {
 } from '@/domain/entities/member.entity';
 import { useLocale } from '@/i18n/provider';
 import { memberRepository } from '@/infrastructure/repositories/member.repository';
-import { Check, Lock, RotateCcw, Shield, Sparkles, X } from 'lucide-react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { Lock, RotateCcw, Shield, Sparkles, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -124,7 +125,7 @@ export function MemberPermissionsModal({
         },
         tenantId
       );
-      toast.success(t('Đã cập nhật vai trò và phân quyền thành viên. Hệ thống đang đồng bộ tức thì.'));
+      toast.success(t('Đã cập nhật phân quyền thành viên.'));
       await onSaved();
       onClose();
     } catch (err) {
@@ -137,197 +138,185 @@ export function MemberPermissionsModal({
   const totalCatalog = catalog?.permissions.length ?? selectedEffective.size;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('Phân quyền thành viên')}
-        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
-      >
-        <div className="flex items-start justify-between border-b border-slate-200 px-6 py-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <Shield className="h-5 w-5 text-blue-600" />
-              <h2 className="text-lg font-bold text-slate-900">
-                {t('Phân quyền chi tiết thành viên')}
-              </h2>
-            </div>
-            <p className="mt-1 text-sm text-slate-500">
-              <span className="font-medium text-slate-800">{member.full_name || member.email}</span>
-              {' · '}
-              <span>{member.email}</span>
-              {' · '}
-              <span className="font-mono text-xs text-slate-500">
-                v{member.permissions_version}
-              </span>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('Đóng')}
-            className="rounded-sm p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-          {/* Role selector + summary strip */}
-          <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
+    <Dialog.Root open onOpenChange={(open) => { if (!open && !isSaving) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px]" />
+        <Dialog.Content
+          onPointerDownOutside={(event) => event.preventDefault()}
+          className="fixed left-1/2 top-1/2 z-50 flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+        >
+          <div className="flex items-start justify-between border-b border-slate-200 px-6 py-4">
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                {t('Vai trò trong doanh nghiệp')}
-              </label>
-              <CustomSelect
-                aria-label={t('Vai trò trong doanh nghiệp')}
-                value={selectedRole}
-                onValueChange={(next) => handleRoleChange(next as TenantMembershipRole)}
-                className="mt-1.5"
-                options={ASSIGNABLE_ROLES.map((roleOpt) => ({
-                  value: roleOpt,
-                  label: `${t(MEMBER_ROLE_LABEL[roleOpt])} (${roleOpt})`,
-                  disabled: !canAssignRole(roleOpt),
-                }))}
-              />
-              <p className="mt-1 text-xs text-slate-500">
-                {t('Đổi vai trò sẽ nạp lại bộ quyền mẫu của vai trò mới để bạn tinh chỉnh thêm.')}
-              </p>
-            </div>
-
-            <div className="flex flex-col justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="rounded-full bg-slate-900 px-2.5 py-1 font-semibold text-white">
-                  {selectedEffective.size}/{totalCatalog} {t('quyền hiệu lực')}
-                </span>
-                {grantedList.length > 0 && (
-                  <span className="rounded-full bg-emerald-100 px-2.5 py-1 font-medium text-emerald-800">
-                    +{grantedList.length} {t('cấp thêm')}
-                  </span>
-                )}
-                {revokedList.length > 0 && (
-                  <span className="rounded-full bg-rose-100 px-2.5 py-1 font-medium text-rose-800">
-                    -{revokedList.length} {t('thu hồi')}
-                  </span>
-                )}
+              <div className="flex items-center gap-2">
+                <Shield className="h-5 w-5 text-blue-600" />
+                <Dialog.Title className="text-lg font-bold text-slate-900">
+                  {t('Phân quyền chi tiết thành viên')}
+                </Dialog.Title>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-slate-500">
-                  {t('Lưu thay đổi sẽ tự động đồng bộ xuống mọi dịch vụ.')}
+              <Dialog.Description className="mt-1 text-sm text-slate-500">
+                <span className="font-medium text-slate-800">{member.full_name || member.email}</span>
+                {' · '}
+                <span>{member.email}</span>
+                {' · '}
+                <span className="font-mono text-xs text-slate-500">
+                  v{member.permissions_version}
                 </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleResetToTemplate}
-                  className="shrink-0 gap-1.5 text-xs"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  {t('Mặc định vai trò')}
-                </Button>
-              </div>
+              </Dialog.Description>
             </div>
+            <Dialog.Close
+              disabled={isSaving}
+              aria-label={t('Đóng')}
+              className="rounded-sm p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-5 w-5" />
+            </Dialog.Close>
           </div>
 
-          {/* Granular permission matrix */}
-          <div className="space-y-4">
-            {groupedModules.map(({ module, items }) => (
-              <div key={module} className="overflow-hidden rounded-xl border border-slate-200">
-                <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    {t(PERMISSION_MODULE_LABEL[module] || module)}
-                  </h3>
-                  <span className="text-xs text-slate-500">
-                    {items.filter((i) => selectedEffective.has(i.code)).length}/{items.length}
-                  </span>
-                </div>
-                <div className="divide-y divide-slate-100">
-                  {items.map((perm) => {
-                    const checked = selectedEffective.has(perm.code);
-                    const inTemplate = templateForSelectedRole.has(perm.code);
-                    const isGrantedOverride = checked && !inTemplate;
-                    const isRevokedOverride = !checked && inTemplate;
-                    const actorCanEdit = hasPermission(perm.code);
+          <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+            {/* Role selector + summary strip */}
+            <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  {t('Vai trò trong doanh nghiệp')}
+                </label>
+                <CustomSelect
+                  aria-label={t('Vai trò trong doanh nghiệp')}
+                  value={selectedRole}
+                  onValueChange={(next) => handleRoleChange(next as TenantMembershipRole)}
+                  className="mt-1.5"
+                  options={ASSIGNABLE_ROLES.map((roleOpt) => ({
+                    value: roleOpt,
+                    label: t(MEMBER_ROLE_LABEL[roleOpt]),
+                    disabled: !canAssignRole(roleOpt),
+                  }))}
+                />
+              </div>
 
-                    return (
-                      <label
-                        key={perm.code}
-                        className={`flex items-start gap-3 px-4 py-3 transition-colors ${actorCanEdit
-                            ? 'cursor-pointer hover:bg-slate-50/80'
-                            : 'cursor-not-allowed bg-slate-50/50 opacity-65'
-                          }`}
-                        title={
-                          actorCanEdit
-                            ? perm.description
-                            : t('Bạn không thể cấp hoặc thu hồi quyền mà chính tài khoản của bạn không sở hữu.')
-                        }
-                      >
-                        <button
-                          type="button"
-                          role="checkbox"
-                          aria-checked={checked}
-                          disabled={!actorCanEdit}
-                          onClick={() => togglePermission(perm.code)}
-                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${checked
-                              ? 'border-blue-600 bg-blue-600 text-white'
-                              : 'border-slate-300 bg-white text-transparent'
-                            } disabled:cursor-not-allowed`}
+              <div className="flex flex-col justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="rounded-full bg-slate-900 px-2.5 py-1 font-semibold text-white">
+                    {selectedEffective.size}/{totalCatalog} {t('quyền hiệu lực')}
+                  </span>
+                  {grantedList.length > 0 && (
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-1 font-medium text-emerald-800">
+                      +{grantedList.length} {t('cấp thêm')}
+                    </span>
+                  )}
+                  {revokedList.length > 0 && (
+                    <span className="rounded-full bg-rose-100 px-2.5 py-1 font-medium text-rose-800">
+                      -{revokedList.length} {t('thu hồi')}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleResetToTemplate}
+                    className="shrink-0 gap-1.5 text-xs"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    {t('Mặc định vai trò')}
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Granular permission matrix */}
+            <div className="space-y-4">
+              {groupedModules.map(({ module, items }) => (
+                <div key={module} className="overflow-hidden rounded-xl border border-slate-200">
+                  <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                      {t(PERMISSION_MODULE_LABEL[module] || module)}
+                    </h3>
+                    <span className="text-xs text-slate-500">
+                      {items.filter((i) => selectedEffective.has(i.code)).length}/{items.length}
+                    </span>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {items.map((perm) => {
+                      const checked = selectedEffective.has(perm.code);
+                      const inTemplate = templateForSelectedRole.has(perm.code);
+                      const isGrantedOverride = checked && !inTemplate;
+                      const isRevokedOverride = !checked && inTemplate;
+                      const actorCanEdit = hasPermission(perm.code);
+
+                      return (
+                        <label
+                          key={perm.code}
+                          className={`flex items-start gap-3 px-4 py-3 transition-colors ${actorCanEdit
+                              ? 'cursor-pointer hover:bg-slate-50/80'
+                              : 'cursor-not-allowed bg-slate-50/50 opacity-65'
+                            }`}
+                          title={
+                            actorCanEdit
+                              ? perm.description
+                              : t('Tài khoản của bạn không có quyền này.')
+                          }
                         >
-                          <Check className="h-3.5 w-3.5" />
-                        </button>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-medium text-slate-900">
-                              {t(perm.display_name)}
-                            </span>
-                            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
-                              {perm.code}
-                            </code>
-                            {isGrantedOverride && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-                                <Sparkles className="h-2.5 w-2.5" />
-                                {t('Cấp thêm')}
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={!actorCanEdit}
+                            onChange={() => togglePermission(perm.code)}
+                            className="mt-0.5 size-5 shrink-0 accent-blue-600 disabled:cursor-not-allowed"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-medium text-slate-900">
+                                {t(perm.display_name)}
                               </span>
-                            )}
-                            {isRevokedOverride && (
-                              <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-medium text-rose-800">
-                                {t('Đã thu hồi')}
-                              </span>
-                            )}
-                            {!actorCanEdit && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 text-[11px] text-slate-600">
-                                <Lock className="h-2.5 w-2.5" />
-                                {t('Không đủ quyền chỉnh')}
-                              </span>
+                              <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
+                                {perm.code}
+                              </code>
+                              {isGrantedOverride && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                                  <Sparkles className="h-2.5 w-2.5" />
+                                  {t('Cấp thêm')}
+                                </span>
+                              )}
+                              {isRevokedOverride && (
+                                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-medium text-rose-800">
+                                  {t('Đã thu hồi')}
+                                </span>
+                              )}
+                              {!actorCanEdit && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 text-[11px] text-slate-600">
+                                  <Lock className="h-2.5 w-2.5" />
+                                  {t('Không đủ quyền chỉnh')}
+                                </span>
+                              )}
+                            </div>
+                            {perm.description && (
+                              <p className="mt-0.5 text-xs text-slate-500">{t(perm.description)}</p>
                             )}
                           </div>
-                          {perm.description && (
-                            <p className="mt-0.5 text-xs text-slate-500">{t(perm.description)}</p>
-                          )}
-                        </div>
-                      </label>
-                    );
-                  })}
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
-          <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
-            {t('Hủy')}
-          </Button>
-          <Button
-            type="button"
-            onClick={handleSave}
-            isLoading={isSaving}
-            className="bg-blue-600 hover:bg-blue-700"
-          >
-            {t('Lưu phân quyền')}
-          </Button>
-        </div>
-      </div>
-    </div>
+          <div className="flex items-center justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
+              {t('Hủy')}
+            </Button>
+            <Button
+              type="button"
+              onClick={handleSave}
+              isLoading={isSaving}
+              className="bg-blue-600 hover:bg-blue-700"
+            >
+              {t('Lưu phân quyền')}
+            </Button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

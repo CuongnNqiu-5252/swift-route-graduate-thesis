@@ -18,6 +18,12 @@ export function formatVNDate(isoString: string): string {
   }).format(new Date(isoString));
 }
 
+/** Formats timestamp values embedded in display text while preserving surrounding prose and markup. */
+export function formatIsoDateTimesInText(text: string): string {
+  return text.replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})\b/g,
+    (value) => Number.isFinite(Date.parse(value)) ? formatVNDate(value) : value);
+}
+
 export function parseVNDateTimeInput(value: string): number {
   return value ? Date.parse(`${value}+07:00`) : NaN;
 }

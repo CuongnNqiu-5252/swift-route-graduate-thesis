@@ -8,12 +8,14 @@ import { useDrivers } from '@/application/hooks/use-drivers';
 import { DriverEarning, DriverSettlement, EarningPolicy } from '@/domain/entities/earning.entity';
 import { earningRepository } from '@/infrastructure/repositories/earning.repository';
 import { Button } from '@/components/ui/button';
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
 import { DriverActivationPanel } from '@/components/drivers/driver-activation-panel';
 import { DriverProfilesPanel } from '@/components/drivers/driver-profiles-panel';
 import { DriverSettlementsPanel } from '@/components/drivers/driver-settlements-panel';
 import { DriverEarningPolicyPanel } from '@/components/drivers/driver-earning-policy-panel';
 import { useAuth } from '@/application/contexts/auth-context';
 import { AccessDeniedNotice } from '@/components/auth/permission-guard';
+import * as Tabs from '@radix-ui/react-tabs';
 
 type DriversTab = 'profiles' | 'activation' | 'settlements' | 'policy';
 
@@ -31,13 +33,8 @@ export default function DriversPage() {
 }
 
 function DriversPageFallback() {
-  return (
-    <div className="space-y-6">
-      <div className="h-14 animate-pulse rounded-xl bg-slate-100" />
-      <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
-      <div className="h-72 animate-pulse rounded-xl bg-slate-100" />
-    </div>
-  );
+  const { t } = useLocale();
+  return <LoadingSkeleton label={t('Đang tải tài xế…')} />;
 }
 
 function DriversWorkspace() {
@@ -119,7 +116,7 @@ function DriversWorkspace() {
     return driversReadyToSettle + activeSettlements;
   }, [earnings, settlements]);
 
-  function selectTab(nextTab: DriversTab) {
+  function selectTab(nextTab: string) {
     const params = new URLSearchParams(searchParams.toString());
     if (nextTab === 'profiles') {
       params.delete('tab');
@@ -150,7 +147,7 @@ function DriversWorkspace() {
   }
 
   return (
-    <div className="space-y-4">
+    <Tabs.Root value={activeTab} onValueChange={selectTab} activationMode="manual" className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-950">{t('Tài xế')}</h1>
         {(activeTab === 'settlements' || activeTab === 'policy') && (
@@ -168,16 +165,13 @@ function DriversWorkspace() {
       </header>
 
       <div className="border-b border-slate-200">
-        <nav className="-mb-px flex gap-6 overflow-x-auto" role="tablist" aria-label={t('Khu vực quản lý tài xế')}>
+        <Tabs.List className="-mb-px flex gap-6 overflow-x-auto" aria-label={t('Khu vực quản lý tài xế')}>
           {tabs.map((tab) => {
             const active = activeTab === tab.key;
             return (
-              <button
+              <Tabs.Trigger
                 key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => selectTab(tab.key)}
+                value={tab.key}
                 className={`flex shrink-0 cursor-pointer items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${
                   active
                     ? 'border-slate-950 text-slate-950'
@@ -194,13 +188,13 @@ function DriversWorkspace() {
                     {tab.count}
                   </span>
                 )}
-              </button>
+              </Tabs.Trigger>
             );
           })}
-        </nav>
+        </Tabs.List>
       </div>
 
-      {activeTab === 'profiles' && (
+      <Tabs.Content value="profiles">
         <DriverProfilesPanel
           drivers={drivers}
           isLoading={isLoading}
@@ -215,11 +209,13 @@ function DriversWorkspace() {
             await Promise.all([refetch(), loadSettlementData()]);
           }}
         />
-      )}
+      </Tabs.Content>
 
-      {activeTab === 'activation' && <DriverActivationPanel onDriversMutated={refetch} />}
+      <Tabs.Content value="activation">
+        <DriverActivationPanel onDriversMutated={refetch} />
+      </Tabs.Content>
 
-      {activeTab === 'settlements' && (
+      <Tabs.Content value="settlements">
         <DriverSettlementsPanel
           earnings={earnings}
           settlements={settlements}
@@ -228,9 +224,9 @@ function DriversWorkspace() {
           onReload={loadSettlementData}
           onBankAccountUpdated={refetch}
         />
-      )}
+      </Tabs.Content>
 
-      {activeTab === 'policy' && (
+      <Tabs.Content value="policy">
         <DriverEarningPolicyPanel
           policy={policy}
           loading={settlementLoading}
@@ -238,7 +234,7 @@ function DriversWorkspace() {
           onSaved={loadSettlementData}
           onReload={loadSettlementData}
         />
-      )}
-    </div>
+      </Tabs.Content>
+    </Tabs.Root>
   );
 }

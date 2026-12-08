@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
+
 import { useLocale } from '@/i18n/provider';
 
 import { useDeliveryZone } from '@/application/hooks/use-delivery-zone';
@@ -87,11 +89,7 @@ export default function DeliveryZoneSection() {
   }
 
   if (isLoading) {
-    return (
-      <div className="flex h-72 items-center justify-center rounded-sm border border-slate-200 bg-white">
-        <p className="text-sm text-slate-500">{t("Đang tải cấu hình vùng giao hàng…")}</p>
-      </div>
-    );
+    return <LoadingSkeleton label={t('Đang tải cấu hình vùng giao hàng…')} variant="form" />;
   }
 
   if (loadError) {
@@ -125,7 +123,7 @@ export default function DeliveryZoneSection() {
               {t("Chưa có tọa độ tâm để hiển thị bản đồ")}
             </h2>
             <p className="text-sm text-slate-600">
-              {t("Doanh nghiệp chưa có vùng giao hàng đã lưu và chưa có điểm lấy hàng hoạt động. Hãy thêm kho lấy hàng mặc định hoặc tìm một địa điểm thực tế để bắt đầu khoanh vùng phục vụ.")}
+              {t("Chưa có vùng giao hàng. Tìm địa chỉ hoặc thêm kho mặc định.")}
             </p>
           </div>
 
@@ -194,9 +192,6 @@ export default function DeliveryZoneSection() {
                 : t("Nháp chưa lưu")}
             </span>
           </div>
-          <p className="text-xs text-slate-500">
-            {t("Cấu hình hình tròn trên bản đồ để tự động kiểm tra điểm giao khi tạo vận đơn.")}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -248,7 +243,6 @@ export default function DeliveryZoneSection() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-slate-900">{t("Bán kính phục vụ")}</p>
-                <p className="text-xs text-slate-500">{t("Điều chỉnh trực tiếp hoặc chọn nhanh")}</p>
               </div>
               <span className="num text-lg font-semibold text-[#17766c]">
                 {draft.radiusKm.toFixed(1)} km
@@ -307,7 +301,7 @@ export default function DeliveryZoneSection() {
                 )}
               </div>
               <p className="text-xs leading-relaxed text-slate-600">
-                {centerAddress || t("Đã chọn tâm vùng trên bản đồ (chưa có địa chỉ văn bản).")}
+                {centerAddress || t("Đã chọn tâm vùng trên bản đồ.")}
               </p>
             </div>
           </div>
@@ -324,9 +318,6 @@ export default function DeliveryZoneSection() {
                 <span className="text-sm font-semibold text-slate-900">
                   {t("Kích hoạt kiểm tra vùng giao hàng")}
                 </span>
-                <p className="text-xs text-slate-500">
-                  {t("Khi tắt, đơn hàng ở mọi địa điểm đều được tiếp nhận bình thường.")}
-                </p>
               </div>
             </label>
 

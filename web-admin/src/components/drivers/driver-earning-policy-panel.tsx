@@ -177,7 +177,7 @@ function PolicyEditor({
 
   async function save() {
     if (!parsed.allValid) {
-      toast.error(t('Vui lòng nhập đầy đủ giá trị hợp lệ (ngưỡng hàng nặng từ 0,01 kg trở lên).'));
+      toast.error(t('Nhập đầy đủ giá trị hợp lệ, ngưỡng hàng nặng từ 0,01 kg.'));
       return;
     }
     setSaving(true);
@@ -339,13 +339,10 @@ function PolicyEditor({
 
       <aside className="self-start rounded-xl border border-slate-200 bg-white p-6">
         <h2 className="text-base font-semibold text-slate-950">{t('Xem trước cách tính')}</h2>
-        <p className="mt-1 text-xs text-slate-500">
-          {t('Thử nghiệm thu nhập dự kiến của một nhiệm vụ theo biểu phí hiện tại.')}
-        </p>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <label className="block text-xs font-medium text-slate-700">
-            {t('Quãng đường (km)')}
+            {t('Quãng đường, km')}
             <input
               type="number"
               min="0"
@@ -356,7 +353,7 @@ function PolicyEditor({
             />
           </label>
           <label className="block text-xs font-medium text-slate-700">
-            {t('Khối lượng (kg)')}
+            {t('Khối lượng, kg')}
             <input
               type="number"
               min="0"
@@ -375,7 +372,7 @@ function PolicyEditor({
           </div>
           <div className="flex items-center justify-between text-slate-600">
             <dt>
-              {t('Khoảng cách')} ({simulation.km} km × {formatVnd(simulation.perKm, intlLocale)})
+              {t('Khoảng cách')} · {simulation.km} km × {formatVnd(simulation.perKm, intlLocale)}
             </dt>
             <dd>{formatVnd(simulation.distanceAmount, intlLocale)}</dd>
           </div>
@@ -383,7 +380,7 @@ function PolicyEditor({
             <dt>
               {t('Phụ phí hàng nặng')}{' '}
               <span className="text-xs text-slate-400">
-                ({simulation.heavyApplied ? `> ${simulation.threshold} kg` : `≤ ${simulation.threshold} kg`})
+                {simulation.heavyApplied ? `> ${simulation.threshold} kg` : `≤ ${simulation.threshold} kg`}
               </span>
             </dt>
             <dd>{formatVnd(simulation.bonusAmount, intlLocale)}</dd>
@@ -392,18 +389,12 @@ function PolicyEditor({
             <dt>
               {t('Thực nhận dự kiến')}
               {simulation.flooredByMinimum && (
-                <span className="ml-1.5 text-xs font-normal text-slate-500">({t('áp dụng tối thiểu')})</span>
+                <span className="ml-1.5 text-xs font-normal text-slate-500">· {t('mức tối thiểu')}</span>
               )}
             </dt>
             <dd className="text-base">{formatVnd(simulation.rounded, intlLocale)}</dd>
           </div>
         </dl>
-
-        <p className="mt-5 rounded-sm bg-slate-50 p-3 text-xs leading-5 text-slate-600">
-          {t(
-            'Tiền tài xế = phí cơ bản + (khoảng cách đường bộ Goong × đơn giá) + phụ phí, sau đó áp dụng mức tối thiểu. Mỗi khoản giữ nguyên công thức lúc ghi nhận.'
-          )}
-        </p>
       </aside>
     </div>
   );

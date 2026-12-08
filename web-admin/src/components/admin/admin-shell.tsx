@@ -6,7 +6,7 @@ import { useLocale } from '@/i18n/provider';
 import { Button } from '@/components/ui/button';
 import { accountRoleLabel } from '@/domain/entities/member.entity';
 import { cn } from '@/lib/utils';
-import { ClipboardCheck, LayoutDashboard, LogOut, Menu, ScrollText, ShieldCheck, X } from 'lucide-react';
+import { ClipboardCheck, LayoutDashboard, LogOut, Menu, ScrollText, ShieldCheck, UserRound, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
@@ -28,6 +28,7 @@ const ADMIN_NAV_ITEMS = [
     icon: ClipboardCheck,
   },
   { href: '/admin/audit', label: 'Nhật ký hoạt động', icon: ScrollText },
+  { href: '/admin/profile', label: 'Hồ sơ cá nhân', icon: UserRound },
 ];
 
 export function AdminShell({

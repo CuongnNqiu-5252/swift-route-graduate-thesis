@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
+
 import { useEffect, useState } from 'react';
 
 import { CustomSelect } from '@/components/ui/select';
@@ -144,12 +146,8 @@ export default function ProofOfDeliveryPage() {
         setError(null);
     }
 
-    if (loading) {
-        return (
-            <div className="flex h-64 items-center justify-center">
-                <Loader2 className="size-6 animate-spin text-blue-600" />
-            </div>
-        );
+    if (loading && !config) {
+        return <LoadingSkeleton label="Đang tải cấu hình bằng chứng giao nhận…" variant="form" className="max-w-5xl p-6" />;
     }
 
     if (!config) {

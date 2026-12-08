@@ -474,13 +474,13 @@ function FlowEditor({ kind, draftKey, sharedDraft, unavailable, initialActivatio
           {activation && <p>
             {t('Lịch đang chạy')} · {activation.schedule.mode === 'daily'
               ? `${t('Hằng ngày')} ${activation.schedule.time}`
-              : `${t('Khoảng lặp (giờ)')} ${activation.schedule.hours}`}
+              : `${t('Lặp mỗi')} ${activation.schedule.hours}h`}
             {activation.pickup_location_id && <> · {pickups?.find((p) => p.id === activation.pickup_location_id)?.name
               ?? t('Điểm lấy hàng đã cấu hình')}</>}
             {' · '}{t('Lần chạy kế tiếp')}{' '}
             {new Intl.DateTimeFormat(intlLocale, {
               timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short',
-            }).format(new Date(activation.next_run_at))} (UTC+7)
+            }).format(new Date(activation.next_run_at))}
           </p>}
           <p>{t(kind === 'import' ? 'Luồng nhập vận đơn hiện chạy thủ công.'
             : activationUnavailable ? 'Tải lại trang để xem trạng thái lịch.'
@@ -615,7 +615,7 @@ function FlowEditor({ kind, draftKey, sharedDraft, unavailable, initialActivatio
                     />
                   </label>
                   <label className="block text-sm font-medium">
-                    {schedule.mode === 'daily' ? t('Giờ chạy (UTC+7)') : t('Khoảng lặp (giờ)')}
+                    {schedule.mode === 'daily' ? t('Giờ chạy') : t('Khoảng lặp, giờ')}
                     {schedule.mode === 'daily' ? (
                       <input type="time" className="mt-1 block w-full rounded-md border border-slate-300 p-2" value={schedule.time}
                         onChange={(event) => setSchedule({ ...schedule, time: event.target.value })} />
@@ -633,7 +633,6 @@ function FlowEditor({ kind, draftKey, sharedDraft, unavailable, initialActivatio
                 <div hidden={inspected !== 'prepare'} className="space-y-3">
                   <div className="space-y-2 rounded-sm border border-slate-200 p-3">
                     <p className="text-sm font-medium text-slate-900">{t('CSV hoặc Google Sheets trên Drive')}</p>
-                    <p className="text-xs text-slate-600">{t('Chọn file từ tài khoản Google đang kết nối hoặc đổi tài khoản trong cửa sổ Google.')}</p>
                     <DriveCsvPicker disabled={driveBusy || runOpen} onBusy={setDriveBusy} onError={setDriveError}
                       buttonLabel={prepared ? 'Đổi file nguồn' : undefined}
                       session={driveSession}

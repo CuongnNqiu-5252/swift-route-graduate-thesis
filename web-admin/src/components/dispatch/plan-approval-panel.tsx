@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
+
 import { clockMinutes, dispatchDay, formatClockMinute, getPlanStartTime } from '@/application/dispatch-plan-clock';
 import { readPlanStopTimings } from '@/application/dispatch-route-snapshot';
 import { useRouteWeather } from '@/application/use-route-weather';
@@ -18,7 +20,7 @@ import type { Order } from '@/domain/entities/order.entity';
 import type { DispatchPlanRecord, MapPlanHighlight } from '@/domain/entities/routing.entity';
 import { useLocale } from '@/i18n/provider';
 import { formatVNDate } from '@/lib/utils';
-import { Check, Clock, Package, Play, Truck, UserPlus } from 'lucide-react';
+import { Check, ChevronDown, Clock, Package, Play, Truck, UserPlus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { RouteRainDetails } from './route-weather-risk';
 
@@ -37,6 +39,7 @@ interface PlanApprovalPanelProps {
   onSelectPlan: (planId: string | null) => void;
   onHighlightPlan: (highlight: MapPlanHighlight | null) => void;
   onApprovePlan: (planId: string, driverId: string) => Promise<boolean>;
+  onReassignDriver: (plan: DispatchPlanRecord, driverId: string) => Promise<void>;
   onDispatchPlan: (planId: string) => Promise<void>;
   onCancelPlan: (planId: string, reason: string) => Promise<void>;
   onInsertOrderIntoPlan: (planId: string, orderId: string) => Promise<void>;
@@ -58,7 +61,7 @@ const GRID = 'grid grid-cols-[19rem_minmax(38rem,1fr)] md:grid-cols-[22rem_minma
 export function PlanApprovalPanel({
   plans, drivers, orders, routeColors, eligibleOrders, canExecute, isLoading,
   selectedPlanId, highlightedPlan, editingPlanId, maxOrdersPerDriver, onSelectPlan, onHighlightPlan,
-  onApprovePlan, onDispatchPlan, onCancelPlan, onInsertOrderIntoPlan, onReorderStops, onMoveStop,
+  onApprovePlan, onReassignDriver, onDispatchPlan, onCancelPlan, onInsertOrderIntoPlan, onReorderStops, onMoveStop,
   selectedStopIds, onToggleStop, dropTargetPlanId, onDragTarget, canDropOn, mapEditPending,
   editablePlanIds, dropCandidatePlanIds, onMoveMapSelection,
 }: PlanApprovalPanelProps) {
@@ -134,9 +137,11 @@ export function PlanApprovalPanel({
 
   return (
     <div className="flex h-full min-w-0 flex-col">
-      {rows.length === 0 ? (
+      {rows.length === 0 && isLoading ? (
+        <LoadingSkeleton label={t('Đang tải kế hoạch…')} />
+      ) : rows.length === 0 ? (
         <p className="px-4 py-8 text-center text-sm text-slate-600" role="status">
-          {t(isLoading ? 'Đang tải kế hoạch…' : 'Chưa có kế hoạch điều phối nào.')}
+          {t('Chưa có kế hoạch điều phối nào.')}
         </p>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto overscroll-contain" data-ui>
@@ -165,6 +170,7 @@ export function PlanApprovalPanel({
               const isDropCandidate = dropCandidatePlanIds.has(id);
               const busy = busyPlanId !== null || editingPlanId !== null || mapEditPending;
               const draft = plan.plan_status === 'DRAFT';
+              const approved = plan.plan_status === 'APPROVED';
               const driver = plan.driver_id ? drivers.find((item) => item.id === plan.driver_id || item.user_id === plan.driver_id) : undefined;
               const isDraftEditable = editablePlanIds.has(id);
               const canEdit = canExecute && isDraftEditable && stops.length > 1 && !mapEditPending
@@ -172,7 +178,13 @@ export function PlanApprovalPanel({
               const canMove = canExecute && isDraftEditable && !busy;
               const etaLabel = arrivalMinute === undefined ? '—' : formatClockMinute(arrivalMinute);
               const assignableDrivers = drivers.filter((item) => item.onboarding_status === 'ACTIVE' && (item.user_id || item.id));
-              const driverChoices = assignableDrivers.length > 0 ? assignableDrivers : drivers.filter((item) => Boolean(item.user_id || item.id));
+              const driverChoices = approved
+                ? assignableDrivers.filter((item) => item !== driver && item.is_available && item.user_id
+                  && item.driver_type === 'DEDICATED' && item.vehicle_plate.trim() && item.vehicle_type
+                  && (item.capacity ?? 0) > 0)
+                : assignableDrivers.length > 0 ? assignableDrivers : drivers.filter((item) => Boolean(item.user_id || item.id));
+              const driverAction = approved ? t('Đổi tài xế') : t('Gán tài xế & duyệt');
+              const driverName = driver?.name ?? (plan.driver_id ? `#${plan.driver_id.slice(0, 8)}` : t('Chưa gán tài xế'));
               return (
                 <section key={id} id={`dispatch-plan-${id}`} aria-label={`${t('Kế hoạch')} ${plan.route_code ?? ''}`}
                   data-dispatch-drop-plan={canMove ? id : undefined}
@@ -228,28 +240,32 @@ export function PlanApprovalPanel({
                         <Button type="button" size="sm" variant="outline" className="min-h-7 px-2 text-xs"
                           disabled={busy} onClick={() => onMoveMapSelection(id)}>{t('Chuyển đơn đã chọn đến đây')}</Button>
                       )}
-                      {plan.driver_id && (
+                      {plan.driver_id && !(approved && canExecute) && (
                         <span
                           className="inline-flex max-w-[10rem] items-center gap-1 truncate rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700"
                           title={driver?.name ?? plan.driver_id}
                         >
                           <Truck size={12} className="shrink-0 text-slate-500" aria-hidden="true" />
-                          <span className="truncate">{driver?.name ?? `#${plan.driver_id.slice(0, 8)}`}</span>
+                          <span className="truncate">{driverName}</span>
                         </span>
                       )}
 
-                      {draft && canExecute && (
+                      {(draft || approved) && canExecute && (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <button
                               type="button"
                               disabled={busy || driverChoices.length === 0}
-                              aria-label={`${t('Gán tài xế')} ${plan.route_code ?? ''}`}
-                              title={driverChoices.length === 0 ? t('Chưa có tài xế hoạt động') : t('Chọn tài xế để gán ngay')}
-                              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm bg-slate-900 px-2.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                              aria-label={approved ? `${driverName} · ${driverAction} ${plan.route_code ?? ''}` : `${driverAction} ${plan.route_code ?? ''}`}
+                              title={driverChoices.length > 0 ? (approved ? driverName : driverAction) : approved
+                                ? t('Không có tài xế khác đủ điều kiện') : t('Chưa có tài xế hoạt động')}
+                              className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${approved ? 'max-w-[10rem] rounded-md border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100' : 'rounded-sm bg-slate-900 text-white hover:bg-slate-800'}`}
                             >
-                              <UserPlus size={12} aria-hidden="true" />
-                              <span>{t('Gán tài xế & duyệt')}</span>
+                              {approved
+                                ? <Truck size={12} className="shrink-0 text-slate-500" aria-hidden="true" />
+                                : <UserPlus size={12} aria-hidden="true" />}
+                              <span className="truncate">{approved ? driverName : driverAction}</span>
+                              {approved && <ChevronDown size={12} className="shrink-0" aria-hidden="true" />}
                             </button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="start">
@@ -259,7 +275,9 @@ export function PlanApprovalPanel({
                               return (
                                 <DropdownMenuItem
                                   key={driverKey}
-                                  onSelect={() => void runAction(id, () => onApprovePlan(id, driverKey))}
+                                  onSelect={() => void runAction(id, () => approved
+                                    ? onReassignDriver(plan, driverKey)
+                                    : onApprovePlan(id, driverKey))}
                                 >
                                   <span
                                     aria-hidden="true"
@@ -278,7 +296,7 @@ export function PlanApprovalPanel({
                         </DropdownMenu>
                       )}
 
-                      {canExecute && plan.plan_status === 'APPROVED' && (
+                      {canExecute && approved && (
                         <button
                           type="button"
                           disabled={busy}

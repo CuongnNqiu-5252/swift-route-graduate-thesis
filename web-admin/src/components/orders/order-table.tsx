@@ -23,6 +23,7 @@ import {
   type SortingState,
   useReactTable,
 } from '@tanstack/react-table';
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
 import { ArrowDown, ArrowUp, ArrowUpDown, MapPin, Navigation, Pencil } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { OrderDetailsDialog } from './order-detail-modal';
@@ -463,10 +464,8 @@ export function OrderTable({
           onConfirm={(reason) => onCancelOrder?.(cancelTarget.id, reason)}
         />
       )}
-      {isLoading ? (
-        <div className="flex h-48 items-center justify-center">
-          <div className="h-7 w-7 animate-spin rounded-full border-3 border-slate-900 border-t-transparent" />
-        </div>
+      {isLoading && orders.length === 0 ? (
+        <LoadingSkeleton label={t('Đang tải đơn hàng…')} />
       ) : orders.length === 0 ? (
         <div className="flex h-44 flex-col items-center justify-center px-4 text-center text-sm text-slate-500">
           {t('Không tìm thấy đơn hàng nào khớp với bộ lọc hiện tại.')}

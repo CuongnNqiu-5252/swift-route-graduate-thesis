@@ -56,8 +56,7 @@ export default function PlatformAuditPage() {
   }
 
   return <div className="mx-auto max-w-6xl space-y-6">
-    <header className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold tracking-tight text-slate-950">{t('Nhật ký hoạt động')}</h1>
-      <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">{t('Theo dõi xét duyệt, vòng đời doanh nghiệp, cấp workspace, vùng giao và luồng lập kế hoạch. Chỉ nhận thay đổi sau khi giao dịch thành công.')}</p></div><PlatformConnection /></header>
+    <header className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold tracking-tight text-slate-950">{t('Nhật ký hoạt động')}</h1></div><PlatformConnection /></header>
     <form onSubmit={apply} className="grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(12rem,1fr)_auto_auto_auto_auto]">
       <label className="text-xs font-medium text-slate-600">{t('Tìm trong nhật ký')}
         <input value={draft.query} maxLength={120} onChange={(event) => setDraft({ ...draft, query: event.target.value })} placeholder={t('Doanh nghiệp, hành động hoặc mã tài khoản')} className="mt-1 block w-full rounded-sm border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-teal-700" />
@@ -103,12 +102,11 @@ export default function PlatformAuditPage() {
       <Button type="button" size="sm" variant="outline" onClick={() => {
         if (paused) { setPaused(null); setHistory(null); setLoading(false); setFilter({ ...filter }); }
         else setPaused(rows);
-      }}>{paused ? <Play size={14} /> : <Pause size={14} />}{paused ? pending ? `${t('Hiển thị sự kiện mới')} (${pending})` : t('Tiếp tục hiển thị') : t('Tạm dừng hiển thị')}</Button>
+      }}>{paused ? <Play size={14} /> : <Pause size={14} />}{paused ? pending ? `${t('Hiển thị')} ${pending} ${t('sự kiện mới')}` : t('Tiếp tục hiển thị') : t('Tạm dừng hiển thị')}</Button>
     </div>
     {error && <p role="alert" className="text-sm text-rose-800">{t('Chưa tải được lịch sử nhật ký. Bạn có thể lọc lại để thử lại; sự kiện trực tiếp vẫn được giữ.')}</p>}
     <div>{visible.map((entry) => <PlatformAuditRow key={entry.id} entry={entry} />)}</div>
     {!visible.length && <p role="status" className="py-10 text-center text-sm text-slate-500">{t(history ? 'Không có sự kiện khớp bộ lọc.' : error ? 'Lịch sử nhật ký chưa sẵn sàng.' : 'Đang tải nhật ký…')}</p>}
     {history?.has_more && <div className="flex justify-center"><Button variant="outline" onClick={() => void loadMore()} isLoading={loading} disabled={!!paused}>{t('Tải lịch sử cũ hơn')}</Button></div>}
-    <p className="text-xs leading-5 text-slate-500">{t('Tạm dừng chỉ giữ nguyên danh sách đang xem; kết nối trực tiếp vẫn hoạt động. Dữ liệu nhạy cảm và nội dung đăng nhập không được hiển thị trong nhật ký này.')}</p>
   </div>;
 }

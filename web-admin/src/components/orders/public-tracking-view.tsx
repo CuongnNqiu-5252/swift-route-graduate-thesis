@@ -353,7 +353,7 @@ export function PublicTrackingView({ token }: { token: string }) {
 
             {tracking.latest_proof_url && (
               <section className="rounded-2xl border border-slate-200 bg-white p-5">
-                <h2 className="text-sm font-semibold text-slate-950">{t('Ảnh bằng chứng giao hàng (POD)')}</h2>
+                <h2 className="text-sm font-semibold text-slate-950">{t('Ảnh bằng chứng giao hàng')}</h2>
                 <a
                   href={tracking.latest_proof_url}
                   target="_blank"
@@ -363,7 +363,7 @@ export function PublicTrackingView({ token }: { token: string }) {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={tracking.latest_proof_url}
-                    alt={t('Ảnh bằng chứng giao hàng (POD)')}
+                    alt={t('Ảnh bằng chứng giao hàng')}
                     className="max-h-60 w-auto object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                   />
                   <span className="inline-flex w-full items-center justify-center gap-1.5 border-t border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#17766c]">

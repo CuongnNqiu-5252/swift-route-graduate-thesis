@@ -1,3 +1,4 @@
+import { ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
 import type { LandingCopy } from './landing-copy';
 import styles from './landing.module.css';
@@ -24,9 +25,7 @@ export function LandingFooter({ copy, nav }: { copy: LandingCopy['footer']; nav:
         <div className={`${styles.tile} ${styles.tileWordmark}`} aria-hidden="true">SwiftRoute</div>
         <Link className={`${styles.tile} ${styles.tileInvite}`} href="/register">
           <span>{copy.invite}</span>
-          <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false">
-            <path d="M8 40 40 8M18 8h22v22" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="square" />
-          </svg>
+          <ArrowUpRight size={44} aria-hidden="true" />
         </Link>
       </div>
     </footer>

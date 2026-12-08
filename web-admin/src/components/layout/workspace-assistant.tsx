@@ -25,7 +25,7 @@ import {
 import { tr } from '@/components/assistant/assistant-locale';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/i18n/provider';
-import { cn } from '@/lib/utils';
+import { cn, formatIsoDateTimesInText } from '@/lib/utils';
 import {
   assistantRepository,
   type AssistantAction,
@@ -37,7 +37,7 @@ import {
 } from '@/infrastructure/repositories/assistant.repository';
 import { orderRepository } from '@/infrastructure/repositories/order.repository';
 import { ApiError } from '@/lib/api';
-import { ArrowRight, Maximize2, Minimize2, Play, Send, Sparkles, Square, Sun, X } from 'lucide-react';
+import { AlignLeft, ArrowRight, Maximize2, Minimize2, Play, Search, Send, Sparkles, Square, Sun, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -70,6 +70,24 @@ function assistantStatusLabel(status?: AssistantStatus) {
       ? 'Đang kiểm tra dự báo mưa…' : 'Đang tra cứu dữ liệu…';
   }
   return 'Đang phân tích…';
+}
+
+function AssistantProgress({ status }: { status?: AssistantStatus }) {
+  const { t } = useLocale();
+  const label = assistantStatusLabel(status);
+  const Icon = status?.stage === 'answering' ? AlignLeft : status?.stage === 'tool_running' ? Search : Sparkles;
+
+  return (
+    <div role="status" className="space-y-2.5 rounded-md border border-blue-100 bg-blue-50/60 px-3 py-2.5 text-sm text-slate-800">
+      <div className="flex items-center gap-2.5">
+        <Icon className="size-4 shrink-0 text-blue-700" aria-hidden="true" />
+        <span key={label} className="min-w-0 font-medium motion-safe:animate-[assistant-stage-in_220ms_ease-out]">{t(label)}</span>
+      </div>
+      <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-blue-100 motion-reduce:hidden">
+        <div className="h-full w-1/3 rounded-full bg-blue-600 motion-safe:animate-[assistant-loading-sweep_1.25s_linear_infinite]" />
+      </div>
+    </div>
+  );
 }
 
 function AssistantMessageActions({ message, planningId, onPlanning, onOpen }: {
@@ -132,7 +150,7 @@ function mergeAttachments(current: AssistantAttachment[], incoming: AssistantAtt
 }
 
 function renderAssistantText(text: string) {
-  return text.split(/\*\*([^*\n]+)\*\*/g).map((segment, index) =>
+  return formatIsoDateTimesInText(text).split(/\*\*([^*\n]+)\*\*/g).map((segment, index) =>
     index % 2 ? <strong key={index}>{segment}</strong> : segment);
 }
 
@@ -428,12 +446,13 @@ function WorkspaceAssistantSession({ tenantId }: { tenantId: string }) {
                       composer.current?.focus();
                     }} />
                 )}
-                <p role={message.role === 'assistant' && !message.text && !message.error ? 'status' : undefined}
-                  className="wrap-break-word whitespace-pre-wrap text-sm leading-relaxed text-slate-900">
-                  {message.role === 'assistant' && message.text
-                    ? renderAssistantText(message.text)
-                    : message.text || (!message.error ? t(assistantStatusLabel(message.status)) : '')}
-                </p>
+                {message.text && (
+                  <p className="wrap-break-word whitespace-pre-wrap text-sm leading-relaxed text-slate-900">
+                    {message.role === 'assistant' ? renderAssistantText(message.text) : message.text}
+                  </p>
+                )}
+                {streaming && index === messages.length - 1 && message.role === 'assistant' &&
+                  !message.text && !message.error && <AssistantProgress status={message.status} />}
                 {!message.error && !!message.blocks?.length && (
                   <AssistantBlocks blocks={message.blocks} locale={locale} wide={wide} onFocus={focusOnMap} />
                 )}

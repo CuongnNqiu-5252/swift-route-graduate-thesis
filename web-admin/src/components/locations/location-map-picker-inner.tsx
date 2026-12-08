@@ -47,19 +47,6 @@ function markerColorForZoneStatus(zoneStatus?: 'inside' | 'warn' | 'blocked' | n
   return '#2563eb';
 }
 
-function createMarkerElement() {
-  const element = document.createElement('div');
-  element.setAttribute('aria-label', 'Điểm lấy hàng đã chọn');
-  element.style.width = '24px';
-  element.style.height = '24px';
-  element.style.borderRadius = '50% 50% 50% 0';
-  element.style.background = '#2563eb';
-  element.style.border = '3px solid white';
-  element.style.boxShadow = '0 4px 12px rgb(15 23 42 / 28%)';
-  element.style.transform = 'rotate(-45deg)';
-  return element;
-}
-
 export default function LocationMapPickerInner({
   lat,
   lng,
@@ -228,9 +215,9 @@ export default function LocationMapPickerInner({
       zoom: 14,
       attributionControl: false,
     });
-    const marker = new MapLibreMarker({ element: createMarkerElement(), draggable: true })
-      .setLngLat([latestCoordinates.current.lng, latestCoordinates.current.lat])
-      .addTo(instance);
+    const marker = new MapLibreMarker({ color: '#2563eb', scale: 0.65, draggable: true });
+    marker.getElement().setAttribute('aria-label', t('Điểm lấy hàng đã chọn'));
+    marker.setLngLat([latestCoordinates.current.lng, latestCoordinates.current.lat]).addTo(instance);
 
     instance.addControl(new NavigationControl({ showCompass: false }), 'top-left');
     instance.addControl(new AttributionControl({ compact: true, customAttribution: '© Goong' }), 'bottom-right');
@@ -260,7 +247,7 @@ export default function LocationMapPickerInner({
       selectedMarker.current = null;
       map.current = null;
     };
-  }, [mapKey, resolveCoordinates, syncZoneOverlay]);
+  }, [mapKey, resolveCoordinates, syncZoneOverlay, t]);
 
   useEffect(() => {
     if (!searchEnabled || query.trim().length < 3) return;

@@ -21,22 +21,6 @@ export interface PickupLocationsMapProps {
   locations: PickupLocation[];
 }
 
-function createMarkerElement(location: PickupLocation) {
-  const element = document.createElement('button');
-  element.type = 'button';
-  element.setAttribute('aria-label', `Xem ${location.name} trên bản đồ`);
-  element.title = location.name;
-  element.style.width = location.is_default ? '30px' : '26px';
-  element.style.height = location.is_default ? '30px' : '26px';
-  element.style.borderRadius = '50% 50% 50% 0';
-  element.style.background = location.status === 'ACTIVE' ? '#2563eb' : '#64748b';
-  element.style.border = location.is_default ? '4px solid white' : '3px solid white';
-  element.style.boxShadow = '0 5px 14px rgb(15 23 42 / 30%)';
-  element.style.transform = 'rotate(-45deg)';
-  element.style.cursor = 'pointer';
-  return element;
-}
-
 function createPopupContent(location: PickupLocation) {
   const root = document.createElement('div');
   root.style.maxWidth = '240px';
@@ -114,10 +98,18 @@ export default function PickupLocationsMapInner({ locations }: PickupLocationsMa
     markersRef.current = validLocations.map((location) => {
       bounds.extend([location.lng, location.lat]);
       const popup = new Popup({ offset: 22, closeButton: false, maxWidth: '280px' }).setDOMContent(createPopupContent(location));
-      return new Marker({ element: createMarkerElement(location) })
+      const marker = new Marker({
+        color: location.status === 'ACTIVE' ? '#2563eb' : '#64748b',
+        scale: location.is_default ? 0.75 : 0.65,
+      });
+      const element = marker.getElement();
+      element.setAttribute('aria-label', `Xem ${location.name} trên bản đồ`);
+      element.title = location.name;
+      element.classList.add('cursor-pointer');
+      return marker
         .setLngLat([location.lng, location.lat])
-        .setPopup(popup)
-        .addTo(instance);
+        .addTo(instance)
+        .setPopup(popup);
     });
 
     const frameLocations = () => {

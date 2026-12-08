@@ -14,6 +14,7 @@ import { DriverSettlement } from '@/domain/entities/earning.entity';
 import { useLocale } from '@/i18n/provider';
 import { driverRepository } from '@/infrastructure/repositories/driver.repository';
 import { earningRepository } from '@/infrastructure/repositories/earning.repository';
+import * as Tabs from '@radix-ui/react-tabs';
 import { AlertCircle, Banknote, Check, Copy, Landmark, Pencil, QrCode } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -35,6 +36,7 @@ interface LocalBankInfo {
 }
 
 const BANK_ACCOUNT_PATTERN = /^[0-9A-Za-z]{4,40}$/;
+const methodTabClassName = 'inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-slate-600 transition-colors hover:text-slate-900 data-[state=active]:bg-white data-[state=active]:text-slate-950 data-[state=active]:shadow-xs sm:text-sm';
 
 /** Modal for paying an approved driver settlement via dynamic VietQR or manual cash reference. */
 export function SettlementVietQrModal({
@@ -213,7 +215,15 @@ function SettlementVietQrModalContent({
       description={`${settlement.driver_name} · ${periodLabel}`}
       className="max-h-[90vh] max-w-2xl overflow-y-auto"
     >
-      <div className="space-y-5">
+      <Tabs.Root
+        value={method}
+        onValueChange={(value) => {
+          setMethod(value as PayoutMethod);
+          setPayError('');
+        }}
+        activationMode="manual"
+        className="space-y-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
           <div>
             <p className="text-xs text-slate-500">{t('Tổng số tiền cần chi trả')}</p>
@@ -226,52 +236,25 @@ function SettlementVietQrModalContent({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 rounded-sm bg-slate-100 p-1" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={method === 'vietqr'}
-            onClick={() => {
-              setMethod('vietqr');
-              setPayError('');
-            }}
-            className={`inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors sm:text-sm ${method === 'vietqr'
-                ? 'bg-white text-slate-950 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-              }`}
-          >
+        <Tabs.List className="grid grid-cols-2 gap-2 rounded-sm bg-slate-100 p-1">
+          <Tabs.Trigger value="vietqr" className={methodTabClassName}>
             <QrCode size={15} />
             <span>{t('Chuyển khoản VietQR')}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={method === 'manual'}
-            onClick={() => {
-              setMethod('manual');
-              setPayError('');
-            }}
-            className={`inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors sm:text-sm ${method === 'manual'
-                ? 'bg-white text-slate-950 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-              }`}
-          >
+          </Tabs.Trigger>
+          <Tabs.Trigger value="manual" className={methodTabClassName}>
             <Banknote size={15} />
             <span>{t('Tiền mặt / Khác')}</span>
-          </button>
-        </div>
+          </Tabs.Trigger>
+        </Tabs.List>
 
-        {method === 'vietqr' ? (
-          editingBank || !bankInfo ? (
+        <Tabs.Content value="vietqr">
+          {editingBank || !bankInfo ? (
             <form onSubmit={(event) => void handleSaveBankAccount(event)} className="space-y-4 rounded-xl border border-slate-200 p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-950">
                     {bankInfo ? t('Cập nhật tài khoản nhận lương') : t('Tài xế chưa có tài khoản ngân hàng')}
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {t('Nhập thông tin ngân hàng để tạo mã VietQR động điền sẵn số tiền và nội dung.')}
-                  </p>
                 </div>
                 {bankInfo && (
                   <button
@@ -313,7 +296,7 @@ function SettlementVietQrModalContent({
                   {bankError && <p role="alert" className="text-xs font-normal text-red-600">{bankError}</p>}
                 </label>
                 <label className="flex flex-col gap-1.5 text-xs font-medium text-slate-700 sm:col-span-2">
-                  {t('Tên chủ tài khoản (không dấu)')}
+                  {t('Tên chủ tài khoản')}
                   <input
                     type="text"
                     maxLength={120}
@@ -360,7 +343,7 @@ function SettlementVietQrModalContent({
                   ) : (
                     <div className="flex flex-col items-center gap-2 py-8 text-center text-xs text-slate-500">
                       <AlertCircle size={20} className="text-amber-500" />
-                      <p>{t('Không tải được ảnh VietQR. Vui lòng chuyển khoản thủ công theo thông tin bên cạnh.')}</p>
+                      <p>{t('Không tải được mã VietQR. Chuyển khoản theo thông tin bên cạnh.')}</p>
                     </div>
                   )}
                   <p className="mt-2 text-center text-[11px] text-slate-500">
@@ -456,8 +439,9 @@ function SettlementVietQrModalContent({
                 </div>
               </form>
             </div>
-          )
-        ) : (
+          )}
+        </Tabs.Content>
+        <Tabs.Content value="manual">
           <form onSubmit={(event) => void handleConfirmPaid(event)} className="space-y-4">
             <div>
               <label htmlFor="manual-payment-ref" className="block text-xs font-medium text-slate-700">
@@ -488,8 +472,8 @@ function SettlementVietQrModalContent({
               </Button>
             </div>
           </form>
-        )}
-      </div>
+        </Tabs.Content>
+      </Tabs.Root>
     </Modal>
   );
 }

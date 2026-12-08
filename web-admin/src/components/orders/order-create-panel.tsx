@@ -238,7 +238,7 @@ export function OrderCreatePanel({
         priority,
       });
       if (activeZone && zoneCheck && !zoneCheck.in_zone && zoneCheck.allowed) {
-        toast.warning(t("Đã tạo đơn hàng (lưu ý: điểm giao nằm ngoài vùng phục vụ)."));
+        toast.warning(t("Đã tạo đơn. Điểm giao nằm ngoài vùng phục vụ."));
       } else {
         toast.success(t("Đã tạo đơn hàng"));
       }
@@ -255,7 +255,6 @@ export function OrderCreatePanel({
       {!inModal && (
         <div>
           <h2 className="text-lg font-bold text-slate-950">{t("Tạo đơn hàng")}</h2>
-          <p className="mt-1 text-sm text-slate-600">{t("Nhập người nhận, sau đó tìm hoặc đặt ghim tại điểm giao.")}</p>
         </div>
       )}
       {order ? (
@@ -295,7 +294,7 @@ export function OrderCreatePanel({
         onChange={(event) => setEmail(event.target.value)}
       />
       <fieldset className="space-y-3">
-        <legend className="text-sm font-medium text-slate-900">{t('Khung giờ giao hàng (tùy chọn)')}</legend>
+        <legend className="text-sm font-medium text-slate-900">{t('Khung giờ giao hàng')}</legend>
         <div className="grid gap-4 sm:grid-cols-2">
           <Input
             label={t('Bắt đầu khung giờ hẹn')}
@@ -311,14 +310,13 @@ export function OrderCreatePanel({
             onChange={(event) => setAppointmentEnd(event.target.value)}
           />
         </div>
-        <p className="text-xs text-slate-600">{t('Giờ Việt Nam. Để trống cả hai ô nếu giao linh hoạt.')}</p>
       </fieldset>
       <label className="block text-xs font-semibold text-slate-700">{t("Địa chỉ giao")}
         <textarea required={!editing} readOnly={editing} rows={3} value={address} onChange={(event) => setAddress(event.target.value)} placeholder={editing ? undefined : t("Địa chỉ sẽ tự điền sau khi chọn vị trí trên bản đồ")} className="mt-1 w-full resize-none rounded-sm border border-slate-300 bg-white px-3 py-2 text-sm read-only:bg-slate-50" />
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <Input
-          label={t("Tổng khối lượng (kg)")}
+          label={t("Tổng khối lượng, kg")}
           leadingIcon={<Scale size={16} />}
           required
           min={editing ? '0' : '0.1'}
@@ -330,7 +328,7 @@ export function OrderCreatePanel({
         />
         <div>
           <Input
-            label={t('Thời gian dừng (phút)')}
+            label={t('Thời gian dừng, phút')}
             leadingIcon={<Clock size={16} />}
             type="number"
             min="0"
@@ -340,12 +338,8 @@ export function OrderCreatePanel({
             required={editing}
             placeholder="5"
             onChange={(event) => setServiceDuration(event.target.value)}
-            aria-describedby="order-service-duration-hint"
             className="tabular-nums"
           />
-          <span id="order-service-duration-hint" className="mt-1 block px-1 text-xs font-normal text-slate-500">
-            {t('Mặc định 5 phút tại điểm giao.')}
-          </span>
         </div>
         <label className="block text-xs font-semibold text-slate-700">{t("Mức độ ưu tiên")}
           <CustomSelect

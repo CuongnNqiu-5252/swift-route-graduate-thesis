@@ -29,9 +29,13 @@ export interface MapPlanHighlight {
 
 export interface MapDriverMarker {
   id: string;
+  userId?: string;
   position: [number, number];
   name?: string;
   vehicle?: string;
+  vehicleType?: string;
+  avatarPath?: string;
+  bearing?: number;
   signal?: 'live' | 'stale' | 'reconnecting' | 'waiting';
 }
 export interface OptimizationStop {

@@ -131,7 +131,7 @@ export function DriverProfilesPanel({
       return;
     }
     if (!/^\+?[0-9]{9,15}$/.test(trimmedPhone)) {
-      setProfileError(t('Số điện thoại không hợp lệ (9–15 chữ số).'));
+      setProfileError(t('Số điện thoại cần 9–15 chữ số.'));
       return;
     }
     if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
@@ -310,7 +310,6 @@ export function DriverProfilesPanel({
             if (!open && !busy) resetComposer();
           }}
           title={t('Thêm tài xế')}
-          description={t('Tạo hồ sơ tài xế nội bộ. Sau khi lưu, cấp mã kích hoạt 12 chữ số để tài xế đăng nhập ứng dụng.')}
           className="max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-xl overflow-y-auto"
         >
           {actionError && (
@@ -343,7 +342,7 @@ export function DriverProfilesPanel({
                 type="email"
                 label={t('Email liên hệ')}
                 leadingIcon={<Mail size={16} />}
-                placeholder={t('Tùy chọn — dùng gửi mã kích hoạt')}
+                placeholder={t('Dùng gửi mã kích hoạt')}
               />
             </div>
             <div className="space-y-3.5 border-t border-slate-200 pt-4">
@@ -370,7 +369,7 @@ export function DriverProfilesPanel({
               <Input
                 name="capacity"
                 type="number"
-                label={t('Sức chứa (đơn)')}
+                label={t('Sức chứa, đơn')}
                 leadingIcon={<Package size={16} />}
                 min={1}
                 required
@@ -549,7 +548,7 @@ export function DriverProfilesPanel({
                   />
                 </label>
                 <label className={fieldRow}>
-                  <span>{t('Sức chứa (đơn)')}</span>
+                  <span>{t('Sức chứa, đơn')}</span>
                   <input
                     type="number"
                     min={1}
@@ -596,7 +595,7 @@ export function DriverProfilesPanel({
                 rows={[
                   [t('Loại phương tiện'), profileDriver.vehicle_type ? t(driverVehicleLabel(profileDriver.vehicle_type)) : '—'],
                   [t('Biển số'), profileDriver.vehicle_plate || '—'],
-                  [t('Sức chứa (đơn)'), profileDriver.capacity ?? '—'],
+                  [t('Sức chứa, đơn'), profileDriver.capacity ?? '—'],
                   [t('Ca làm'), formatDriverShift(profileDriver.shift_start, profileDriver.shift_end)],
                 ]}
               />
@@ -696,7 +695,7 @@ export function DriverProfilesPanel({
                   />
                 </label>
                 <label className={fieldRow}>
-                  {t('Tên chủ tài khoản (không dấu)')}
+                  {t('Tên chủ tài khoản')}
                   <input
                     type="text"
                     maxLength={120}

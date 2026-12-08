@@ -5,9 +5,9 @@ import { useLocale } from '@/i18n/provider';
 import { useAuth } from '@/application/contexts/auth-context';
 import { useDrivers } from '@/application/hooks/use-drivers';
 import { useOrderPage } from '@/application/hooks/use-order-page';
-import { AccessDeniedNotice, PermissionGuard } from '@/components/auth/permission-guard';
+import { AccessDeniedNotice } from '@/components/auth/permission-guard';
 import { OrderCreatePanel } from '@/components/orders/order-create-panel';
-import { OrderImportAddressQueue, OrderImportPanel } from '@/components/orders/order-import-panel';
+import { OrderImportAddressQueue, OrderImportPanel, type OpenPendingAddressEditor } from '@/components/orders/order-import-panel';
 import { OrderTable, type OrderPlanningSelection } from '@/components/orders/order-table';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -34,7 +34,8 @@ import {
   X
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 
 const STATUS_TABS: { label: string; value?: OrderStatus }[] = [
@@ -65,10 +66,11 @@ interface OrdersWorkspaceProps {
   selection?: OrderPlanningSelection;
   onOrdersChanged?: () => void;
   onStopDurationChanged?: () => void;
-  headerActions?: ReactNode;
+  addOrderContainer?: HTMLDivElement | null;
+  onEditPendingAddress?: OpenPendingAddressEditor;
 }
 
-export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selection, onOrdersChanged, onStopDurationChanged, headerActions }: OrdersWorkspaceProps) {
+export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selection, onOrdersChanged, onStopDurationChanged, addOrderContainer, onEditPendingAddress }: OrdersWorkspaceProps) {
   const { t } = useLocale();
   const { hasPermission } = useAuth();
   const searchParams = useSearchParams();
@@ -189,47 +191,64 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
     return <AccessDeniedNotice requiredPermission="order:read" />;
   }
 
+  const refreshButton = (
+    <Button
+      type="button"
+      variant={embedded ? 'ghost' : 'outline'}
+      size="sm"
+      className={embedded ? 'size-11 shrink-0 cursor-pointer p-0 sm:size-9' : 'min-h-11 cursor-pointer sm:min-h-9'}
+      aria-label={t('Làm mới')}
+      title={embedded ? t('Làm mới') : undefined}
+      onClick={() => {
+        setImportRevision((value) => value + 1);
+        void refetch();
+      }}
+      isLoading={isLoading}
+    >
+      {(!embedded || !isLoading) && <RefreshCw size={14} aria-hidden="true" />}
+      {!embedded && t('Làm mới')}
+    </Button>
+  );
+
+  const addOrderButton = canAddOrder && (
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger asChild>
+        <Button type="button" variant={embedded ? 'outline' : 'default'} size="sm"
+          className="min-h-11 cursor-pointer whitespace-nowrap sm:min-h-9">
+          <Plus size={15} aria-hidden="true" />
+          {t('Thêm đơn')}
+          <ChevronDown size={14} aria-hidden="true" />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={6}
+          className="z-50 min-w-40 rounded-sm bg-white p-1 text-sm text-slate-800 shadow-lg ring-1 ring-slate-200">
+          <DropdownMenu.Item onSelect={() => setEntryPanel('create')}
+            className="flex min-h-11 cursor-pointer items-center gap-2 rounded px-3 outline-none data-highlighted:bg-slate-100 sm:min-h-9">
+            <Plus size={16} aria-hidden="true" />
+            {t('Tạo đơn')}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => setEntryPanel('import')}
+            className="flex min-h-11 cursor-pointer items-center gap-2 rounded px-3 outline-none data-highlighted:bg-slate-100 sm:min-h-9">
+            <FileSpreadsheet size={16} aria-hidden="true" />
+            {t('Nhập đơn từ Excel')}
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+
   return (
     <div className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {!embedded && <h1 className="text-xl font-semibold text-slate-950">{t('Quản lý đơn hàng')}</h1>}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" size="sm" className="min-h-11 cursor-pointer sm:min-h-9" onClick={() => {
-            setImportRevision((value) => value + 1);
-            void refetch();
-          }} isLoading={isLoading}>
-            <RefreshCw size={14} aria-hidden="true" />
-            {t('Làm mới')}
-          </Button>
-          <PermissionGuard permission="order:create">
-            <DropdownMenu.Root modal={false}>
-              <DropdownMenu.Trigger asChild>
-                <Button type="button" size="sm" className="min-h-11 cursor-pointer sm:min-h-9">
-                  <Plus size={15} aria-hidden="true" />
-                  {t('Thêm đơn')}
-                  <ChevronDown size={14} aria-hidden="true" />
-                </Button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content align="end" sideOffset={6}
-                  className="z-50 min-w-40 rounded-sm bg-white p-1 text-sm text-slate-800 shadow-lg ring-1 ring-slate-200">
-                  <DropdownMenu.Item onSelect={() => setEntryPanel('create')}
-                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded px-3 outline-none data-highlighted:bg-slate-100 sm:min-h-9">
-                    <Plus size={16} aria-hidden="true" />
-                    {t('Tạo đơn')}
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item onSelect={() => setEntryPanel('import')}
-                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded px-3 outline-none data-highlighted:bg-slate-100 sm:min-h-9">
-                    <FileSpreadsheet size={16} aria-hidden="true" />
-                    {t('Nhập đơn từ Excel')}
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
-          </PermissionGuard>
-          {headerActions}
+      {embedded ? (addOrderContainer && createPortal(addOrderButton, addOrderContainer)) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-semibold text-slate-950">{t('Quản lý đơn hàng')}</h1>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {refreshButton}
+            {addOrderButton}
+          </div>
         </div>
-      </div>
+      )}
 
       <Modal
         open={entryPanel === 'create' && canAddOrder}
@@ -312,11 +331,14 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
       </div>
 
       {showPendingAddresses && hasPermission('order:create') ? (
-        <OrderImportAddressQueue revision={importRevision} onCompleted={() => {
-          setImportRevision((value) => value + 1);
-          void refetch();
-          onOrdersChanged?.();
-        }} />
+        <div className="space-y-2">
+          {embedded && <div className="flex justify-end">{refreshButton}</div>}
+          <OrderImportAddressQueue revision={importRevision} onEditAddress={onEditPendingAddress} onCompleted={() => {
+            setImportRevision((value) => value + 1);
+            void refetch();
+            onOrdersChanged?.();
+          }} />
+        </div>
       ) : (
         <>
           {/* Unified Search & Warehouse Filter Toolbar */}
@@ -338,7 +360,7 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
                     setQuery(event.target.value);
                     setPage(1);
                   }}
-                  placeholder={t("Tìm mã đơn (DH-100001), tên người nhận, địa chỉ, tài xế, biển số…")}
+                  placeholder={t("Tìm mã đơn, người nhận, địa chỉ, tài xế, biển số…")}
                   aria-label={t("Tìm kiếm đơn hàng")}
                   className="h-10 w-full rounded-sm border border-slate-300 bg-white pl-9 pr-9 text-sm text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                 />
@@ -368,7 +390,7 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
                       setPage(1);
                     }}
                     options={[
-                      { value: '', label: `${t("Tất cả kho lấy (")}${warehouseOptions.length})` },
+                      { value: '', label: `${t("Tất cả kho lấy")} · ${warehouseOptions.length}` },
                       ...warehouseOptions.map((item) => ({ value: item.value, label: item.label })),
                     ]}
                   />
@@ -417,11 +439,14 @@ export function OrdersWorkspace({ embedded = false, refreshRevision = 0, selecti
               )}
             </div>
 
-            <p role="status" className="shrink-0 text-xs tabular-nums text-slate-500 sm:text-sm">
-              {isLoading
-                ? t("Đang tải đơn hàng…")
-                : error ? "—" : `${t("Hiển thị")} ${paginatedOrders.length} / ${totalOrders} ${t("đơn")}`}
-            </p>
+            <div className="flex shrink-0 items-center justify-between gap-1">
+              <p role="status" className="text-xs tabular-nums text-slate-500 sm:text-sm">
+                {isLoading
+                  ? t("Đang tải đơn hàng…")
+                  : error ? "—" : `${t("Hiển thị")} ${paginatedOrders.length} / ${totalOrders} ${t("đơn")}`}
+              </p>
+              {embedded && refreshButton}
+            </div>
           </div>
 
           {error && (

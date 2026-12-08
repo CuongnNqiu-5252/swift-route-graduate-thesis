@@ -730,7 +730,7 @@ export default function OperationsPage() {
 
                 {resolvingAction && (
                   <div className="mt-3 space-y-2 rounded-sm border border-indigo-100 bg-indigo-50/50 p-3">
-                    <label className="text-xs font-semibold text-slate-800">{t('Ghi chú điều phối (Tùy chọn):')}</label>
+                    <label className="text-xs font-semibold text-slate-800">{t('Ghi chú điều phối')}</label>
                     <textarea
                       value={resolutionNotes}
                       onChange={(e) => setResolutionNotes(e.target.value)}
@@ -810,7 +810,7 @@ export default function OperationsPage() {
 
             <div>
               <label htmlFor="return-action-notes" className="mb-1.5 block text-xs font-semibold text-slate-800">
-                {t('Ghi chú (tùy chọn)')}
+                {t('Ghi chú')}
               </label>
               <textarea
                 id="return-action-notes"

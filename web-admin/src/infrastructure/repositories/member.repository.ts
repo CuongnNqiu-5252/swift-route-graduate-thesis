@@ -35,6 +35,7 @@ function mapMember(raw: ApiRecord): TenantMember {
     revoked_permissions: mapStringArray(value(raw, 'revokedPermissions', 'revoked_permissions')),
     effective_permissions: mapStringArray(value(raw, 'effectivePermissions', 'effective_permissions')),
     permissions_version: Number(value(raw, 'permissionsVersion', 'permissions_version') ?? 1),
+    avatar_version: String(value(raw, 'avatarVersion', 'avatar_version') ?? '') || undefined,
   };
 }
 

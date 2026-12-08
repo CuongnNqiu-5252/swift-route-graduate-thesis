@@ -187,7 +187,7 @@ export function OrderTimelinePanel({
             const roleKey = roleLabelKey(event.actor_role);
             const images: Array<{ url: string; label: string }> = [];
             if (event.proof_url) {
-              images.push({ url: event.proof_url, label: t('Xem ảnh giao hàng (POD)') });
+              images.push({ url: event.proof_url, label: t('Xem ảnh giao hàng') });
             }
             for (const url of event.evidence_urls ?? []) {
               if (url && url !== event.proof_url) {

@@ -391,11 +391,6 @@ export function DriverActivationPanel({ onDriversMutated }: DriverActivationPane
             <h2 id="driver-activation-heading" className="text-sm font-semibold text-slate-950">
               {t('Kích hoạt & Trạng thái ứng dụng tài xế')}
             </h2>
-            <p className="mt-0.5 text-xs text-slate-600">
-              {t(
-                'Cấp mã 12 chữ số để tài xế đăng nhập ứng dụng di động không cần mật khẩu. Mỗi tài xế chỉ kích hoạt 1 thiết bị tại một thời điểm.'
-              )}
-            </p>
           </div>
           {!loading && !error && (
             <p className="text-xs tabular-nums text-slate-600" role="status">
@@ -529,11 +524,8 @@ export function DriverActivationPanel({ onDriversMutated }: DriverActivationPane
           <Smartphone size={28} className="text-slate-400" aria-hidden="true" />
           <p className="text-sm font-medium text-slate-900">
             {debouncedQuery || statusFilter !== 'ALL'
-              ? t('Không tìm thấy tài xế phù hợp với bộ lọc.')
-              : t('Chưa có hồ sơ tài xế nào trong doanh nghiệp.')}
-          </p>
-          <p className="max-w-md text-xs text-slate-600">
-            {t('Thêm hồ sơ tài xế ở tab "Hồ sơ & Duyệt", sau đó quay lại đây để tạo mã kích hoạt 12 chữ số.')}
+              ? t('Không tìm thấy tài xế phù hợp.')
+              : t('Chưa có hồ sơ tài xế.')}
           </p>
         </div>
       ) : (
@@ -632,7 +624,7 @@ export function DriverActivationPanel({ onDriversMutated }: DriverActivationPane
                           )}
                         </div>
                       ) : row.activation_status === 'KEY_EXPIRED' ? (
-                        <span className="text-amber-800">{t('Đã hết hạn (24h)')}</span>
+                        <span className="text-amber-800">{t('Hết hạn sau 24 giờ')}</span>
                       ) : row.activation_status === 'ACTIVATED' ? (
                         <span className="text-emerald-800">{t('Đã sử dụng')}</span>
                       ) : row.activation_status === 'DEACTIVATED' ? (
@@ -684,7 +676,7 @@ export function DriverActivationPanel({ onDriversMutated }: DriverActivationPane
                               variant="outline"
                               className="h-8 cursor-pointer px-2.5 text-xs"
                               disabled={busyAction || isSuspended}
-                              title={t('Tạo mã mới (vô hiệu hóa mã/phiên cũ)')}
+                              title={t('Tạo mã mới và hủy phiên cũ')}
                               onClick={() => void handleSingleActivate(row, true)}
                             >
                               <RotateCw size={13} aria-hidden="true" />
@@ -778,10 +770,10 @@ export function DriverActivationPanel({ onDriversMutated }: DriverActivationPane
           description={
             deactivateTargetIds.length === 1
               ? `${t('Tài xế')} ${deactivateDriverNames} ${t(
-                'sẽ mất quyền truy cập vào ứng dụng di động ngay lập tức (phiên đăng nhập, Access Token và Refresh Token của thiết bị này sẽ bị thu hồi). Hồ sơ tài xế và lịch sử giao hàng vẫn được giữ nguyên.'
+                'sẽ mất quyền truy cập ứng dụng ngay lập tức. Hồ sơ và lịch sử giao hàng vẫn được giữ.'
               )}`
               : `${deactivateTargetIds.length} ${t(
-                'tài xế đã chọn sẽ mất quyền truy cập vào ứng dụng di động ngay lập tức. Để sử dụng lại, bạn cần tạo mã kích hoạt mới.'
+                'tài xế đã chọn sẽ mất quyền truy cập ứng dụng ngay lập tức.'
               )}`
           }
           confirmLabel={t('Xác nhận hủy kích hoạt')}

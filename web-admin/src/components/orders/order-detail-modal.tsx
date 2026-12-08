@@ -334,11 +334,11 @@ function OrderDetail({ orderId, editing, onEditingChange, onOrderUpdated }: {
                 </span>
               )}
             </DetailField>
-            <DetailField label={t('Thời gian dừng (phút)')}>
+            <DetailField label={t('Thời gian dừng, phút')}>
               {canEdit ? (
                 <form onSubmit={saveServiceDuration} className="flex flex-wrap items-center gap-2">
                   <input type="number" min="0" max="2147483647" step="1" required
-                    aria-label={t('Thời gian dừng (phút)')}
+                    aria-label={t('Thời gian dừng, phút')}
                     value={serviceDuration ?? String(order.service_duration_minutes)}
                     onChange={(event) => setServiceDuration(event.target.value)}
                     disabled={updatingOrder}
