@@ -34,7 +34,11 @@ public record PublicOrderTrackingResponse(
                 String latestProofUrl,
                 Instant createdAt,
                 Instant estimatedArrivalAt,
+                LocationResponse pickupPosition,
                 LocationResponse stopPosition,
+                boolean liveTrackingActive,
+                boolean discloseEta,
+                PublicDriverLocationResponse driverPosition,
 
                 Instant updatedAt,
                 List<PublicTrackingMilestoneResponse> milestones) {

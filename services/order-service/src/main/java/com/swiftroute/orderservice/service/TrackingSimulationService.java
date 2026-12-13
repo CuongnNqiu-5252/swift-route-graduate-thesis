@@ -20,6 +20,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.swiftroute.orderservice.entity.enums.OrderStatus;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,6 +54,7 @@ public class TrackingSimulationService {
     }
 
     private final Map<UUID, List<SseEmitter>> orderEmitters = new ConcurrentHashMap<>();
+    private final Map<UUID, List<SseEmitter>> publicOrderEmitters = new ConcurrentHashMap<>();
     private final Map<UUID, List<SseEmitter>> fleetEmitters = new ConcurrentHashMap<>();
     private final Map<UUID, DriverPositionSnapshot> latestDriverPositions = new ConcurrentHashMap<>();
     private final Map<UUID, Map<UUID, DriverPositionSnapshot>> latestFleetPositions = new ConcurrentHashMap<>();
@@ -107,6 +109,75 @@ public class TrackingSimulationService {
             removeEmitter(streamKey, emitter);
         }
         return emitter;
+    }
+
+    /**
+     * Subscribes an unauthenticated recipient to a sanitized public SSE stream for an order.
+     * Never emits internal order, driver, or tenant UUIDs.
+     */
+    public SseEmitter subscribePublicOrder(UUID orderId, UUID assignedDriverId, OrderStatus currentStatus) {
+        SseEmitter emitter = new SseEmitter(1_800_000L);
+        List<SseEmitter> emitters = publicOrderEmitters.computeIfAbsent(
+                orderId, ignored -> new CopyOnWriteArrayList<>());
+        emitters.add(emitter);
+
+        emitter.onCompletion(() -> removeFromEmitters(publicOrderEmitters, orderId, emitter));
+        emitter.onTimeout(() -> removeFromEmitters(publicOrderEmitters, orderId, emitter));
+        emitter.onError(error -> removeFromEmitters(publicOrderEmitters, orderId, emitter));
+
+        boolean liveActive = currentStatus == OrderStatus.IN_TRANSIT;
+        try {
+            emitter.send(SseEmitter.event()
+                    .name("connected")
+                    .reconnectTime(3_000L)
+                    .data(Map.of(
+                            "status", "CONNECTED",
+                            "order_status", currentStatus != null ? currentStatus.name() : "UNKNOWN",
+                            "live_tracking_active", liveActive,
+                            "server_time", Instant.now().toString())));
+            if (liveActive) {
+                getLatestOrderPosition(orderId, assignedDriverId).ifPresent(snapshot -> {
+                    try {
+                        emitter.send(SseEmitter.event()
+                                .name("location_snapshot")
+                                .data(publicLocationPayload(snapshot, "SNAPSHOT")));
+                    } catch (IOException error) {
+                        removeFromEmitters(publicOrderEmitters, orderId, emitter);
+                    }
+                });
+            }
+        } catch (IOException error) {
+            removeFromEmitters(publicOrderEmitters, orderId, emitter);
+        }
+        return emitter;
+    }
+
+    /**
+     * Resolves the freshest non-expired driver GPS snapshot for an order from either
+     * the per-order stream key or the assigned driver's global position cache.
+     */
+    public Optional<DriverPositionSnapshot> getLatestOrderPosition(UUID orderId, UUID assignedDriverId) {
+        if (orderId == null) {
+            return Optional.empty();
+        }
+        Instant cutoff = Instant.now().minus(SNAPSHOT_TTL);
+        DriverPositionSnapshot orderSnap = readSnapshot(STREAM_KEY_PREFIX + orderId)
+                .filter(snap -> snap.recordedAt() != null && !snap.recordedAt().isBefore(cutoff))
+                .orElse(null);
+        DriverPositionSnapshot driverSnap = assignedDriverId != null
+                ? getLatestDriverPosition(assignedDriverId).orElse(null)
+                : null;
+        if (orderSnap == null) {
+            return Optional.ofNullable(driverSnap);
+        }
+        if (driverSnap == null) {
+            return Optional.of(orderSnap);
+        }
+        int timeOrder = driverSnap.recordedAt().compareTo(orderSnap.recordedAt());
+        if (timeOrder > 0 || (timeOrder == 0 && driverSnap.sequence() > orderSnap.sequence())) {
+            return Optional.of(driverSnap);
+        }
+        return Optional.of(orderSnap);
     }
 
     /**
@@ -205,6 +276,10 @@ public class TrackingSimulationService {
         writeSnapshot(STREAM_KEY_PREFIX + streamKey, snapshot);
         Map<String, Object> payload = locationPayload(streamKey, snapshot, "LIVE");
         send(streamKey, "location_update", payload);
+        if (publicOrderEmitters.containsKey(streamKey)) {
+            sendToEmitters(publicOrderEmitters, streamKey, "location_update",
+                    publicLocationPayload(snapshot, "LIVE"));
+        }
     }
 
     /**
@@ -349,6 +424,28 @@ public class TrackingSimulationService {
         if (driverId != null)
             payload.put("driver_id", driverId.toString());
         send(orderId, "status_update", payload);
+
+        if (publicOrderEmitters.containsKey(orderId)) {
+            Map<String, Object> publicPayload = new LinkedHashMap<>();
+            publicPayload.put("status", status);
+            publicPayload.put("live_tracking_active", OrderStatus.IN_TRANSIT.name().equals(status));
+            publicPayload.put("timestamp", Instant.now().toString());
+            sendToEmitters(publicOrderEmitters, orderId, "status_update", publicPayload);
+
+            if (OrderStatus.DELIVERED.name().equals(status)
+                    || OrderStatus.RETURNED.name().equals(status)
+                    || OrderStatus.CANCELLED.name().equals(status)) {
+                List<SseEmitter> terminalEmitters = publicOrderEmitters.remove(orderId);
+                if (terminalEmitters != null) {
+                    for (SseEmitter emitter : new ArrayList<>(terminalEmitters)) {
+                        try {
+                            emitter.complete();
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Scheduled(fixedDelay = 20_000L)
@@ -357,6 +454,8 @@ public class TrackingSimulationService {
         orderEmitters.keySet().forEach(orderId -> send(orderId, "heartbeat", Map.of(
                 "order_id", orderId.toString(),
                 "server_time", serverTime)));
+        publicOrderEmitters.keySet().forEach(orderId -> sendToEmitters(publicOrderEmitters, orderId, "heartbeat",
+                Map.of("server_time", serverTime)));
         fleetEmitters.keySet().forEach(tenantId -> sendToEmitters(fleetEmitters, tenantId, "heartbeat", Map.of(
                 "tenant_id", tenantId.toString(),
                 "server_time", serverTime)));
@@ -411,6 +510,22 @@ public class TrackingSimulationService {
         payload.put("accuracy_m", snapshot.accuracyM());
         payload.put("speed_mps", snapshot.speedMps());
         payload.put("speed_kmh", snapshot.speedMps() != null ? snapshot.speedMps() * 3.6 : 30.0);
+        payload.put("bearing", snapshot.bearing());
+        payload.put("recorded_at", snapshot.recordedAt().toString());
+        payload.put("sequence", snapshot.sequence());
+        payload.put("status", status);
+        return payload;
+    }
+
+    private Map<String, Object> publicLocationPayload(
+            DriverPositionSnapshot snapshot,
+            String status) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("lat", snapshot.lat());
+        payload.put("lng", snapshot.lng());
+        payload.put("accuracy_m", snapshot.accuracyM());
+        payload.put("speed_mps", snapshot.speedMps());
+        payload.put("speed_kmh", snapshot.speedMps() != null ? snapshot.speedMps() * 3.6 : null);
         payload.put("bearing", snapshot.bearing());
         payload.put("recorded_at", snapshot.recordedAt().toString());
         payload.put("sequence", snapshot.sequence());

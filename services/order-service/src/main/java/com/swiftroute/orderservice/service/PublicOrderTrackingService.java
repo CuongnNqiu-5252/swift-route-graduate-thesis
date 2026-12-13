@@ -8,12 +8,15 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swiftroute.orderservice.dto.response.LocationResponse;
+import com.swiftroute.orderservice.dto.response.PublicDriverLocationResponse;
 import com.swiftroute.orderservice.dto.response.PublicOrderTrackingResponse;
 import com.swiftroute.orderservice.dto.response.PublicTrackingMilestoneResponse;
 import com.swiftroute.orderservice.entity.DeliveryAttempt;
@@ -48,13 +51,10 @@ public class PublicOrderTrackingService {
     private final TenantTrackingConfigService tenantTrackingConfigService;
     private final ObjectMapper objectMapper;
 
-    /**
-     * Resolves an order by public tracking token, enforces terminal TTL, masks PII,
-     * and excludes internal operator notes, handovers, and return discrepancy
-     * records.
-     */
-    @Transactional(readOnly = true)
-    public PublicOrderTrackingResponse getByTrackingToken(String rawToken) {
+    @Autowired(required = false)
+    private TrackingSimulationService trackingSimulationService;
+
+    private Order resolveAccessibleOrder(String rawToken) {
         OrderTrackingLink link = orderTrackingLinkService.validateToken(rawToken);
 
         Order order = orderRepository
@@ -64,6 +64,17 @@ public class PublicOrderTrackingService {
         if (isExpiredTerminalOrder(order)) {
             throw new AppException(ErrorCode.ORDER_NOT_FOUND);
         }
+        return order;
+    }
+
+    /**
+     * Resolves an order by public tracking token, enforces terminal TTL, masks PII,
+     * and excludes internal operator notes, handovers, and return discrepancy
+     * records.
+     */
+    @Transactional(readOnly = true)
+    public PublicOrderTrackingResponse getByTrackingToken(String rawToken) {
+        Order order = resolveAccessibleOrder(rawToken);
 
         List<PublicTrackingMilestoneResponse> milestones = new ArrayList<>();
 
@@ -85,15 +96,34 @@ public class PublicOrderTrackingService {
         String orderCode = isNonBlank(order.getOrderCode()) ? order.getOrderCode() : order.getExternalOrderCode();
 
         // Tracking information
-        Instant estimatedArrivalAt = tenantTrackingConfigService.disclosesEta(order.getTenant().getId())
+        boolean discloseEta = order.getTenant() != null
+                && tenantTrackingConfigService.disclosesEta(order.getTenant().getId());
+        Instant estimatedArrivalAt = discloseEta
                 ? resolveEstimatedArrivalAt(order)
                 : null;
 
-        LocationResponse stopPosition = null;
+        LocationResponse pickupPosition = (order.getPickupLat() != null && order.getPickupLng() != null)
+                ? new LocationResponse(order.getPickupLat(), order.getPickupLng())
+                : null;
+        LocationResponse stopPosition = (order.getDeliveryLat() != null && order.getDeliveryLng() != null)
+                ? new LocationResponse(order.getDeliveryLat(), order.getDeliveryLng())
+                : null;
 
-        stopPosition = new LocationResponse(
-                order.getDeliveryLat(),
-                order.getDeliveryLng());
+        boolean liveTrackingActive = order.getStatus() == OrderStatus.IN_TRANSIT;
+        PublicDriverLocationResponse driverPosition = null;
+        if (liveTrackingActive && trackingSimulationService != null) {
+            driverPosition = trackingSimulationService
+                    .getLatestOrderPosition(order.getId(), order.getAssignedDriverId())
+                    .map(snap -> new PublicDriverLocationResponse(
+                            snap.lat(),
+                            snap.lng(),
+                            snap.accuracyM(),
+                            snap.speedMps(),
+                            snap.speedMps() != null ? snap.speedMps() * 3.6 : null,
+                            snap.bearing(),
+                            snap.recordedAt()))
+                    .orElse(null);
+        }
 
         return PublicOrderTrackingResponse.builder()
                 .trackingToken(rawToken)
@@ -114,10 +144,29 @@ public class PublicOrderTrackingService {
                 .latestProofUrl(latestProofUrl)
                 .createdAt(order.getCreatedAt())
                 .estimatedArrivalAt(estimatedArrivalAt)
+                .pickupPosition(pickupPosition)
                 .stopPosition(stopPosition)
+                .liveTrackingActive(liveTrackingActive)
+                .discloseEta(discloseEta)
+                .driverPosition(driverPosition)
                 .updatedAt(order.getUpdatedAt())
                 .milestones(List.copyOf(milestones))
                 .build();
+    }
+
+    /**
+     * Subscribes a recipient to real-time sanitized driver location and order status
+     * SSE updates without holding a database transaction open.
+     */
+    public SseEmitter streamByTrackingToken(String rawToken) {
+        if (trackingSimulationService == null) {
+            throw new AppException(ErrorCode.ORDER_NOT_FOUND);
+        }
+        Order order = resolveAccessibleOrder(rawToken);
+        return trackingSimulationService.subscribePublicOrder(
+                order.getId(),
+                order.getAssignedDriverId(),
+                order.getStatus());
     }
 
     private Instant resolveEstimatedArrivalAt(Order order) {

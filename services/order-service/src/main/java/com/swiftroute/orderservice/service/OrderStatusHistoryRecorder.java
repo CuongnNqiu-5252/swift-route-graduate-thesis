@@ -3,7 +3,10 @@ package com.swiftroute.orderservice.service;
 import java.util.Locale;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.swiftroute.orderservice.entity.Order;
 import com.swiftroute.orderservice.entity.OrderStatusHistory;
@@ -23,6 +26,9 @@ public class OrderStatusHistoryRecorder {
     private static final int MAX_REASON_LENGTH = 500;
 
     private final OrderStatusHistoryRepository historyRepository;
+
+    @Autowired(required = false)
+    private TrackingSimulationService trackingSimulationService;
 
     /**
      * Persists a status transition row when an order is created or moves to a different status.
@@ -49,6 +55,24 @@ public class OrderStatusHistoryRecorder {
                 .changedByRole(normalizeRole(actorRole))
                 .reason(truncate(reason, MAX_REASON_LENGTH))
                 .build());
+
+        notifyStatusChangeAfterCommit(order.getId(), to.name(), order.getAssignedDriverId());
+    }
+
+    private void notifyStatusChangeAfterCommit(UUID orderId, String status, UUID driverId) {
+        if (trackingSimulationService == null) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    trackingSimulationService.broadcastStatus(orderId, status, null, driverId);
+                }
+            });
+            return;
+        }
+        trackingSimulationService.broadcastStatus(orderId, status, null, driverId);
     }
 
     private static String normalizeRole(String role) {
