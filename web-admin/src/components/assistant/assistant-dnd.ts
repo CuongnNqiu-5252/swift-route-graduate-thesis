@@ -54,7 +54,7 @@ function normalizeItems(input: AssistantAttachment | AssistantAttachment[]): Ass
     seen.add(key);
     items.push({ ...item, code: item.code.trim() });
   }
-  return items.slice(0, MAX_ASSISTANT_ATTACHMENTS);
+  return items;
 }
 
 /** True when a drag carries an assistant entity. Safe in dragenter/dragover, where getData is hidden. */
@@ -64,7 +64,7 @@ export function hasAssistantDragData(dt: DataTransfer | null | undefined): boole
 
 /** Call from onDragStart of a dedicated drag handle. Also lights up the assistant drop dock. */
 export function writeAssistantDragData(dt: DataTransfer, input: AssistantAttachment | AssistantAttachment[]): void {
-  const items = normalizeItems(input);
+  const items = normalizeItems(input).slice(0, MAX_ASSISTANT_ATTACHMENTS);
   if (!items.length) return;
   dt.setData(ASSISTANT_DND_MIME, JSON.stringify(items));
   dt.setData('text/plain', items.map((item) => item.code).join(', '));
@@ -79,7 +79,7 @@ export function readAssistantDragData(dt: DataTransfer | null | undefined): Assi
     const raw = dt.getData(ASSISTANT_DND_MIME);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return normalizeItems(Array.isArray(parsed) ? (parsed as AssistantAttachment[]) : []);
+    return normalizeItems(Array.isArray(parsed) ? (parsed as AssistantAttachment[]) : []).slice(0, MAX_ASSISTANT_ATTACHMENTS);
   } catch {
     return [];
   }

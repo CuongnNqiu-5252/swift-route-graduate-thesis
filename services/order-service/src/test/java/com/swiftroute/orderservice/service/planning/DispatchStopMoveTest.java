@@ -7,10 +7,13 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -20,6 +23,8 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swiftroute.orderservice.client.RoutingEngineClient;
 import com.swiftroute.orderservice.dto.request.MovePlanStopRequest;
+import com.swiftroute.orderservice.dto.request.RemovePlanStopsRequest;
+import com.swiftroute.orderservice.dto.request.RemovePlanStopsRequest.PlanStops;
 import com.swiftroute.orderservice.dto.request.ReorderPlanStopsRequest;
 import com.swiftroute.orderservice.dto.routing.BatchOptimizationRequest;
 import com.swiftroute.orderservice.dto.routing.BatchOptimizationResponse;
@@ -28,18 +33,24 @@ import com.swiftroute.orderservice.dto.routing.BatchOptimizationResponse.Ordered
 import com.swiftroute.orderservice.entity.DispatchPlan;
 import com.swiftroute.orderservice.entity.Order;
 import com.swiftroute.orderservice.entity.Tenant;
+import com.swiftroute.orderservice.entity.enums.DeliveryTaskStatus;
 import com.swiftroute.orderservice.entity.enums.OrderStatus;
+import com.swiftroute.orderservice.entity.enums.PlanStatus;
 import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.exception.ErrorCode;
 import com.swiftroute.orderservice.repository.DispatchPlanRepository;
+import com.swiftroute.orderservice.repository.DeliveryTaskRepository;
+import com.swiftroute.orderservice.repository.OrderRepository;
 
 class DispatchStopMoveTest {
     private final Tenant tenant = Tenant.builder().id(UUID.randomUUID()).build();
     private final DispatchPlanRepository plans = mock(DispatchPlanRepository.class);
+    private final DeliveryTaskRepository tasks = mock(DeliveryTaskRepository.class);
+    private final OrderRepository orders = mock(OrderRepository.class);
     private final RoutingEngineClient routing = mock(RoutingEngineClient.class);
     private final ObjectMapper mapper = new ObjectMapper();
     private final DispatchOrchestrationService service = new DispatchOrchestrationService(
-            null, null, plans, null, null, routing, null, null, null, null, mapper);
+            null, orders, plans, tasks, null, routing, null, null, null, null, mapper);
 
     @BeforeEach
     void measureRoutesInTheRequestedOrder() {
@@ -191,6 +202,106 @@ class DispatchStopMoveTest {
         var first = mapper.readTree(approved.getRouteWaypoints()).path(0);
         assertThat(first.has("optimized_stop_ids")).isFalse();
         assertThat(first.path("stop_id").asText()).isEqualTo(a.getId().toString());
+    }
+
+    @Test
+    void releasesSelectedOrdersAcrossDraftsAndRemeasuresOnlyRetainedStops() throws Exception {
+        Order first = order("First");
+        Order selected = order("Selected");
+        Order last = order("Last");
+        Order lone = order("Lone stop");
+        DispatchPlan partial = draft(first, selected, last);
+        DispatchPlan emptied = draft(lone);
+        partial.setRouteWaypoints(mapper.writeValueAsString(List.of(Map.of("optimized_stop_ids",
+                List.of(first.getId(), selected.getId(), last.getId())))));
+
+        var result = remove(selection(partial, selected), selection(emptied, lone));
+
+        assertThat(result.updatedPlans()).containsExactly(partial);
+        assertThat(result.removedPlanIds()).containsExactly(emptied.getId());
+        assertThat(partial.getOrdersInStopOrder()).containsExactly(first, last);
+        assertThat(partial.getOrdersInStopOrder()).extracting(Order::getPlanStopIndex).containsExactly(1, 2);
+        assertThat(partial.getEstimatedDurationMinutes()).isEqualTo(12);
+        assertThat(partial.getTotalDistanceKm()).isEqualByComparingTo("2");
+        assertThat(mapper.readTree(partial.getRouteWaypoints()).findValuesAsText("stop_id"))
+                .containsExactly(first.getId().toString(), last.getId().toString());
+        assertThat(partial.getRouteWaypoints()).doesNotContain(selected.getId().toString());
+        assertThat(List.of(selected, lone)).allSatisfy(order -> {
+            assertThat(order.getStatus()).isEqualTo(OrderStatus.READY_FOR_DISPATCH);
+            assertThat(order.getPlanId()).isNull();
+            assertThat(order.getPlanStopIndex()).isNull();
+            assertThat(order.getAssignedDriverId()).isNull();
+        });
+        verify(plans).delete(emptied);
+        verify(routing, never()).optimizeBatch(any());
+    }
+
+    @Test
+    void rejectsTheWholeSelectionWhenAnotherDraftChangesOrIsApproved() {
+        Order selected = order("Selected");
+        Order other = order("Other");
+        DispatchPlan first = draft(order("Kept"), selected);
+        DispatchPlan second = draft(other);
+        PlanStops beforeEdit = selection(second, other);
+        second.setVersion(second.getVersion() + 1);
+
+        assertThatThrownBy(() -> remove(selection(first, selected), beforeEdit))
+                .isInstanceOfSatisfying(AppException.class, error ->
+                        assertThat(error.getErrorCode()).isEqualTo(ErrorCode.CONCURRENT_UPDATE));
+        second.setPlanStatus(PlanStatus.APPROVED);
+        assertThatThrownBy(() -> remove(selection(first, selected), selection(second, other)))
+                .isInstanceOfSatisfying(AppException.class, error ->
+                        assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_PLAN_STATUS));
+
+        assertThat(selected.getPlanId()).isEqualTo(first.getId());
+        assertThat(other.getPlanId()).isEqualTo(second.getId());
+        verifyNoInteractions(orders, tasks);
+        verify(routing, never()).measureOrderedRoute(any());
+    }
+
+    @Test
+    void doesNotReleaseAnyStopsIfARemainingRouteCannotBeMeasured() {
+        Order selected = order("Selected");
+        Order other = order("Other");
+        DispatchPlan first = draft(order("First retained"), selected);
+        DispatchPlan second = draft(order("Second retained"), other, order("Last retained"));
+        doAnswer(call -> {
+            BatchOptimizationRequest request = call.getArgument(0);
+            return request.stops().size() == 2 ? Optional.empty() : measure(request);
+        }).when(routing).measureOrderedRoute(any());
+
+        assertThatThrownBy(() -> remove(selection(first, selected), selection(second, other)))
+                .isInstanceOfSatisfying(AppException.class, error ->
+                        assertThat(error.getErrorCode()).isEqualTo(ErrorCode.ROUTE_MEASUREMENT_UNAVAILABLE));
+
+        assertThat(selected.getStatus()).isEqualTo(OrderStatus.PLANNED);
+        assertThat(selected.getPlanId()).isEqualTo(first.getId());
+        assertThat(other.getPlanId()).isEqualTo(second.getId());
+        verifyNoInteractions(orders);
+    }
+
+    @Test
+    void doesNotReleaseAnOrderWithAnActiveDeliveryTask() {
+        Order selected = order("Selected");
+        DispatchPlan plan = draft(selected);
+        when(tasks.existsByTenantIdAndOrder_IdInAndStatus(tenant.getId(), Set.of(selected.getId()),
+                DeliveryTaskStatus.OUT_FOR_DELIVERY)).thenReturn(true);
+
+        assertThatThrownBy(() -> remove(selection(plan, selected)))
+                .isInstanceOfSatisfying(AppException.class, error ->
+                        assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_PLAN_STATUS));
+
+        assertThat(selected.getPlanId()).isEqualTo(plan.getId());
+        verifyNoInteractions(orders);
+    }
+
+    private PlanStops selection(DispatchPlan plan, Order order) {
+        return new PlanStops(plan.getId(), plan.getVersion(), List.of(order.getId()));
+    }
+
+    private DispatchOrchestrationService.RemoveStopsResult remove(PlanStops... selections) {
+        return service.removeDraftStops(tenant.getId(), UUID.randomUUID(), "OWNER",
+                new RemovePlanStopsRequest(List.of(selections)));
     }
 
     private Order order(String name) {

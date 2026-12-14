@@ -2,24 +2,26 @@
 
 import { useLocale } from '@/i18n/provider';
 import * as Dialog from '@radix-ui/react-dialog';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { Button } from './button';
 
 interface ConfirmationDialogProps {
   title: string;
   description: string;
   confirmLabel: string;
+  cancelLabel?: string;
   destructive?: boolean;
   inputLabel?: string;
   defaultValue?: string;
+  children?: ReactNode;
   onCancel: () => void;
   onConfirm: (value: string) => void | boolean | Promise<void | boolean>;
 }
 
 /** Mount for one decision; unmount on cancel or successful completion. */
 export function ConfirmationDialog({
-  title, description, confirmLabel, destructive = false,
-  inputLabel, defaultValue = '', onCancel, onConfirm,
+  title, description, confirmLabel, cancelLabel, destructive = false,
+  inputLabel, defaultValue = '', children, onCancel, onConfirm,
 }: ConfirmationDialogProps) {
   const { t } = useLocale();
   const inputId = useId();
@@ -72,6 +74,7 @@ export function ConfirmationDialog({
             <Dialog.Description className="mt-2 break-words text-sm leading-6 text-slate-600">
               {description}
             </Dialog.Description>
+            {children}
             {inputLabel && (
               <div className="mt-5">
                 <label htmlFor={inputId} className="mb-2 block text-sm font-medium text-slate-900">{inputLabel}</label>
@@ -90,7 +93,7 @@ export function ConfirmationDialog({
             {error && <p role="alert" className="mt-4 text-sm leading-6 text-red-700">{error}</p>}
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <Button ref={cancelRef} type="button" variant="outline" disabled={submitting} onClick={onCancel}>
-                {t('Đóng')}
+                {cancelLabel ?? t('Đóng')}
               </Button>
               <Button type="submit" variant={destructive ? 'destructive' : 'default'} isLoading={submitting} disabled={Boolean(inputLabel && !value.trim())}>
                 {confirmLabel}

@@ -2135,5 +2135,16 @@
   "Vừa khung bản đồ": "Fit all routes on map",
   "Thu gọn toàn tuyến": "Zoom out to full route",
   "Phóng to điểm giao": "Zoom to delivery stop",
-  "Phóng to kho xuất phát": "Zoom to depot"
+  "Phóng to kho xuất phát": "Zoom to depot",
+  "Chuyển đơn sang tuyến khác?": "Move orders to another route?",
+  "Gỡ khỏi tuyến": "Remove from route",
+  "Gỡ khỏi tuyến?": "Remove from route?",
+  "Hoàn tất vùng chọn": "Finish selection area",
+  "Hỏi AI": "Ask AI",
+  "Không thể gỡ đơn khỏi tuyến. Vui lòng thử lại.": "Could not remove orders from the route. Try again.",
+  "Thao tác với đơn đã chọn": "Selected order actions",
+  "Tuyến đã thay đổi. Hãy kiểm tra lại vùng đã chọn.": "The route has changed. Review the selected area.",
+  "Tuyến đích sẽ được tối ưu lại. Thứ tự các điểm giao hiện có có thể thay đổi.": "The destination route will be reoptimized. Existing stops may be reordered.",
+  "Đã đưa đơn về hàng chờ điều phối.": "Orders returned to the dispatch queue.",
+  "đơn từ tuyến nháp sẽ về hàng chờ.": "order(s) from draft routes will return to the dispatch queue."
 }

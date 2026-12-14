@@ -15,8 +15,8 @@ import { useFleetLiveTracking } from '@/application/hooks/use-fleet-live-trackin
 import { useOrders } from '@/application/hooks/use-orders';
 import { usePlanLiveTracking } from '@/application/hooks/use-plan-live-tracking';
 import { AccessDeniedNotice } from '@/components/auth/permission-guard';
-import type { AssistantFocusTarget } from '@/components/assistant/assistant-dnd';
-import type { MapDraggedOrders, MapStopDrop, MapStopTarget } from '@/components/dispatch/dispatch-map-editing';
+import { attachEntityToAssistant, type AssistantFocusTarget } from '@/components/assistant/assistant-dnd';
+import type { MapDraggedOrders, MapSelectionArea, MapStopDrop, MapStopTarget } from '@/components/dispatch/dispatch-map-editing';
 import { DeliveryAddressEditor, type DeliveryPoint } from '@/components/dispatch/delivery-address-editor';
 import {
   resolveFocusTarget,
@@ -24,6 +24,7 @@ import {
   type MapFocusRequest,
 } from '@/components/dispatch/dispatch-map-focus';
 import { DispatchStopTimeline } from '@/components/dispatch/dispatch-stop-timeline';
+import { buildStopAttachments } from '@/components/dispatch/dispatch-stop-attachments';
 import { PlanApprovalPanel } from '@/components/dispatch/plan-approval-panel';
 import { ResizableDispatchPanel } from '@/components/dispatch/resizable-dispatch-panel';
 import { RouteMap } from '@/components/dispatch/route-map';
@@ -31,6 +32,7 @@ import { RouteMapFilters } from '@/components/dispatch/route-map-filters';
 import { OrdersWorkspace } from '@/components/orders/orders-workspace';
 import type { OpenPendingAddressEditor } from '@/components/orders/order-import-panel';
 import { Button } from '@/components/ui/button';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { Order } from '@/domain/entities/order.entity';
 import { PickupLocation } from '@/domain/entities/pickup-location.entity';
 import {
@@ -44,13 +46,13 @@ import { useLocale } from '@/i18n/provider';
 import { tenantUserAvatarPath } from '@/infrastructure/repositories/avatar.repository';
 import { operationFlowRepository } from '@/infrastructure/repositories/operation-flow.repository';
 import { orderImportRepository, type ImportAddress, type PendingAddress } from '@/infrastructure/repositories/order-import.repository';
-import { orderRepository } from '@/infrastructure/repositories/order.repository';
+import { orderRepository, type DraftStopRemoval } from '@/infrastructure/repositories/order.repository';
 import { pickupLocationRepository } from '@/infrastructure/repositories/pickup-location.repository';
 import { tenantSettingsRepository } from '@/infrastructure/repositories/tenant-settings.repository';
 import { ApiError } from '@/lib/api';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Tabs from '@radix-ui/react-tabs';
-import { ChevronDown, ClipboardList, Pentagon, Play, RefreshCw, Undo2, X } from 'lucide-react';
+import { ChevronDown, ClipboardList, Pentagon, Play, RefreshCw, Sparkles, Undo2, X } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -60,10 +62,7 @@ const tabClass = 'inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-
 
 type PendingMapEdit = {
   sourcePlan: DispatchPlanRecord;
-  targetPlan: DispatchPlanRecord;
-  orderIds: string[];
   sourceIds: string[];
-  targetIds: string[];
 };
 
 type PendingAddressEdit = {
@@ -126,10 +125,13 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
   const [isPlanningPanelOpen, setIsPlanningPanelOpen] = useState(false);
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(() => new Set());
   const [mapStopIds, setMapStopIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [selectionAreas, setSelectionAreas] = useState<MapSelectionArea[]>([]);
   const [drawingPolygon, setDrawingPolygon] = useState(false);
   const [dropTarget, setDropTarget] = useState<MapStopTarget | null>(null);
   const [mapDrag, setMapDrag] = useState<MapDraggedOrders | null>(null);
   const [pendingMapEdit, setPendingMapEdit] = useState<PendingMapEdit | null>(null);
+  const [mapTransfer, setMapTransfer] = useState<MapStopDrop | null>(null);
+  const [draftStopRemoval, setDraftStopRemoval] = useState<DraftStopRemoval[] | null>(null);
   const editingStops = useRef(false);
   const planRequest = useRef(0);
   const initializedPlanLink = useRef(false);
@@ -297,8 +299,8 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
       setPlans(list);
       setPendingMapEdit((edit) => {
         if (!edit) return null;
-        const stillCurrent = [edit.sourcePlan, edit.targetPlan].every((original) => list.some((plan) =>
-          plan.plan_id === original.plan_id && plan.version === original.version && isEditablePlan(plan)));
+        const stillCurrent = list.some((plan) => plan.plan_id === edit.sourcePlan.plan_id
+          && plan.version === edit.sourcePlan.version && isEditablePlan(plan));
         return stillCurrent ? edit : null;
       });
       if (!initializedPlanLink.current) {
@@ -693,7 +695,6 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
   }, [drivers, fallbackDepot, orders, plans, routeColors, t]);
   const previewStopIds = useMemo(() => pendingMapEdit && new Map([
     [pendingMapEdit.sourcePlan.plan_id, pendingMapEdit.sourceIds],
-    [pendingMapEdit.targetPlan.plan_id, pendingMapEdit.targetIds],
   ]), [pendingMapEdit]);
   const previewPlans = useMemo(() => {
     if (!previewStopIds) return plans;
@@ -726,10 +727,14 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
   const editableStopIds = useMemo(() => new Set(mapRoutes.flatMap((route) => editablePlanIds.has(route.id)
     ? route.stops.filter((stop) => stopPlanIds.get(stop.id) === route.id).map((stop) => stop.id) : [])),
     [editablePlanIds, mapRoutes, stopPlanIds]);
-  const selectedMapStops = useMemo(() => new Set([...mapStopIds].filter((id) => editableStopIds.has(id))), [editableStopIds, mapStopIds]);
+  const selectedMapStops = useMemo(() => new Set(overviewRoutes.flatMap((route) =>
+    route.stops.filter((stop) => mapStopIds.has(stop.id)).map((stop) => stop.id))), [mapStopIds, overviewRoutes]);
+  const removableStopIds = [...selectedMapStops].filter((id) => editableStopIds.has(id));
+  const canRemoveSelectedStops = canExecute && !mapTransfer && editingPlanId === null && removableStopIds.length > 0;
   const selectedMapSources = new Set([...selectedMapStops].map((id) => stopPlanIds.get(id)));
   const selectedMapSource = selectedMapSources.size === 1 ? [...selectedMapSources][0] : undefined;
-  const noEditableStopsOnMap = !overviewRoutes.some((route) => route.stops.some((stop) => editableStopIds.has(stop.id)));
+  const noStopsOnMap = !overviewRoutes.some((route) => route.stops.length > 0);
+  const selectionAttachments = useMemo(() => buildStopAttachments(overviewRoutes, selectedMapStops), [overviewRoutes, selectedMapStops]);
 
   function getDropError({ sourcePlanId, orderIds, target }: MapStopDrop): string | null {
     if (pendingMapEdit || editingPlanId !== null || !canExecute) return t('Hãy lưu hoặc hoàn tác thay đổi trước khi chỉnh sửa tiếp.');
@@ -754,38 +759,130 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
   }
 
   function stageMapEdit(drop: MapStopDrop) {
+    if (mapTransfer) return;
     const problem = getDropError(drop);
     if (problem) { toast.error(problem); return; }
     const sourcePlan = plansById.get(drop.sourcePlanId);
     const targetPlan = plansById.get(drop.target.planId);
     if (!sourcePlan || !targetPlan) return;
+    if (sourcePlan.plan_id !== targetPlan.plan_id) {
+      setMapTransfer(drop);
+      return;
+    }
     const edit = previewMapStopDrop(sourcePlan, targetPlan, drop.orderIds, drop.target.stopId);
     if (!edit) return;
-    setPendingMapEdit({ sourcePlan, targetPlan, ...edit });
-    setMapStopIds(new Set(edit.orderIds));
+    setPendingMapEdit({ sourcePlan, sourceIds: edit.sourceIds });
+    setMapStopIds((current) => new Set([...current, ...edit.orderIds]));
   }
 
   const selectedMapOrders = selectedMapSource && !drawingPolygon ? { sourcePlanId: selectedMapSource, orderIds: [...selectedMapStops] } : null;
+  const transferTarget = mapTransfer ? plansById.get(mapTransfer.target.planId) : undefined;
   const movingMapOrders = mapDrag ?? selectedMapOrders;
   const dropCandidatePlanIds = new Set(movingMapOrders ? plans.filter((plan) => plan.plan_id !== movingMapOrders.sourcePlanId
     && !getDropError({ ...movingMapOrders, target: { planId: plan.plan_id } })).map((plan) => plan.plan_id) : []);
 
+  async function confirmMapTransfer() {
+    if (!mapTransfer || editingStops.current) return false;
+    const problem = getDropError(mapTransfer);
+    const sourcePlan = plansById.get(mapTransfer.sourcePlanId);
+    if (problem || !sourcePlan || !transferTarget) {
+      toast.error(problem ?? t('Hãy tải lại tuyến trước khi chỉnh sửa.'));
+      return false;
+    }
+    try {
+      await handleMoveStop(sourcePlan, transferTarget, mapTransfer.orderIds);
+      setMapStopIds((current) => new Set([...current, ...mapTransfer.orderIds]));
+      toast.success(t('Đã lưu thay đổi tuyến.'));
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Không thể lưu thay đổi tuyến.'));
+      return false;
+    }
+  }
+
+  function prepareDraftStopRemoval() {
+    if (!canRemoveSelectedStops || editingStops.current) return;
+    const grouped = new Map<string, DraftStopRemoval>();
+    for (const orderId of removableStopIds) {
+      const planId = stopPlanIds.get(orderId);
+      const plan = planId ? plansById.get(planId) : undefined;
+      if (!plan || typeof plan.version !== 'number') return;
+      const group = grouped.get(plan.plan_id);
+      if (group) group.orderIds.push(orderId);
+      else grouped.set(plan.plan_id, { planId: plan.plan_id, expectedVersion: plan.version, orderIds: [orderId] });
+    }
+    setDraftStopRemoval([...grouped.values()]);
+  }
+
+  async function confirmDraftStopRemoval() {
+    if (!draftStopRemoval || editingStops.current || !canExecute) return false;
+    editingStops.current = true;
+    setEditingPlanId(draftStopRemoval[0].planId);
+    try {
+      const result = await orderRepository.removeDraftStops(draftStopRemoval);
+      const updatedPlans = new Map(result.updated_plans.map((plan) => [plan.plan_id, plan]));
+      const removedPlanIds = new Set(result.removed_plan_ids);
+      const removedOrderIds = new Set(draftStopRemoval.flatMap(({ orderIds }) => orderIds));
+      planRequest.current += 1;
+      setPlans((current) => current.flatMap((plan) => {
+        if (removedPlanIds.has(plan.plan_id)) return [];
+        const updated = updatedPlans.get(plan.plan_id);
+        return [updated && (updated.version ?? 0) >= (plan.version ?? 0) ? updated : plan];
+      }));
+      setSelectedPlanId((current) => current && removedPlanIds.has(current) ? null : current);
+      setLinkedPlanId((current) => current && removedPlanIds.has(current) ? null : current);
+      setHighlightedPlan((current) => current && (removedPlanIds.has(current.planId)
+        || (current.stopId && removedOrderIds.has(current.stopId))) ? null : current);
+      setFocusRequest((current) => current?.routeId && draftStopRemoval.some(({ planId }) => planId === current.routeId)
+        ? null : current);
+      setMapStopIds((current) => new Set([...current].filter((id) => !removedOrderIds.has(id))));
+      setSelectionAreas((current) => current.map((area) => ({
+        ...area, orderIds: area.orderIds.filter((id) => !removedOrderIds.has(id)),
+      })).filter((area) => area.orderIds.length > 0));
+      await refetchOrders();
+      toast.success(t('Đã đưa đơn về hàng chờ điều phối.'));
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && [400, 404, 409].includes(error.status ?? 0)) {
+        await Promise.all([loadPlans(), refetchOrders()]);
+        setDraftStopRemoval(null);
+        toast.error(t('Tuyến đã thay đổi. Hãy kiểm tra lại vùng đã chọn.'));
+      } else {
+        toast.error(t('Không thể gỡ đơn khỏi tuyến. Vui lòng thử lại.'));
+      }
+      return false;
+    } finally {
+      editingStops.current = false;
+      setEditingPlanId(null);
+    }
+  }
+
   async function saveMapEdit() {
     if (!pendingMapEdit || editingStops.current) return;
-    const { sourcePlan, targetPlan, orderIds, sourceIds } = pendingMapEdit;
+    const { sourcePlan, sourceIds } = pendingMapEdit;
     try {
-      if (sourcePlan.plan_id === targetPlan.plan_id) await handleReorderStops(sourcePlan, sourceIds);
-      else await handleMoveStop(sourcePlan, targetPlan, orderIds);
+      await handleReorderStops(sourcePlan, sourceIds);
       toast.success(t('Đã lưu thay đổi tuyến.'));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Không thể lưu thay đổi tuyến.'));
     }
   }
 
+  function addMapSelectionArea(area: MapSelectionArea) {
+    setSelectionAreas((current) => [...current, area]);
+    setMapStopIds((current) => new Set([...current, ...area.orderIds]));
+    setDrawingPolygon(false);
+  }
+
+  function clearMapSelection() {
+    setSelectionAreas([]);
+    setMapStopIds(new Set());
+  }
+
   function toggleMapStop(id: string) {
     if (!editableStopIds.has(id)) return;
     setMapStopIds((current) => {
-      const next = new Set([...current].filter((stop) => editableStopIds.has(stop)));
+      const next = new Set(current);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
@@ -975,7 +1072,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
         aria-label={t('Bản đồ điều phối theo đường phố')}
         className="relative isolate min-h-[26rem] flex-1 overflow-hidden bg-slate-100"
       >
-        {!pendingAddressEdit && <div className="absolute left-2 right-14 top-2 z-20 flex flex-wrap items-center gap-2 sm:left-3 sm:top-3">
+        {!pendingAddressEdit && <div className="pointer-events-none absolute left-2 right-14 top-2 z-20 flex flex-wrap items-center gap-2 sm:left-3 sm:top-3 [&>*]:pointer-events-auto">
           <Button
             ref={plansButtonRef}
             type="button"
@@ -1010,6 +1107,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
               if (!visible) {
                 setHighlightedPlan(null);
                 setDrawingPolygon(false);
+                clearMapSelection();
               }
             }}
           />}
@@ -1017,36 +1115,33 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
             className="min-h-11 min-w-11 gap-2 rounded-xl px-0 shadow-lg sm:px-3.5"
             title={t('Chọn theo vùng')}
             aria-pressed={drawingPolygon}
-            disabled={!drawingPolygon && (!showDeliveryStops || noEditableStopsOnMap || Boolean(pendingMapEdit) || editingPlanId !== null)}
+            disabled={!drawingPolygon && (!showDeliveryStops || noStopsOnMap || Boolean(pendingMapEdit) || editingPlanId !== null)}
             onClick={() => { setHighlightedPlan(null); setDrawingPolygon(!drawingPolygon); }}>
             <Pentagon size={16} aria-hidden="true" /><span className="sr-only sm:not-sr-only">{t('Chọn theo vùng')}</span>
           </Button>}
-          {canExecute && (drawingPolygon || selectedMapStops.size > 0 || pendingMapEdit) && (
-            <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-sm bg-white px-2.5 py-1 shadow-md ring-1 ring-slate-200">
-              <span role="status" className="max-w-full text-xs font-medium text-slate-700">
-                {drawingPolygon ? t('Bấm để vẽ. Bấm lại đỉnh đầu hoặc bấm đúp để hoàn tất. Esc để hủy.')
-                  : pendingMapEdit ? (pendingMapEdit.sourcePlan.plan_id === pendingMapEdit.targetPlan.plan_id
-                    ? t('Thay đổi tuyến chưa lưu') : t('Lưu thay đổi để tối ưu tuyến đích.'))
-                    : `${t('Đã chọn')} ${selectedMapStops.size} ${t('đơn hàng')}`}
+          {canExecute && !drawingPolygon && (selectedMapStops.size > 0 || selectionAreas.length > 0 || pendingMapEdit) && (
+            <div role="group" aria-label={t('Thao tác với đơn đã chọn')}
+              className="flex max-w-full flex-wrap items-center gap-x-1 gap-y-1 rounded-xl border border-slate-200 bg-white px-2 py-1 shadow-lg">
+              <span role="status" className="px-2 text-sm font-semibold tabular-nums text-slate-800">
+                {pendingMapEdit ? t('Thay đổi tuyến chưa lưu') : `${t('Đã chọn')} ${selectedMapStops.size} ${t('đơn hàng')}`}
               </span>
-              {!drawingPolygon && !pendingMapEdit && selectedMapSources.size > 1 && (
-                <span className="order-last basis-full text-xs font-medium text-amber-800 sm:order-none sm:basis-auto">{t('Chỉ có thể chuyển nhóm đơn thuộc cùng một tuyến.')}</span>
-              )}
-              {!drawingPolygon && !pendingMapEdit && selectedMapSources.size === 1 && selectedMapStops.size > 1 && (
-                <span className="order-last basis-full text-xs text-slate-600 sm:order-none sm:basis-auto">{t('Kéo một điểm đã chọn để chuyển cả nhóm.')}</span>
-              )}
-              {!drawingPolygon && !pendingMapEdit && selectedMapStops.size === 1 && (
-                <span className="order-last basis-full text-xs text-slate-600 sm:order-none sm:basis-auto">{t('Thả sang tuyến khác để chuyển đơn. Thả lên điểm trong cùng tuyến để đổi chỗ.')}</span>
-              )}
+              <span aria-hidden="true" className="h-6 w-px shrink-0 bg-slate-200" />
               {pendingMapEdit ? <>
                 <Button type="button" size="sm" variant="ghost" className="min-h-9 cursor-pointer gap-1.5" disabled={editingPlanId !== null}
                   onClick={() => setPendingMapEdit(null)}><Undo2 size={14} aria-hidden="true" />{t('Hoàn tác')}</Button>
                 <Button type="button" size="sm" className="min-h-9 cursor-pointer" isLoading={editingPlanId !== null}
                   onClick={() => void saveMapEdit()}>{t('Lưu thay đổi')}</Button>
-              </> : !drawingPolygon && (
+              </> : <>
+                {selectionAreas.length > 0 && <Button type="button" size="sm" variant="ghost"
+                  className="min-h-9 cursor-pointer px-2 text-rose-700 hover:text-rose-800"
+                  disabled={!canRemoveSelectedStops} onClick={prepareDraftStopRemoval}>{t('Gỡ khỏi tuyến')}</Button>}
+                <Button type="button" size="sm" variant="ghost" className="min-h-9 cursor-pointer gap-1.5 text-teal-800"
+                  disabled={!selectionAttachments.length} onClick={() => attachEntityToAssistant(selectionAttachments)}>
+                  <Sparkles size={14} aria-hidden="true" />{t('Hỏi AI')}
+                </Button>
                 <Button type="button" size="sm" variant="ghost" className="min-h-9 cursor-pointer gap-1"
-                  onClick={() => setMapStopIds(new Set())}><X size={14} aria-hidden="true" />{t('Bỏ chọn')}</Button>
-              )}
+                  onClick={clearMapSelection}><X size={14} aria-hidden="true" />{t('Bỏ chọn')}</Button>
+              </>}
             </div>
           )}
         </div>}
@@ -1082,9 +1177,11 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
             } : undefined}
             editControls={canExecute && !pendingAddressEdit ? {
               drawing: drawingPolygon,
+              areas: selectionAreas,
               selectedIds: selectedMapStops,
               editableIds: pendingMapEdit || editingPlanId !== null ? new Set() : editableStopIds,
               onSelection: setMapStopIds,
+              onAreaSelection: addMapSelectionArea,
               onDrawingEnd: () => setDrawingPolygon(false),
               onDragOrders: setMapDrag,
               onDragTarget: setDropTarget,
@@ -1117,7 +1214,7 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
         />}
 
         <ResizableDispatchPanel open={isPlansOpen && !pendingAddressEdit}
-          reserveMapControls={drawingPolygon || selectedMapStops.size > 0 || Boolean(pendingMapEdit)}>
+          reserveMapControls={!drawingPolygon && (selectedMapStops.size > 0 || selectionAreas.length > 0 || Boolean(pendingMapEdit))}>
           <Tabs.Root value={activeTab} onValueChange={(tab) => {
             setHighlightedPlan(null);
             setIsPlanningMenuOpen(false);
@@ -1205,6 +1302,31 @@ function DispatchWorkspace({ canReadOrders, canExecute }: { canReadOrders: boole
           </Tabs.Root>
         </ResizableDispatchPanel>
       </section>
+      {mapTransfer && (
+        <ConfirmationDialog
+          title={t('Chuyển đơn sang tuyến khác?')}
+          description={t('Tuyến đích sẽ được tối ưu lại. Thứ tự các điểm giao hiện có có thể thay đổi.')}
+          cancelLabel={t('Hủy')}
+          confirmLabel={t('Xác nhận')}
+          onCancel={() => setMapTransfer(null)}
+          onConfirm={confirmMapTransfer}
+        >
+          <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">
+            {mapTransfer.orderIds.length} {t('đơn hàng')}
+            {transferTarget && <> <span aria-hidden="true">→</span> {transferTarget.route_code || t('Tuyến')}</>}
+          </p>
+        </ConfirmationDialog>
+      )}
+      {draftStopRemoval && (
+        <ConfirmationDialog
+          title={t('Gỡ khỏi tuyến?')}
+          description={`${draftStopRemoval.reduce((count, plan) => count + plan.orderIds.length, 0)} ${t('đơn từ tuyến nháp sẽ về hàng chờ.')}`}
+          cancelLabel={t('Hủy')}
+          confirmLabel={t('Gỡ khỏi tuyến')}
+          onCancel={() => setDraftStopRemoval(null)}
+          onConfirm={confirmDraftStopRemoval}
+        />
+      )}
     </div>
   );
 }

@@ -22,6 +22,9 @@ public interface DeliveryTaskRepository extends JpaRepository<DeliveryTask, UUID
 
     List<DeliveryTask> findByDispatchPlanId(UUID dispatchPlanId);
 
+    boolean existsByTenantIdAndOrder_IdInAndStatus(UUID tenantId, Collection<UUID> orderIds,
+            DeliveryTaskStatus status);
+
     @Query("""
             select distinct task.dispatchPlanId from DeliveryTask task
             where task.tenantId = :tenantId and task.dispatchPlanId in :planIds

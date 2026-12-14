@@ -24,6 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.swiftroute.orderservice.dto.request.ApprovePlanRequest;
 import com.swiftroute.orderservice.dto.request.CancelPlanRequest;
 import com.swiftroute.orderservice.dto.request.MovePlanStopRequest;
+import com.swiftroute.orderservice.dto.request.RemovePlanStopsRequest;
 import com.swiftroute.orderservice.dto.request.ReorderPlanStopsRequest;
 import com.swiftroute.orderservice.dto.response.ApiResponse;
 import com.swiftroute.orderservice.dto.response.DispatchPlanResponse;
@@ -203,6 +204,27 @@ public class DispatchController {
     public record MoveStopResponse(
             @JsonProperty("source_plan") DispatchPlanResponse sourcePlan,
             @JsonProperty("target_plan") DispatchPlanResponse targetPlan) {
+    }
+
+    @PostMapping("/plans/remove-stops")
+    @Operation(summary = "Return selected stops from unassigned draft plans to the dispatch queue")
+    public ApiResponse<RemoveStopsResponse> removeStops(
+            @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenantId,
+            @RequestAttribute("authorizedUserId") UUID userId,
+            @RequestAttribute("effectiveRole") String role,
+            @Valid @RequestBody RemovePlanStopsRequest request) {
+        if ("DRIVER".equalsIgnoreCase(role) || !TenantRequestInterceptor.isAuthorizedForPermission(
+                role, "dispatch:execute", Set.of("TENANT_ADMIN", "OPERATOR"))) {
+            throw new AppException(ErrorCode.ACCESS_DENIED);
+        }
+        var result = orchestrationService.removeDraftStops(requireTenantId(tenantId), userId, role, request);
+        return ApiResponse.success(new RemoveStopsResponse(
+                result.updatedPlans().stream().map(this::toResponse).toList(), result.removedPlanIds()));
+    }
+
+    public record RemoveStopsResponse(
+            @JsonProperty("updated_plans") List<DispatchPlanResponse> updatedPlans,
+            @JsonProperty("removed_plan_ids") List<UUID> removedPlanIds) {
     }
 
     @PostMapping("/plans/{planId}/approve")

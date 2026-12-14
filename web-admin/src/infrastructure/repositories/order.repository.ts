@@ -32,6 +32,12 @@ export interface DispatchPlanningResult {
   unplanned_order_ids?: string[];
 }
 
+export interface DraftStopRemoval {
+  planId: string;
+  expectedVersion: number;
+  orderIds: string[];
+}
+
 export interface OrderListPage {
   orders: {
     content: Order[];
@@ -477,6 +483,23 @@ export const orderRepository = {
         target_index: input.targetIndex,
         expected_source_version: input.sourcePlan.version,
         expected_target_version: input.targetPlan.version,
+      },
+    );
+    return response.data;
+  },
+
+  async removeDraftStops(plans: DraftStopRemoval[]): Promise<{
+    updated_plans: DispatchPlanRecord[];
+    removed_plan_ids: string[];
+  }> {
+    const response = await api.post<{ updated_plans: DispatchPlanRecord[]; removed_plan_ids: string[] }>(
+      '/orders/dispatch/plans/remove-stops',
+      {
+        plans: plans.map(({ planId, expectedVersion, orderIds }) => ({
+          plan_id: planId,
+          expected_version: expectedVersion,
+          order_ids: orderIds,
+        })),
       },
     );
     return response.data;

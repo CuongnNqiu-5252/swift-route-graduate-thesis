@@ -24,6 +24,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.swiftroute.orderservice.client.RoutingEngineClient;
 import com.swiftroute.orderservice.dto.request.ManualAssignmentRequest;
 import com.swiftroute.orderservice.dto.request.MovePlanStopRequest;
+import com.swiftroute.orderservice.dto.request.RemovePlanStopsRequest;
 import com.swiftroute.orderservice.dto.request.ReorderPlanStopsRequest;
 import com.swiftroute.orderservice.dto.routing.BatchOptimizationRequest;
 import com.swiftroute.orderservice.dto.routing.BatchOptimizationRequest.LocationPoint;
@@ -535,6 +536,88 @@ public class DispatchOrchestrationService {
         return new MoveStopResult(sourceMeasured == null ? null : source, target);
     }
 
+    public record RemoveStopsResult(List<DispatchPlan> updatedPlans, List<UUID> removedPlanIds) {
+    }
+
+    private record DraftStopRemoval(DispatchPlan plan, List<Order> removed, List<Order> remaining) {
+    }
+
+    @Transactional
+    public RemoveStopsResult removeDraftStops(UUID tenantId, UUID operatorId, String operatorRole,
+            RemovePlanStopsRequest request) {
+        List<DraftStopRemoval> removals = new ArrayList<>();
+        Set<UUID> planIds = new HashSet<>();
+        Set<UUID> selectedOrderIds = new HashSet<>();
+        for (var selection : request.plans()) {
+            if (!planIds.add(selection.planId())) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR);
+            }
+            for (UUID orderId : selection.orderIds()) {
+                if (!selectedOrderIds.add(orderId)) {
+                    throw new AppException(ErrorCode.VALIDATION_ERROR);
+                }
+            }
+
+            DispatchPlan plan = loadPlan(selection.planId());
+            if (!tenantId.equals(plan.getTenant().getId())) {
+                throw new AppException(ErrorCode.ACCESS_DENIED);
+            }
+            if (!Objects.equals(plan.getVersion(), selection.expectedVersion())) {
+                throw new AppException(ErrorCode.CONCURRENT_UPDATE);
+            }
+            if (plan.getPlanStatus() != PlanStatus.DRAFT || plan.getDriverId() != null
+                    || plan.getOrders().stream().anyMatch(order -> !isEditableDraftStop(order))) {
+                throw new AppException(ErrorCode.INVALID_PLAN_STATUS);
+            }
+
+            Set<UUID> orderIds = new HashSet<>(selection.orderIds());
+            List<Order> ordered = plan.getOrdersInStopOrder();
+            List<Order> removed = ordered.stream().filter(order -> orderIds.contains(order.getId())).toList();
+            if (removed.isEmpty() || removed.size() != orderIds.size()) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR);
+            }
+            List<Order> remaining = ordered.stream().filter(order -> !orderIds.contains(order.getId())).toList();
+            if (!remaining.isEmpty() && !pickupOriginKey(ordered.getFirst()).equals(pickupOriginKey(remaining.getFirst()))) {
+                throw new AppException(ErrorCode.PLAN_PICKUP_MISMATCH);
+            }
+            removals.add(new DraftStopRemoval(plan, removed, remaining));
+        }
+
+        if (removals.isEmpty() || deliveryTaskRepository.existsByTenantIdAndOrder_IdInAndStatus(
+                tenantId, selectedOrderIds, DeliveryTaskStatus.OUT_FOR_DELIVERY)
+                || !deliveryTaskRepository.findPlanIdsWithDeliveryStatus(
+                        tenantId, planIds, DeliveryTaskStatus.OUT_FOR_DELIVERY).isEmpty()) {
+            throw new AppException(ErrorCode.INVALID_PLAN_STATUS);
+        }
+
+        // Measure every remaining route before changing any order or plan.
+        Map<UUID, BatchOptimizationResponse> measurements = new LinkedHashMap<>();
+        for (DraftStopRemoval removal : removals) {
+            if (!removal.remaining().isEmpty()) {
+                measurements.put(removal.plan().getId(), measureDraftRoute(removal.plan(), removal.remaining()));
+            }
+        }
+
+        List<DispatchPlan> updatedPlans = new ArrayList<>();
+        List<UUID> removedPlanIds = new ArrayList<>();
+        for (DraftStopRemoval removal : removals) {
+            DispatchPlan plan = removal.plan();
+            removal.removed().forEach(order -> releasePlanStop(plan, order, operatorId, operatorRole));
+            if (removal.remaining().isEmpty()) {
+                discardPlan(plan, false);
+                removedPlanIds.add(plan.getId());
+            } else {
+                var removedIds = removal.removed().stream().map(order -> order.getId().toString()).toList();
+                List<String> optimizedIds = readOptimizedStopIds(plan).stream()
+                        .filter(id -> !removedIds.contains(id)).toList();
+                applyMeasuredRoute(plan, removal.remaining(), measurements.get(plan.getId()), optimizedIds);
+                updatedPlans.add(plan);
+            }
+        }
+        dispatchPlanRepository.flush();
+        return new RemoveStopsResult(updatedPlans, removedPlanIds);
+    }
+
     private List<Order> optimizeDraftStops(DispatchPlan plan, List<Order> stops, Instant departure) {
         Map<String, Order> byId = new LinkedHashMap<>();
         stops.forEach(order -> byId.put(order.getId().toString(), order));
@@ -787,16 +870,20 @@ public class DispatchOrchestrationService {
         List<UUID> releasedIds = new ArrayList<>(released.size());
         for (Order order : released) {
             releasedIds.add(order.getId());
-            OrderStatus previous = order.getStatus();
-            plan.removeOrder(order);
-            order.setStatus(OrderStatus.READY_FOR_DISPATCH);
-            order.setAssignedDriverId(null);
-            recordStatusChange(order, previous, OrderStatus.READY_FOR_DISPATCH, null, "SYSTEM",
-                    "Trả đơn về hàng chờ điều phối");
-            orderRepository.save(order);
+            releasePlanStop(plan, order, null, "SYSTEM");
         }
         retainCurrentWaypoints(plan);
         return releasedIds;
+    }
+
+    private void releasePlanStop(DispatchPlan plan, Order order, UUID actorId, String actorRole) {
+        OrderStatus previous = order.getStatus();
+        plan.removeOrder(order);
+        order.setStatus(OrderStatus.READY_FOR_DISPATCH);
+        order.setAssignedDriverId(null);
+        recordStatusChange(order, previous, OrderStatus.READY_FOR_DISPATCH, actorId, actorRole,
+                "Trả đơn về hàng chờ điều phối");
+        orderRepository.save(order);
     }
 
     /**

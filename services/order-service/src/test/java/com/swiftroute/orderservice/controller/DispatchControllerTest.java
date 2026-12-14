@@ -3,7 +3,11 @@ package com.swiftroute.orderservice.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
 import java.util.Optional;
@@ -17,8 +21,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.swiftroute.orderservice.dto.request.CancelPlanRequest;
+import com.swiftroute.orderservice.dto.request.RemovePlanStopsRequest;
 import com.swiftroute.orderservice.dto.response.ApiResponse;
 import com.swiftroute.orderservice.dto.response.DispatchPlanResponse;
 import com.swiftroute.orderservice.entity.DispatchPlan;
@@ -26,6 +33,7 @@ import com.swiftroute.orderservice.entity.Tenant;
 import com.swiftroute.orderservice.entity.enums.PlanStatus;
 import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.exception.ErrorCode;
+import com.swiftroute.orderservice.exception.GlobalExceptionHandler;
 import com.swiftroute.orderservice.repository.DispatchPlanRepository;
 import com.swiftroute.orderservice.service.TrackingSimulationService;
 import com.swiftroute.orderservice.service.planning.DispatchOrchestrationService;
@@ -81,6 +89,37 @@ class DispatchControllerTest {
 
         assertThat(response.getBody().data()).singleElement().satisfies(result -> {
         });
+    }
+
+    @Test
+    void removeStopsBindsTheSelectedPlansAndReturnsRemovedPlanIds() throws Exception {
+        UUID orderId = UUID.randomUUID();
+        var body = new RemovePlanStopsRequest(List.of(new RemovePlanStopsRequest.PlanStops(planId, 4L, List.of(orderId))));
+        when(orchestrationService.removeDraftStops(tenantId, driverId, "OWNER", body))
+                .thenReturn(new DispatchOrchestrationService.RemoveStopsResult(List.of(), List.of(planId)));
+
+        removeStopsRequest("OWNER", "[\"%s\"]".formatted(orderId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.updated_plans").isEmpty())
+                .andExpect(jsonPath("$.data.removed_plan_ids[0]").value(planId.toString()));
+        verify(orchestrationService).removeDraftStops(tenantId, driverId, "OWNER", body);
+    }
+
+    @Test
+    void rejectsDriversAndEmptySelectionsBeforeRemovingStops() throws Exception {
+        removeStopsRequest("DRIVER", "[\"%s\"]".formatted(UUID.randomUUID())).andExpect(status().isForbidden());
+        removeStopsRequest("OWNER", "[]").andExpect(status().isBadRequest());
+        verifyNoInteractions(orchestrationService);
+    }
+
+    private ResultActions removeStopsRequest(String role, String orderIds) throws Exception {
+        return MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build()
+                .perform(post("/api/orders/dispatch/plans/remove-stops")
+                        .requestAttr("authorizedTenantId", tenantId).requestAttr("authorizedUserId", driverId)
+                        .requestAttr("effectiveRole", role).contentType("application/json")
+                        .content("""
+                                {"plans": [{"plan_id": "%s", "expected_version": 4, "order_ids": %s}]}
+                                """.formatted(planId, orderIds)));
     }
 
     @Test
