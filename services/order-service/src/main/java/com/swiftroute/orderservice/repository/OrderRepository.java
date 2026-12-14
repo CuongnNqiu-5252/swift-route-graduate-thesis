@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -92,6 +93,40 @@ public interface OrderRepository extends JpaRepository<Order, UUID>, JpaSpecific
   Optional<Order> findByIdAndTenantIdForUpdate(
       @Param("orderId") UUID orderId,
       @Param("tenantId") UUID tenantId);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("""
+      SELECT o FROM Order o
+      WHERE o.tenant.id = :tenantId AND o.id IN :orderIds
+      ORDER BY o.id
+      """)
+  List<Order> findBatchForUpdate(@Param("tenantId") UUID tenantId, @Param("orderIds") List<UUID> orderIds);
+
+  @Modifying
+  @Query(value = "DELETE FROM order_import_rows WHERE tenant_id = :tenantId AND order_id = :orderId",
+      nativeQuery = true)
+  void deleteCompletedImportRow(@Param("tenantId") UUID tenantId, @Param("orderId") UUID orderId);
+
+  @Query(value = """
+      SELECT order_id FROM delivery_tasks WHERE order_id IN (:orderIds) AND status <> 'CANCELLED'
+      UNION
+      SELECT order_id FROM delivery_attempts WHERE order_id IN (:orderIds)
+      UNION
+      SELECT order_id FROM delivery_incidents WHERE order_id IN (:orderIds)
+      """, nativeQuery = true)
+  List<UUID> findOrderIdsWithBlockingDeliveryRecords(@Param("orderIds") List<UUID> orderIds);
+
+  @Modifying
+  @Query(value = """
+      DELETE FROM delivery_tasks
+      WHERE tenant_id = :tenantId AND order_id IN (:orderIds) AND status = 'CANCELLED'
+      """, nativeQuery = true)
+  void deleteCancelledDeliveryTasks(@Param("tenantId") UUID tenantId, @Param("orderIds") List<UUID> orderIds);
+
+  @Modifying
+  @Query(value = "DELETE FROM order_import_rows WHERE tenant_id = :tenantId AND order_id IN (:orderIds)",
+      nativeQuery = true)
+  void deleteCompletedImportRows(@Param("tenantId") UUID tenantId, @Param("orderIds") List<UUID> orderIds);
 
   /**
    * Calculates total revenue for a tenant from delivered orders.

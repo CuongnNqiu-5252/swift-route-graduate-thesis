@@ -2,6 +2,7 @@ package com.swiftroute.driverservice.controller;
 import java.util.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -48,6 +49,19 @@ public class InternalFleetController {
         return Map.of("tracking_id", driver.getUserId() != null ? driver.getUserId() : driver.getId());
     }
     public record ProvisionProfile(UUID userId, String fullName, String phone) {}
+
+    @PostMapping("/{tenantId}/profiles/names")
+    public Map<UUID, String> driverNames(@PathVariable UUID tenantId, @RequestBody List<UUID> userIds,
+            @RequestHeader("X-Service-Key") String supplied) {
+        authenticate(supplied);
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+        return drivers.findByTenantIdAndUserIdIn(tenantId, userIds).stream()
+                .collect(Collectors.toMap(DriverRepository.DriverName::getUserId,
+                        DriverRepository.DriverName::getFullName));
+    }
+
     @GetMapping("/{tenantId}/profiles/{driverId}")
     public void validateProfile(@PathVariable UUID tenantId, @PathVariable UUID driverId,
             @RequestHeader("X-Service-Key") String supplied) {

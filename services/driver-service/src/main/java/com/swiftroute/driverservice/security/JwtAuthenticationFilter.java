@@ -90,7 +90,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = request.getRequestURI();
-        if (!path.startsWith("/api/") || "OPTIONS".equals(request.getMethod())) {
+        if (!path.startsWith("/api/")
+                || path.equals("/api/webhooks/sepay")
+                || path.startsWith("/api/webhooks/sepay/")
+                || "OPTIONS".equals(request.getMethod())) {
             chain.doFilter(request, response);
             return;
         }

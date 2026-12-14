@@ -257,6 +257,13 @@ public class DriverEarningService {
                 .map(this::settlementResponse).toList();
     }
 
+    @Transactional(readOnly = true)
+    public DriverSettlementResponse getSettlement(UUID tenantId, UUID settlementId) {
+        DriverSettlement settlement = settlements.findFirstByIdAndTenantId(settlementId, tenantId)
+                .orElseThrow(() -> new AppException(ErrorCode.SETTLEMENT_NOT_FOUND));
+        return settlementResponse(settlement);
+    }
+
     @Transactional
     public EarningPolicyResponse updatePolicy(UUID tenantId, UpdateEarningPolicyRequest request) {
         EarningPolicy policy = policyFor(tenantId);

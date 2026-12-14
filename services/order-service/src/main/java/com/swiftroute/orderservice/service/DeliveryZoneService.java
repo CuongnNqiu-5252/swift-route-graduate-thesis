@@ -90,7 +90,7 @@ public class DeliveryZoneService {
                     0.0,
                     null,
                     null,
-                    "Chưa thiết lập vùng giao hàng."
+                    "Chưa thiết lập phạm vi giao hàng."
             );
         }
 

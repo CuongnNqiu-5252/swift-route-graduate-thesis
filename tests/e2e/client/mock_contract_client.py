@@ -398,12 +398,6 @@ class MockContractClient(BaseClient):
                 tenant_id = effective_tenant or IDS.TENANT_A_ID
                 return self.create_order(tenant_id, json or {}, auth_header)
 
-            m_cancel = re.match(r"^/api/orders/([^/]+)/cancel$", path)
-            if m_cancel and method in ("PATCH", "POST"):
-                order_id = m_cancel.group(1)
-                reason = json.get("reason", "Cancelled") if json else "Cancelled"
-                return self.cancel_order(order_id, reason, auth_header, tenant_id=effective_tenant)
-
             m_inc = re.match(r"^/api/orders/([^/]+)/incidents$", path)
             if m_inc and method == "POST":
                 order_id = m_inc.group(1)
@@ -774,27 +768,6 @@ class MockContractClient(BaseClient):
         }
         self.orders[order_id] = order
         return self._make_data(order, status=201)
-
-    def cancel_order(
-        self, order_id: str, reason: str, token: Optional[str] = None, tenant_id: Optional[str] = None
-    ) -> ResponseWrapper:
-        claims = self._verify_token(token)
-        if not claims:
-            return self._make_error(401, "Unauthorized", "Invalid or expired token")
-
-        caller_role = claims.get("tenant_role")
-        is_sysadmin = claims.get("system_role") == "SYSTEM_ADMIN"
-
-        # F12 Rule: DRIVER role cannot cancel orders
-        if caller_role == "DRIVER" and not is_sysadmin:
-            return self._make_error(403, "Forbidden", "DRIVER role cannot cancel orders")
-
-        order = self.orders.get(order_id)
-        if not order:
-            return self._make_error(404, "NOT_FOUND", "Order not found")
-
-        order["status"] = "CANCELLED"
-        return self._make_data({"id": order_id, "status": "CANCELLED", "reason": reason})
 
     # F13: Order View Driver Scoping
     def get_order(

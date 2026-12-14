@@ -247,7 +247,6 @@ def test_t4_scenario_04_driver_incident_and_fallback_dispatch(
     client: DualClient,
     driver_token: str,
     driver_2_token: str,
-    operator_token: str,
     viewer_token: str,
     test_ids: DeterministicIDs,
 ):
@@ -257,8 +256,6 @@ def test_t4_scenario_04_driver_incident_and_fallback_dispatch(
     - Step 2: Driver 2 attempts to report incident on Driver 1's order -> blocked (403).
     - Step 3: Notification consumer handles alert without leaking sensitive token URLs.
     - Step 4: Dispatcher and compliance viewer monitor incident alerts (200).
-    - Step 5: OPERATOR handles exception by cancelling or reassigning order (200).
-    - Step 6: DRIVER is blocked from directly cancelling orders (403).
     """
     # Step 1: Assigned Driver reports incident
     resp_incident = client.report_incident(
@@ -291,23 +288,6 @@ def test_t4_scenario_04_driver_incident_and_fallback_dispatch(
     # Step 4: Dispatchers and viewers monitor alerts
     resp_alerts = client.get_dispatch_alerts(token=viewer_token)
     assert resp_alerts.status_code == 200
-
-    # Step 5: OPERATOR can cancel or reschedule the order
-    resp_cancel = client.cancel_order(
-        order_id=test_ids.ORDER_1_ID,
-        reason="Vehicle breakdown - rescheduled for backup fleet",
-        token=operator_token,
-    )
-    assert resp_cancel.status_code == 200
-    assert resp_cancel.json().get("data", resp_cancel.json()).get("status") == "CANCELLED"
-
-    # Step 6: DRIVER cannot cancel order directly
-    resp_driver_cancel = client.cancel_order(
-        order_id=test_ids.ORDER_1_ID,
-        reason="Driver unilateral cancellation",
-        token=driver_token,
-    )
-    assert resp_driver_cancel.status_code == 403, "DRIVER cannot cancel orders"
 
 
 def test_t4_scenario_05_multi_tenant_session_switch(

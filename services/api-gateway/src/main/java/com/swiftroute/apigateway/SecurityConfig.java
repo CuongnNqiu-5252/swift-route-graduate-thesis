@@ -67,7 +67,8 @@ public class SecurityConfig {
                                                                 "/api/auth/refresh",
                                                                 "/api/auth/invitations/accept",
                                                                 "/api/auth/invitations/preview",
-                                                                "/api/public/tracking/**")
+                                                                "/api/public/tracking/**",
+                                                                "/api/webhooks/sepay/**")
                                                 .permitAll()
                                                 .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll() // CORS preflight
                                                 .pathMatchers("/actuator/health").permitAll()

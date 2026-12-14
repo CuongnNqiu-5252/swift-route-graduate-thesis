@@ -25,6 +25,7 @@ import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.exception.ErrorCode;
 import com.swiftroute.orderservice.repository.CustomFieldImageRepository;
 import com.swiftroute.orderservice.repository.TenantCustomFieldRepository;
+import com.swiftroute.orderservice.repository.TenantTrackingConfigRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -35,6 +36,7 @@ public class TenantCustomFieldService {
     private final CustomFieldImageRepository images;
     private final CloudinaryService storage;
     private final JdbcTemplate jdbc;
+    private final TenantTrackingConfigRepository trackingConfigs;
 
     public record Definition(String fieldKey, String label, String description, CustomFieldType fieldType,
             String displayType, boolean required, boolean active, Map<String, Object> config, Long version) {}
@@ -194,6 +196,23 @@ public class TenantCustomFieldService {
         checkVersion(field, version);
         field.setActive(false);
         field.setUpdatedAt(Instant.now());
+    }
+
+    @Transactional
+    public void deleteDefinition(UUID tenantId, UUID fieldId, Long version) {
+        lockTenant(tenantId);
+        var field = owned(tenantId, fieldId);
+        checkVersion(field, version);
+        require(!inUse(tenantId, fieldId),
+                "Trường đã có dữ liệu trên vận đơn. Bạn có thể tắt trường để ngừng sử dụng.");
+        require(!images.existsByTenantIdAndFieldId(tenantId, fieldId),
+                "Trường còn ảnh đã tải lên. Bạn có thể tắt trường để ngừng sử dụng.");
+        String token = CustomFieldEmailVariables.token(fieldId);
+        trackingConfigs.findById(tenantId).ifPresent(config ->
+                require(!Objects.toString(config.getEmailSubject(), "").contains(token)
+                        && !Objects.toString(config.getEmailBody(), "").contains(token),
+                        "Hãy gỡ trường này khỏi mẫu email theo dõi trước khi xóa."));
+        fields.delete(field);
     }
 
     private void lockTenant(UUID tenantId) {

@@ -38,7 +38,8 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
                                 "/actuator/health",
-                                "/internal/fleet/**")
+                                "/internal/fleet/**",
+                                "/api/webhooks/sepay/**")
                         .permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/drivers")
                         .permitAll()

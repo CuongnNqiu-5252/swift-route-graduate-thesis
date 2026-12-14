@@ -46,15 +46,25 @@ public class OrderImportService {
     private static final String DUPLICATE = "DUPLICATE";
     private static final List<String> CORRECTION_COLUMNS = List.of("originalLine", "errorColumn", "errorReason");
 
-    public record Row(int line, String externalOrderCode, String recipientName, String recipientPhone,
+    public record Row(int line, String externalOrderCode, String recipientName, String recipientPhone, String recipientEmail,
             String deliveryAddress, Double deliveryLat, Double deliveryLng,
             OffsetDateTime timeWindowStart, OffsetDateTime timeWindowEnd, Double weightKg,
             String notes, OrderPriority priority,
             @JsonDeserialize(using = ServiceDurationDeserializer.class) Integer serviceDurationMinutes) {
         public Row {
+            recipientEmail = recipientEmail == null || recipientEmail.isBlank() ? null : recipientEmail.trim();
             if (priority == null) {
                 priority = OrderPriority.NORMAL;
             }
+        }
+
+        public Row(int line, String externalOrderCode, String recipientName, String recipientPhone,
+                String deliveryAddress, Double deliveryLat, Double deliveryLng,
+                OffsetDateTime timeWindowStart, OffsetDateTime timeWindowEnd, Double weightKg,
+                String notes, OrderPriority priority, Integer serviceDurationMinutes) {
+            this(line, externalOrderCode, recipientName, recipientPhone, null, deliveryAddress,
+                    deliveryLat, deliveryLng, timeWindowStart, timeWindowEnd, weightKg,
+                    notes, priority, serviceDurationMinutes);
         }
 
         public Row(int line, String externalOrderCode, String recipientName, String recipientPhone,
@@ -67,7 +77,8 @@ public class OrderImportService {
         }
 
         CreateOrderRequest withAddress(String address, Double lat, Double lng) {
-            return new CreateOrderRequest(externalOrderCode.trim(), serviceDurationMinutes, null, null, recipientName, recipientPhone, null,
+            return new CreateOrderRequest(externalOrderCode.trim(), serviceDurationMinutes, null, null,
+                    recipientName, recipientPhone, recipientEmail,
                     null, null, null, null, lat, lng, address, timeWindowStart, timeWindowEnd,
                     weightKg, null, null, notes, priority);
         }
@@ -298,11 +309,11 @@ public class OrderImportService {
         var request = validatedImportRequest(row, pending);
         if (pending) {
             int inserted = jdbc.update("""
-                    INSERT INTO order_import_rows (tenant_id, source_code, recipient_name, recipient_phone,
+                    INSERT INTO order_import_rows (tenant_id, source_code, recipient_name, recipient_phone, recipient_email,
                         original_address, window_start, window_end, weight_kg, notes, priority, service_duration_minutes)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
                     """, tenant, request.externalOrderCode(), row.recipientName(), row.recipientPhone(),
-                    row.deliveryAddress(), row.timeWindowStart(), row.timeWindowEnd(), row.weightKg(),
+                    request.recipientEmail(), row.deliveryAddress(), row.timeWindowStart(), row.timeWindowEnd(), row.weightKg(),
                     row.notes(), request.priority().name(), request.serviceDurationMinutes());
             if (inserted == 0)
                 return DUPLICATE;
@@ -338,7 +349,7 @@ public class OrderImportService {
             var rows = jdbc.query("""
                     SELECT * FROM order_import_rows WHERE tenant_id = ? AND source_code = ? FOR UPDATE
                     """, (rs, n) -> new Row(0, rs.getString("source_code"), rs.getString("recipient_name"),
-                    rs.getString("recipient_phone"), null, null, null,
+                    rs.getString("recipient_phone"), rs.getString("recipient_email"), null, null, null,
                     rs.getObject("window_start", OffsetDateTime.class),
                     rs.getObject("window_end", OffsetDateTime.class), rs.getObject("weight_kg", Double.class),
                     rs.getString("notes"),
@@ -376,7 +387,7 @@ public class OrderImportService {
     private UUID markCreated(UUID tenant, CreateOrderRequest request, UUID user, String role) {
         UUID orderId = orders.createOrder(request, user, tenant, role).orderId();
         jdbc.update("""
-                UPDATE order_import_rows SET order_id = ?, recipient_name = NULL, recipient_phone = NULL,
+                UPDATE order_import_rows SET order_id = ?, recipient_name = NULL, recipient_phone = NULL, recipient_email = NULL,
                     original_address = NULL, window_start = NULL, window_end = NULL, weight_kg = NULL,
                     notes = NULL, priority = NULL, service_duration_minutes = NULL
                 WHERE tenant_id = ? AND source_code = ?
@@ -438,6 +449,10 @@ public class OrderImportService {
         String recipientPhone = readCell(
                 excelRow, columns, "recipientPhone", formatter);
 
+        String emailColumn = columns.containsKey("recipientEmail") || columns.containsKey("recipientemail")
+                ? "recipientEmail" : "email";
+        String recipientEmail = readCell(excelRow, columns, emailColumn, formatter);
+
         String deliveryAddress = readCell(
                 excelRow, columns, "deliveryAddress", formatter);
 
@@ -470,6 +485,7 @@ public class OrderImportService {
                 externalOrderCode,
                 recipientName,
                 recipientPhone,
+                recipientEmail,
                 deliveryAddress,
                 deliveryLat,
                 deliveryLng,

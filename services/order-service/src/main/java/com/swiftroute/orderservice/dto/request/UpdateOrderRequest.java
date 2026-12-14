@@ -29,7 +29,19 @@ public record UpdateOrderRequest(
                 @Size(max = 500) String notes,
                 OrderPriority priority,
                 Boolean clearTimeWindow,
-                Map<String, Object> customFields) {
+                Map<String, Object> customFields,
+                String deliveryAddress,
+                Double deliveryLat,
+                Double deliveryLng) {
+
+    public UpdateOrderRequest(String externalOrderCode, String recipientName, String recipientPhone,
+            String recipientEmail, Integer serviceDurationMinutes, OffsetDateTime timeWindowStart,
+            OffsetDateTime timeWindowEnd, Double weightKg, String packageDescription, String notes,
+            OrderPriority priority, Boolean clearTimeWindow, Map<String, Object> customFields) {
+        this(externalOrderCode, recipientName, recipientPhone, recipientEmail, serviceDurationMinutes,
+                timeWindowStart, timeWindowEnd, weightKg, packageDescription, notes, priority, clearTimeWindow,
+                customFields, null, null, null);
+    }
 
     public UpdateOrderRequest(String externalOrderCode, String recipientName, String recipientPhone,
             String recipientEmail, Integer serviceDurationMinutes, OffsetDateTime timeWindowStart,

@@ -28,10 +28,17 @@ public interface DriverRepository extends JpaRepository<Driver, UUID> {
 
     List<Driver> findAllByTenantId(UUID tenantId);
 
+    List<DriverName> findByTenantIdAndUserIdIn(UUID tenantId, List<UUID> userIds);
+
     List<Driver> findAllByTenantIdAndIsAvailableTrue(UUID tenantId);
 
     boolean existsByPhone(String phone);
 
     boolean existsByLicensePlate(String plate);
 
+    interface DriverName {
+        UUID getUserId();
+
+        String getFullName();
+    }
 }

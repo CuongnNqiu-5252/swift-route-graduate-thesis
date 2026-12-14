@@ -44,7 +44,7 @@ final class CustomFieldEmailVariables {
         return result;
     }
 
-    private static String token(UUID id) {
+    static String token(UUID id) {
         return "CUSTOM_FIELD_" + id.toString().replace("-", "").toUpperCase(Locale.ROOT);
     }
 

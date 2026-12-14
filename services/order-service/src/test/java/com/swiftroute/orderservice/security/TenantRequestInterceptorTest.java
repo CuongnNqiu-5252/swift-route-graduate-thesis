@@ -379,10 +379,10 @@ class TenantRequestInterceptorTest {
     }
 
     @Test
-    @DisplayName("Granular permissions: OPERATOR with order:cancel revoked in JWT is blocked on cancel endpoint")
-    void operatorWithRevokedOrderCancelIsBlocked() {
+    @DisplayName("Granular permissions: OPERATOR without order:delete is blocked on delete endpoint")
+    void operatorWithoutOrderDeleteIsBlocked() {
         TenantPermissionRegistry.clearCache();
-        MockHttpServletRequest request = new MockHttpServletRequest("PATCH", "/api/orders/" + UUID.randomUUID() + "/cancel");
+        MockHttpServletRequest request = new MockHttpServletRequest("DELETE", "/api/orders/" + UUID.randomUUID());
         request.addHeader("Authorization", "Bearer op.token");
 
         Claims claims = mock(Claims.class);

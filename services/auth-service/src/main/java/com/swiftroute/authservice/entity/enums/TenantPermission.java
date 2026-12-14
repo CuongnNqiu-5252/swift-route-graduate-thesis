@@ -21,7 +21,7 @@ public enum TenantPermission {
     ORDER_READ("order:read", "orders", "Xem đơn hàng", "Xem danh sách, chi tiết và thống kê đơn hàng trong doanh nghiệp", false),
     ORDER_CREATE("order:create", "orders", "Tạo đơn hàng", "Tạo đơn hàng mới và nhập hàng loạt đơn hàng từ CSV/Excel", false),
     ORDER_UPDATE("order:update", "orders", "Cập nhật đơn hàng", "Chỉnh sửa thông tin đơn hàng và gán tài xế thủ công", false),
-    ORDER_CANCEL("order:cancel", "orders", "Hủy đơn hàng", "Hủy đơn hàng của doanh nghiệp", false),
+    ORDER_DELETE("order:delete", "orders", "Xóa đơn hàng", "Xóa vĩnh viễn đơn hàng của doanh nghiệp", false),
     ORDER_DELIVER("order:deliver", "orders", "Cập nhật giao nhận", "Xác nhận lấy hàng, giao hàng hoặc báo thất bại trên ứng dụng tài xế", true),
 
     // Dispatch & Routing
@@ -74,12 +74,12 @@ public enum TenantPermission {
     static {
         Map<TenantMembershipRole, List<String>> map = new EnumMap<>(TenantMembershipRole.class);
 
-        // OWNER always has all 29 permissions
+        // OWNER always has all permissions
         map.put(TenantMembershipRole.OWNER, ALL_CODES);
 
         // TENANT_ADMIN: all operational, member, and integration permissions by default (except billing:manage)
         map.put(TenantMembershipRole.TENANT_ADMIN, List.of(
-                ORDER_READ.code, ORDER_CREATE.code, ORDER_UPDATE.code, ORDER_CANCEL.code,
+                ORDER_READ.code, ORDER_CREATE.code, ORDER_UPDATE.code,
                 DISPATCH_READ.code, DISPATCH_EXECUTE.code,
                 DRIVER_READ.code, DRIVER_MANAGE.code,
                 VEHICLE_READ.code, VEHICLE_MANAGE.code,
@@ -94,7 +94,7 @@ public enum TenantPermission {
 
         // OPERATOR: daily operations, orders, dispatch, fleet & hub management
         map.put(TenantMembershipRole.OPERATOR, List.of(
-                ORDER_READ.code, ORDER_CREATE.code, ORDER_UPDATE.code, ORDER_CANCEL.code,
+                ORDER_READ.code, ORDER_CREATE.code, ORDER_UPDATE.code,
                 DISPATCH_READ.code, DISPATCH_EXECUTE.code,
                 DRIVER_READ.code, DRIVER_MANAGE.code,
                 VEHICLE_READ.code, VEHICLE_MANAGE.code,

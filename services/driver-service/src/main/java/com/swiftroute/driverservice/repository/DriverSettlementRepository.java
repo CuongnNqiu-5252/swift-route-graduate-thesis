@@ -14,6 +14,10 @@ public interface DriverSettlementRepository extends JpaRepository<DriverSettleme
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<DriverSettlement> findByIdAndTenantId(UUID id, UUID tenantId);
 
+    Optional<DriverSettlement> findFirstByIdAndTenantId(UUID id, UUID tenantId);
+
+    List<DriverSettlement> findByStatusOrderByCreatedAtDesc(com.swiftroute.driverservice.entity.enums.SettlementStatus status);
+
     Page<DriverSettlement> findByTenantId(UUID tenantId, Pageable pageable);
 
     List<DriverSettlement> findByTenantIdOrderByCreatedAtDesc(UUID tenantId);

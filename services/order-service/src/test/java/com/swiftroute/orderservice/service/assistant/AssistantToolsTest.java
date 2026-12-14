@@ -1,6 +1,7 @@
 package com.swiftroute.orderservice.service.assistant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 import java.util.List;
 import java.util.Map;
@@ -11,8 +12,12 @@ import com.swiftroute.orderservice.dto.response.OrderListPageResponse;
 import com.swiftroute.orderservice.dto.response.OrderResponse;
 import com.swiftroute.orderservice.dto.response.PageResponse;
 import com.swiftroute.orderservice.entity.DispatchPlan;
+import com.swiftroute.orderservice.entity.Order;
+import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.repository.DispatchPlanRepository;
 import com.swiftroute.orderservice.service.OrderService;
+import com.swiftroute.orderservice.service.planning.DispatchOrchestrationService;
+import com.swiftroute.orderservice.service.planning.PlanningTriggerScheduler;
 import org.junit.jupiter.api.Test;
 
 class AssistantToolsTest {
@@ -25,6 +30,29 @@ class AssistantToolsTest {
         var names = tools.forScope(new AssistantScope(scope.tenantId(), scope.userId(), "OPERATOR", false, true, null))
                 .stream().map(tool -> tool.getToolDefinition().name()).toList();
         assertThat(names).doesNotContain("orders_search", "dispatch_get_weather_risks", "dispatch_get_route");
+    }
+
+    @Test
+    void remainingOrdersToolUsesTheAuthorizedTenantAndAllDepots() {
+        var dispatcher = new AssistantScope(scope.tenantId(), scope.userId(), "OPERATOR", true, true, null, true, false);
+        var planning = mock(PlanningTriggerScheduler.class);
+        var lookup = new AssistantToolData(null, null, new ObjectMapper(), null, null, planning);
+        var first = DispatchPlan.builder().id(UUID.randomUUID()).routeCode("TD-100001")
+                .orders(List.of(Order.builder().build())).build();
+        var second = DispatchPlan.builder().id(UUID.randomUUID()).routeCode("TD-100002")
+                .orders(List.of(Order.builder().build())).build();
+        when(planning.triggerManual(scope.tenantId(), null, null))
+                .thenReturn(new DispatchOrchestrationService.CycleResult("PLANNED", 3, List.of(first, second)));
+
+        var scopedTools = new AssistantTools(lookup);
+        assertThat(scopedTools.forScope(scope)).noneMatch(
+                tool -> tool.getToolDefinition().name().equals(AssistantTools.PLAN_REMAINING_ORDERS));
+        assertThatThrownBy(() -> lookup.planRemainingOrders(scope)).isInstanceOf(AppException.class);
+        var tool = scopedTools.forScope(dispatcher).stream()
+                .filter(item -> item.getToolDefinition().name().equals(AssistantTools.PLAN_REMAINING_ORDERS))
+                .findFirst().orElseThrow();
+        assertThat(tool.call("{}")).contains("\"plannedOrders\":2", "\"eligibleOrders\":3", "TD-100001", "TD-100002");
+        verify(planning).triggerManual(scope.tenantId(), null, null);
     }
 
     @Test
@@ -83,7 +111,7 @@ class AssistantToolsTest {
         var orders = mock(OrderService.class);
         var plans = mock(DispatchPlanRepository.class);
         var json = new ObjectMapper();
-        var lookup = new AssistantToolData(orders, plans, json, null, null);
+        var lookup = new AssistantToolData(orders, plans, json, null, null, null);
         var order = mock(OrderResponse.class);
         UUID planId = UUID.randomUUID();
         when(order.orderCode()).thenReturn("DH-100002");

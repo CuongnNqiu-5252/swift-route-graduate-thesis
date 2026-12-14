@@ -1,13 +1,19 @@
 package com.swiftroute.authservice.service;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+import lombok.extern.slf4j.Slf4j;
 
 @Component
+@Slf4j
 public class DriverOnboardingClient {
     private final RestClient client;
     private final String key;
@@ -36,6 +42,21 @@ public class DriverOnboardingClient {
         body.put("phone", phone);
         client.post().uri("/internal/fleet/" + tenantId + "/profiles/provision")
                 .header("X-Service-Key", key).body(body).retrieve().toBodilessEntity();
+    }
+
+    public Map<UUID, String> driverNames(UUID tenantId, List<UUID> userIds) {
+        if (userIds.isEmpty() || key.isBlank()) {
+            return Map.of();
+        }
+        try {
+            var names = client.post().uri("/internal/fleet/{tenantId}/profiles/names", tenantId)
+                    .header("X-Service-Key", key).body(userIds).retrieve()
+                    .body(new ParameterizedTypeReference<Map<UUID, String>>() {});
+            return names == null ? Map.of() : names;
+        } catch (RestClientException unavailable) {
+            log.warn("Could not load driver names for personnel: {}", unavailable.getClass().getSimpleName());
+            return Map.of();
+        }
     }
 
     public record ActivateDevicePayload(

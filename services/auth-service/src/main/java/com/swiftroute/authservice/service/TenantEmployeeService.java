@@ -193,19 +193,21 @@ public class TenantEmployeeService {
 
     @Transactional(readOnly = true)
     public PageResponse<TenantMemberResponse> memberPage(UUID tenantId, UUID requesterId, int page, int size) {
-        verifyMemberAccess(tenantId, requesterId);
+        var requester = verifyMemberAccess(tenantId, requesterId);
         var members = tenantMembershipRepository.findByTenantId(tenantId,
                 PageRequests.newestFirst(page, size, "createdAt"));
         var versions = lookupAvatarVersions(members.getContent());
-        return PageResponse.fromPage(members.map(member -> toMemberResponse(member, versions)));
+        var names = lookupDriverNames(tenantId, requester, members.getContent());
+        return PageResponse.fromPage(members.map(member -> toMemberResponse(member, versions, names)));
     }
 
     @Transactional(readOnly = true)
     public List<TenantMemberResponse> getTenantMembers(UUID tenantId, UUID requesterId) {
-        verifyMemberAccess(tenantId, requesterId);
+        var requester = verifyMemberAccess(tenantId, requesterId);
         List<TenantMembership> members = tenantMembershipRepository.findByTenantIdOrderByCreatedAtDesc(tenantId);
         var versions = lookupAvatarVersions(members);
-        return members.stream().map(member -> toMemberResponse(member, versions)).toList();
+        var names = lookupDriverNames(tenantId, requester, members);
+        return members.stream().map(member -> toMemberResponse(member, versions, names)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -781,15 +783,33 @@ public class TenantEmployeeService {
     }
 
     private TenantMemberResponse toMemberResponse(TenantMembership tm) {
-        return toMemberResponse(tm, Map.of());
+        return toMemberResponse(tm, Map.of(), Map.of());
     }
 
-    private TenantMemberResponse toMemberResponse(TenantMembership tm, Map<UUID, UUID> versions) {
+    private TenantMemberResponse toMemberResponse(TenantMembership tm, Map<UUID, UUID> versions,
+            Map<UUID, String> driverNames) {
         List<String> granted = parsePermissionCodes(tm.getGrantedPermissions());
         List<String> revoked = parsePermissionCodes(tm.getRevokedPermissions());
         List<String> effective = resolveEffectivePermissions(tm);
-        UUID avatarVersion = tm.getUser() == null ? null : versions.get(tm.getUser().getId());
-        return TenantMemberResponse.fromEntity(tm, granted, revoked, effective, avatarVersion);
+        UUID userId = tm.getUser() == null ? null : tm.getUser().getId();
+        UUID avatarVersion = userId == null ? null : versions.get(userId);
+        String driverName = userId != null && tm.getMembershipRole() == TenantMembershipRole.DRIVER
+                ? driverNames.get(userId) : null;
+        return TenantMemberResponse.fromEntity(tm, granted, revoked, effective, avatarVersion, driverName);
+    }
+
+    private Map<UUID, String> lookupDriverNames(UUID tenantId, TenantMembership requester,
+            List<TenantMembership> members) {
+        if (!resolveEffectivePermissions(requester).contains(TenantPermission.MEMBER_READ.getCode())) {
+            return Map.of();
+        }
+        List<UUID> driverUserIds = members.stream()
+                .filter(member -> member.getMembershipRole() == TenantMembershipRole.DRIVER && member.getUser() != null)
+                .map(member -> member.getUser().getId())
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        return driverUserIds.isEmpty() ? Map.of() : driverOnboarding.driverNames(tenantId, driverUserIds);
     }
 
     private Map<UUID, UUID> lookupAvatarVersions(List<TenantMembership> members) {

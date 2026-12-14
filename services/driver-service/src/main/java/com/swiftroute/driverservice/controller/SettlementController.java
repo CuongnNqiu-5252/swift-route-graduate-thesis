@@ -16,6 +16,7 @@ import com.swiftroute.driverservice.dto.response.DriverSettlementResponse;
 import com.swiftroute.driverservice.exception.AppException;
 import com.swiftroute.driverservice.exception.ErrorCode;
 import com.swiftroute.driverservice.service.DriverEarningService;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -40,6 +41,15 @@ public class SettlementController {
     public ResponseEntity<ApiResponse<List<DriverSettlementResponse>>> list(
             @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenantId) {
         return ResponseEntity.ok(ApiResponse.success(service.settlements(requireTenantId(tenantId))));
+    }
+
+    @Operation(summary = "Get a single driver settlement by ID")
+    @GetMapping("/{settlementId}")
+    @PreAuthorize("hasAnyRole('SYSTEM_ADMIN','TENANT_ADMIN','OPERATOR','OWNER','VIEWER')")
+    public ResponseEntity<ApiResponse<DriverSettlementResponse>> getOne(
+            @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenantId,
+            @PathVariable UUID settlementId) {
+        return ResponseEntity.ok(ApiResponse.success(service.getSettlement(requireTenantId(tenantId), settlementId)));
     }
 
     @PostMapping

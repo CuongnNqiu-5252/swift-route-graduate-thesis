@@ -39,23 +39,23 @@ class TenantPermissionServiceTest {
     }
 
     @Test
-    @DisplayName("OWNER and SYSTEM_ADMIN always resolve to all 29 canonical permissions")
+    @DisplayName("OWNER and SYSTEM_ADMIN always resolve to all canonical permissions")
     void ownerAndSystemAdmin_ShouldHaveAllPermissions() {
         UUID tenantId = UUID.randomUUID();
         TenantMembership ownerMembership = TenantMembership.builder()
                 .tenantId(tenantId)
                 .membershipRole(TenantMembershipRole.OWNER)
                 .status(TenantMembershipStatus.ACTIVE)
-                .revokedPermissions("[\"order:cancel\",\"billing:manage\"]")
+                .revokedPermissions("[\"order:delete\",\"billing:manage\"]")
                 .build();
 
         List<String> ownerPerms = tenantPermissionService.resolveEffectivePermissions(ownerMembership);
-        assertEquals(29, ownerPerms.size());
-        assertTrue(ownerPerms.contains("order:cancel"));
+        assertEquals(TenantPermission.values().length, ownerPerms.size());
+        assertTrue(ownerPerms.contains("order:delete"));
         assertTrue(ownerPerms.contains("billing:manage"));
 
         List<String> sysAdminPerms = tenantPermissionService.resolveEffectivePermissions(Role.SYSTEM_ADMIN, null);
-        assertEquals(29, sysAdminPerms.size());
+        assertEquals(TenantPermission.values().length, sysAdminPerms.size());
     }
 
     @Test
@@ -73,22 +73,21 @@ class TenantPermissionServiceTest {
     @DisplayName("3-Layer Effective Permissions: (RoleTemplate U granted) \\ revoked")
     void resolveEffectivePermissions_ThreeLayerFormula() {
         UUID tenantId = UUID.randomUUID();
-        // Custom role template for OPERATOR in this tenant: only order:read and order:create
+        // The existing role template still contains the retired permission.
         TenantRolePermission customTemplate = TenantRolePermission.builder()
                 .tenantId(tenantId)
                 .membershipRole(TenantMembershipRole.OPERATOR)
-                .permissions("[\"order:read\",\"order:create\",\"order:cancel\"]")
+                .permissions("[\"order:read\",\"order:create\",\"order:update\",\"order:cancel\"]")
                 .build();
         when(tenantRolePermissionRepository.findByTenantIdAndMembershipRole(tenantId, TenantMembershipRole.OPERATOR))
                 .thenReturn(Optional.of(customTemplate));
 
-        // Member is granted billing:read and has order:cancel revoked
         TenantMembership member = TenantMembership.builder()
                 .tenantId(tenantId)
                 .membershipRole(TenantMembershipRole.OPERATOR)
                 .status(TenantMembershipStatus.ACTIVE)
                 .grantedPermissions("[\"billing:read\"]")
-                .revokedPermissions("[\"order:cancel\"]")
+                .revokedPermissions("[\"order:update\"]")
                 .build();
 
         List<String> effective = tenantPermissionService.resolveEffectivePermissions(member);
@@ -151,13 +150,13 @@ class TenantPermissionServiceTest {
     }
 
     @Test
-    @DisplayName("getPermissionsCatalog returns all 29 permissions and role templates")
+    @DisplayName("getPermissionsCatalog returns all canonical permissions and role templates")
     void getPermissionsCatalog_ReturnsCompleteCatalog() {
         UUID tenantId = UUID.randomUUID();
         when(tenantRolePermissionRepository.findByTenantId(tenantId)).thenReturn(List.of());
 
         PermissionCatalogResponse catalog = tenantPermissionService.getPermissionsCatalog(tenantId);
-        assertEquals(29, catalog.permissions().size());
+        assertEquals(TenantPermission.values().length, catalog.permissions().size());
         assertEquals(5, catalog.systemRoleDefaults().size());
         assertEquals(5, catalog.tenantRoleTemplates().size());
     }

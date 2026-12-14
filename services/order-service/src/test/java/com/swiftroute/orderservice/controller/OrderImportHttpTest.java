@@ -73,6 +73,7 @@ class OrderImportHttpTest {
                                 .andExpect(jsonPath("$.data.rows[0].line").value(2))
                                 .andExpect(jsonPath("$.data.rows[0].external_order_code").value("XLS-01"))
                                 .andExpect(jsonPath("$.data.rows[0].recipient_phone").value("0900000000"))
+                                .andExpect(jsonPath("$.data.rows[0].recipient_email").value("excel@example.com"))
                                 .andExpect(jsonPath("$.data.rows[0].service_duration_minutes").value(8))
                                 .andExpect(jsonPath("$.data.rows.length()").value(1))
                                 .andExpect(jsonPath("$.data.errors[0].line").value(3))
@@ -82,7 +83,8 @@ class OrderImportHttpTest {
                                         org.hamcrest.Matchers.startsWith("timeWindowEnd: "),
                                         org.hamcrest.Matchers.containsString("lệch cột"))))
                                 .andExpect(jsonPath("$.data.errors[2].message").value(org.hamcrest.Matchers.startsWith("weightKg: ")))
-                                .andExpect(jsonPath("$.data.errors[3].message").value(org.hamcrest.Matchers.startsWith("serviceDurationMinutes: ")));
+                                .andExpect(jsonPath("$.data.errors[3].message").value(org.hamcrest.Matchers.startsWith("serviceDurationMinutes: ")))
+                                .andExpect(jsonPath("$.data.errors[4].message").value(org.hamcrest.Matchers.startsWith("recipientEmail: ")));
 
                         when(imports.exportExcelErrors(any(), anyList())).thenAnswer(call ->
                                         previewService.exportExcelErrors(call.getArgument(0), call.getArgument(1)));
@@ -129,6 +131,7 @@ class OrderImportHttpTest {
                         List<OrderImportService.Row> rows = call.getArgument(0);
                         var row = rows.getFirst();
                         assertThat(row.recipientPhone()).isEqualTo("0900000000");
+                        assertThat(row.recipientEmail()).isEqualTo("csv@example.com");
                         assertThat(row.serviceDurationMinutes()).isZero();
                         assertThat(row.timeWindowStart().toInstant().toString()).isEqualTo("2026-11-16T01:00:00Z");
                         return List.of(new OrderImportService.Result(row.line(), row.externalOrderCode(),
@@ -145,6 +148,7 @@ class OrderImportHttpTest {
                                 .content("""
                                                 [{"line":2,"external_order_code":"CSV-01","recipient_name":"Nguyễn Văn A",
                                                   "recipient_phone":"0900000000","time_window_start":"2026-11-16T08:00:00+07:00",
+                                                  "recipient_email":" csv@example.com ",
                                                   "time_window_end":"2026-11-16T12:00:00+07:00","weight_kg":1.5,"cod_amount":"125000","service_duration_minutes":0}]
                                                 """))
                                 .andExpect(status().isOk())
@@ -187,7 +191,7 @@ class OrderImportHttpTest {
                         var headers = sheet.createRow(0);
                         var fields = List.of("externalOrderCode", "recipientName", "recipientPhone", "weightKg",
                                         "deliveryAddress",
-                                        "serviceDurationMinutes", "timeWindowEnd", "timeWindowStart");
+                                        "serviceDurationMinutes", "timeWindowEnd", "timeWindowStart", "email");
                         for (int i = 0; i < fields.size(); i++) {
                                 headers.createCell(i).setCellValue(fields.get(i));
                         }
@@ -198,6 +202,7 @@ class OrderImportHttpTest {
                         order.createCell(3).setCellValue(1.5);
                         order.createCell(4).setCellValue("225 đường 3/2");
                         order.createCell(5).setCellValue(8);
+                        order.createCell(8).setCellValue("excel@example.com");
                         var invalid = sheet.createRow(2);
                         invalid.createCell(1).setCellValue("Thiếu mã");
                         var shifted = copyOrderCells(order, sheet.createRow(3), "DEMO-003");
@@ -209,6 +214,7 @@ class OrderImportHttpTest {
                         start.setCellStyle(dateStyle);
                         copyOrderCells(order, sheet.createRow(4), "XLS-MISSING-WEIGHT").removeCell(sheet.getRow(4).getCell(3));
                         copyOrderCells(order, sheet.createRow(5), "XLS-BAD-DURATION").getCell(5).setCellValue(2.5);
+                        copyOrderCells(order, sheet.createRow(6), "XLS-BAD-EMAIL").createCell(8).setCellValue("invalid-email");
                         workbook.write(bytes);
                         return new MockMultipartFile("file", "orders.xlsx",
                                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

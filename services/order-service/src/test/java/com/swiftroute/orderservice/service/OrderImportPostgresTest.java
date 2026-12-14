@@ -48,11 +48,11 @@ class OrderImportPostgresTest {
                 String code = "CSV-TEST-" + UUID.randomUUID();
                 String directCode = code + "-direct";
                 var start = OffsetDateTime.parse("2026-11-16T08:00:00+07:00");
-                var pending = new Row(2, code, "Nguyễn Văn A", "0900000000", "225 đường 3/2", null, null,
+                var pending = new Row(2, code, "Nguyễn Văn A", "0900000000", "pending@example.com", "225 đường 3/2", null, null,
                                 start, start.plusHours(2), 1.5, "", OrderPriority.NORMAL, 12);
                 var invalid = new Row(3, code + "-invalid", "", "0900000000", null, null, null,
                                 start, start.plusHours(2), 1.5, "");
-                var direct = new Row(4, directCode, "Nguyễn Văn A", "0900000000", "225 đường 3/2", 10.77, 106.67,
+                var direct = new Row(4, directCode, "Nguyễn Văn A", "0900000000", "direct@example.com", "225 đường 3/2", 10.77, 106.67,
                                 start, start.plusHours(2), 1.5, "", OrderPriority.NORMAL, 0);
                 try (var validator = Validation.buildDefaultValidatorFactory();
                                 var pool = Executors.newFixedThreadPool(2)) {
@@ -72,6 +72,9 @@ class OrderImportPostgresTest {
                         assertThat(service.cancel(tenant, code)).isFalse();
                         assertThat(service.submit(List.of(pending), tenant, user, "OWNER"))
                                         .extracting(OrderImportService.Result::status).containsExactly("NEEDS_ADDRESS");
+                        assertThat(jdbc.queryForObject(
+                                        "SELECT recipient_email FROM order_import_rows WHERE tenant_id = ? AND source_code = ?",
+                                        String.class, tenant, code)).isEqualTo("pending@example.com");
 
                         var corrected = new Address("225 đường 3/2, TP. Hồ Chí Minh", 10.77, 106.67);
                         var gate = new CountDownLatch(1);
@@ -89,8 +92,13 @@ class OrderImportPostgresTest {
                         verify(orders, times(2)).createOrder(requests.capture(), eq(user), eq(tenant), eq("OWNER"));
                         assertThat(requests.getAllValues()).extracting(CreateOrderRequest::serviceDurationMinutes)
                                         .containsExactly(0, 12);
+                        assertThat(requests.getAllValues()).extracting(CreateOrderRequest::recipientEmail)
+                                        .containsExactly("direct@example.com", "pending@example.com");
                         assertThat(jdbc.queryForObject(
                                         "SELECT recipient_phone FROM order_import_rows WHERE tenant_id = ? AND source_code = ?",
+                                        String.class, tenant, code)).isNull();
+                        assertThat(jdbc.queryForObject(
+                                        "SELECT recipient_email FROM order_import_rows WHERE tenant_id = ? AND source_code = ?",
                                         String.class, tenant, code)).isNull();
                 } finally {
                         jdbc.update("DELETE FROM order_import_rows WHERE tenant_id = ? AND source_code IN (?, ?)",

@@ -116,12 +116,6 @@ class LiveClient(BaseClient):
         headers = {"X-Tenant-Id": tenant_id}
         return self.post("/api/orders", json=order_data, headers=headers, token=token)
 
-    def cancel_order(
-        self, order_id: str, reason: str, token: Optional[str] = None, tenant_id: Optional[str] = None
-    ) -> ResponseWrapper:
-        headers = {"X-Tenant-Id": tenant_id} if tenant_id else {}
-        return self.patch(f"/api/orders/{order_id}/cancel", json={"reason": reason}, headers=headers, token=token)
-
     def get_order(
         self, order_id: str, token: Optional[str] = None, tenant_id: Optional[str] = None
     ) -> ResponseWrapper:

@@ -26,9 +26,12 @@ import com.swiftroute.orderservice.dto.response.OrderResponse;
 import com.swiftroute.orderservice.entity.DispatchPlan;
 import com.swiftroute.orderservice.entity.Order;
 import com.swiftroute.orderservice.entity.enums.PlanStatus;
+import com.swiftroute.orderservice.exception.AppException;
+import com.swiftroute.orderservice.exception.ErrorCode;
 import com.swiftroute.orderservice.repository.DispatchPlanRepository;
 import com.swiftroute.orderservice.service.OrderService;
 import com.swiftroute.orderservice.service.planning.PlanningEligibilityEvaluator;
+import com.swiftroute.orderservice.service.planning.PlanningTriggerScheduler;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +52,7 @@ public class AssistantToolData {
     private final ObjectMapper json;
     private final RouteWeatherService weather;
     private final PlanningEligibilityEvaluator eligibility;
+    private final PlanningTriggerScheduler planning;
 
     public record Reference(@JsonProperty("planId") UUID planId, String label) {}
     public record PlanningDepot(@JsonProperty("depot_id") UUID depotId,
@@ -70,12 +74,12 @@ public class AssistantToolData {
     public Result capabilities(AssistantScope scope) {
         return new Result(Map.of("asOfVietnam", local(Instant.now()), "timezone", VIETNAM.toString(),
                 "readOrders", scope.readOrders(), "readPlans", scope.readPlans(),
-                "canStartPlanning", scope.readOrders() && scope.executeDispatch(),
+                "canStartPlanning", scope.executeDispatch(),
                 "workflows", List.of(ORDER_CREATION_WORKFLOW,
                         "Dispatch: plan, assign a driver, dispatch, physical pickup, deliveries",
                         "Operations: investigate failed deliveries and returns",
                         "Weather: saved ETA forecast and orders with rain risk near booked deadlines"),
-                "limits", List.of("Chat looks up data. An authorized user can start planning by clicking a planning action.",
+                "limits", List.of("Authorized users can ask chat to create unassigned drafts for all eligible waiting orders.",
                         "Creating orders, cancelling routes, assigning drivers and dispatching use the workspace controls.",
                         "No live driver location or traffic-delay tool", "Weather never changes ETA",
                         "Tool counts refer to matching records; examples and pages may be incomplete")), List.of());
@@ -210,6 +214,17 @@ public class AssistantToolData {
             @JsonProperty("oldest_minutes") long oldestMinutes) {}
     private record Stop(UUID planId, Instant eta) {}
     private record Appointment(String orderCode, UUID planId, String deadline, String eta, Long bufferMinutes) {}
+
+    public Result planRemainingOrders(AssistantScope scope) {
+        if (!scope.executeDispatch()) {
+            throw new AppException(ErrorCode.ACCESS_DENIED);
+        }
+        var cycle = planning.triggerManual(scope.tenantId(), null, null);
+        int plannedOrders = cycle.plans().stream().mapToInt(plan -> plan.getOrders().size()).sum();
+        return new Result(Map.of("outcome", cycle.outcome(), "eligibleOrders", cycle.eligibleOrders(),
+                "plannedOrders", plannedOrders, "draftRoutes", cycle.plans().size()),
+                cycle.plans().stream().limit(EXAMPLE_LIMIT).map(AssistantToolData::reference).toList());
+    }
 
     @Transactional(readOnly = true)
     public Result waitingOrders(AssistantScope scope) {

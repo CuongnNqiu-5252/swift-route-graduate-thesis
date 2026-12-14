@@ -239,14 +239,15 @@ public class TenantPermissionRegistry {
 
         // 4. Orders
         if (path.startsWith("/api/orders")) {
+            if (("DELETE".equals(m) && path.matches("/api/orders/[^/]+"))
+                    || ("POST".equals(m) && path.equals("/api/orders/batch/delete"))) {
+                return Set.of("order:delete");
+            }
             if ("GET".equals(m)) {
                 return Set.of("order:read");
             }
             if ("POST".equals(m) && (path.equals("/api/orders") || path.equals("/api/orders/"))) {
                 return Set.of("order:create");
-            }
-            if (path.endsWith("/cancel")) {
-                return Set.of("order:cancel");
             }
             return Set.of("order:update");
         }

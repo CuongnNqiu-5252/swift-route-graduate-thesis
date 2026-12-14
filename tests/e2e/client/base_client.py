@@ -172,12 +172,6 @@ class BaseClient(ABC):
         pass
 
     @abstractmethod
-    def cancel_order(
-        self, order_id: str, reason: str, token: Optional[str] = None, tenant_id: Optional[str] = None
-    ) -> ResponseWrapper:
-        pass
-
-    @abstractmethod
     def get_order(
         self, order_id: str, token: Optional[str] = None, tenant_id: Optional[str] = None
     ) -> ResponseWrapper:

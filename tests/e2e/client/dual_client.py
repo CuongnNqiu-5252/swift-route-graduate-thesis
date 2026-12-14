@@ -110,11 +110,6 @@ class DualClient(BaseClient):
     ) -> ResponseWrapper:
         return self.active_client.create_order(tenant_id, order_data, token=token)
 
-    def cancel_order(
-        self, order_id: str, reason: str, token: Optional[str] = None, tenant_id: Optional[str] = None
-    ) -> ResponseWrapper:
-        return self.active_client.cancel_order(order_id, reason, token=token, tenant_id=tenant_id)
-
     def get_order(
         self, order_id: str, token: Optional[str] = None, tenant_id: Optional[str] = None
     ) -> ResponseWrapper:

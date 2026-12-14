@@ -8,16 +8,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.swiftroute.orderservice.dto.request.CancelOrderRequest;
 import com.swiftroute.orderservice.dto.request.CreateOrderRequest;
 import com.swiftroute.orderservice.dto.request.UpdateOrderRequest;
 import com.swiftroute.orderservice.dto.response.OperationsQueueResponse;
@@ -446,41 +447,75 @@ public class OrderService {
     }
 
     @Transactional
-    public OrderResponse cancelOrder(UUID orderId, CancelOrderRequest request, UUID requesterId, String requesterRole) {
-        if ("DRIVER".equalsIgnoreCase(requesterRole)) {
-            throw new AppException(ErrorCode.ACCESS_DENIED);
-        }
-
-        Order order = orderRepository.findForUpdate(orderId)
+    public void deleteOrder(UUID orderId, UUID tenantId, UUID actorId) {
+        Order order = orderRepository.findByIdAndTenantIdForUpdate(orderId, tenantId)
                 .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
-        com.swiftroute.orderservice.security.TenantRequestInterceptor.assertRequestTenant(order.getTenant().getId());
 
-        if (order.getDispatchPlan() != null) {
-            throw new AppException(ErrorCode.ORDER_IN_DISPATCH_PLAN);
+        List<UUID> orderIds = List.of(orderId);
+        if (!isDeletableStatusOutsideRoute(order)
+                || !orderRepository.findOrderIdsWithBlockingDeliveryRecords(orderIds).isEmpty()) {
+            throw new AppException(ErrorCode.ORDER_NOT_DELETABLE);
         }
 
-        if (order.getStatus() == OrderStatus.IN_TRANSIT || order.getStatus() == OrderStatus.DELIVERED
-                || order.getStatus() == OrderStatus.RETURNING || order.getStatus() == OrderStatus.RETURNED) {
-            throw new AppException(ErrorCode.INVALID_ORDER_STATUS);
+        try {
+            orderRepository.deleteCancelledDeliveryTasks(tenantId, orderIds);
+            orderRepository.deleteCompletedImportRow(tenantId, orderId);
+            orderRepository.delete(order);
+            orderRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw new AppException(ErrorCode.ORDER_DELETE_HAS_REFERENCES);
+        }
+        log.info("Order deleted: orderId={}, tenantId={}, actorId={}", orderId, tenantId, actorId);
+    }
+
+    @Transactional
+    public List<UUID> deleteOrders(List<UUID> orderIds, UUID tenantId, UUID actorId) {
+        List<Order> orders = orderRepository.findBatchForUpdate(tenantId, orderIds);
+        Set<UUID> withBlockingRecords = Set.copyOf(orderRepository.findOrderIdsWithBlockingDeliveryRecords(orderIds));
+        List<UUID> blocked = blockedBatchOrders(orderIds, orders,
+                order -> isDeletableStatusOutsideRoute(order) && !withBlockingRecords.contains(order.getId()));
+        if (!blocked.isEmpty()) {
+            return blocked;
         }
 
-        if (order.getStatus() == OrderStatus.CANCELLED) {
-            throw new AppException(ErrorCode.ORDER_ALREADY_CANCELLED);
+        try {
+            orderRepository.deleteCancelledDeliveryTasks(tenantId, orderIds);
+            orderRepository.deleteCompletedImportRows(tenantId, orderIds);
+            orderRepository.deleteAllByIdInBatch(orderIds);
+        } catch (DataIntegrityViolationException e) {
+            throw new AppException(ErrorCode.ORDER_DELETE_HAS_REFERENCES);
+        }
+        log.info("Order batch deleted: tenantId={}, actorId={}, count={}", tenantId, actorId, orders.size());
+        return List.of();
+    }
+
+    @Transactional
+    public List<UUID> updateOrderPriorities(List<UUID> orderIds, OrderPriority priority, UUID tenantId, UUID actorId) {
+        List<Order> orders = orderRepository.findBatchForUpdate(tenantId, orderIds);
+        List<UUID> blocked = blockedBatchOrders(orderIds, orders, Order::canJoinDispatchPlan);
+        if (!blocked.isEmpty()) {
+            return blocked;
         }
 
-        OrderStatus previous = order.getStatus();
-        order.setStatus(OrderStatus.CANCELLED);
-        String reason = request != null && request.reason() != null && !request.reason().isBlank()
-                ? request.reason().trim()
-                : "Khách hàng huỷ đơn";
-        String cancelNote = "[HUỶ ĐƠN]: " + reason;
-        order.setNotes(cancelNote);
-        order.setUpdatedAt(Instant.now());
+        Instant updatedAt = Instant.now();
+        for (Order order : orders) {
+            order.setPriority(priority);
+            order.setUpdatedAt(updatedAt);
+        }
+        log.info("Order batch priority updated: tenantId={}, actorId={}, priority={}, count={}",
+                tenantId, actorId, priority, orders.size());
+        return List.of();
+    }
 
-        Order saved = orderRepository.save(order);
-        recordStatusChange(saved, previous, OrderStatus.CANCELLED, requesterId, requesterRole, reason);
-        log.info("Order cancelled: orderId={}, reason={}", orderId, cancelNote);
-        return OrderResponse.fromEntity(saved);
+    private static boolean isDeletableStatusOutsideRoute(Order order) {
+        return order.canJoinDispatchPlan()
+                || (order.getStatus() == OrderStatus.CANCELLED && order.getDispatchPlan() == null);
+    }
+
+    private static List<UUID> blockedBatchOrders(List<UUID> requested, List<Order> orders,
+            java.util.function.Predicate<Order> eligible) {
+        Set<UUID> eligibleIds = orders.stream().filter(eligible).map(Order::getId).collect(Collectors.toSet());
+        return requested.stream().filter(id -> !eligibleIds.contains(id)).distinct().toList();
     }
 
     @Transactional
@@ -500,6 +535,7 @@ public class OrderService {
             throw new AppException(ErrorCode.INVALID_ORDER_STATUS);
         }
 
+        boolean deliveryLocationChanged = updateDeliveryLocation(order, request);
         if (request.customFields() != null && !request.customFields().isEmpty()) {
             order.setCustomFields(customFields.patchValues(order.getTenant().getId(), order.getCustomFields(), request.customFields()));
         }
@@ -571,11 +607,38 @@ public class OrderService {
 
         order.setUpdatedAt(Instant.now());
         Order saved = orderRepository.save(order);
-        if ((durationChanged || timeWindowChanged) && saved.getDispatchPlan() != null) {
+        if ((deliveryLocationChanged || durationChanged || timeWindowChanged) && saved.getDispatchPlan() != null) {
             dispatchOrchestration.refreshBeforeDispatch(saved.getDispatchPlan());
         }
         log.info("Order updated: orderId={}, priority={}, actor={}", orderId, saved.getPriority(), requesterId);
         return OrderResponse.fromEntity(saved, customFields.list(saved.getTenant().getId()));
+    }
+
+    private boolean updateDeliveryLocation(Order order, UpdateOrderRequest request) {
+        String address = request.deliveryAddress();
+        Double lat = request.deliveryLat();
+        Double lng = request.deliveryLng();
+        if (address == null && lat == null && lng == null) {
+            return false;
+        }
+        if (address == null || address.isBlank() || address.trim().length() > 500
+                || lat == null || !(Math.abs(lat) <= 90) || lng == null || !(Math.abs(lng) <= 180)) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Cần có địa chỉ và tọa độ điểm giao hợp lệ");
+        }
+
+        String nextAddress = address.trim();
+        boolean coordinatesChanged = !Objects.equals(order.getDeliveryLat(), lat)
+                || !Objects.equals(order.getDeliveryLng(), lng);
+        if (!coordinatesChanged && Objects.equals(order.getDeliveryAddress(), nextAddress)) {
+            return false;
+        }
+        if (coordinatesChanged) {
+            deliveryZoneService.validateDeliveryLocation(order.getTenant().getId(), lat, lng);
+        }
+        order.setDeliveryAddress(nextAddress);
+        order.setDeliveryLat(lat);
+        order.setDeliveryLng(lng);
+        return true;
     }
 
     private void recordStatusChange(

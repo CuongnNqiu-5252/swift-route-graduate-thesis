@@ -192,7 +192,7 @@ def test_t3_04_driver_order_scoping_with_plan_acknowledge(
     )
 
 
-def test_t3_05_driver_simulation_allowed_while_order_cancellation_blocked(
+def test_t3_05_driver_simulation_allowed_while_order_creation_blocked(
     client: DualClient,
     driver_token: str,
     test_ids: DeterministicIDs,
@@ -201,7 +201,6 @@ def test_t3_05_driver_simulation_allowed_while_order_cancellation_blocked(
     Combination F11 + F12:
     1. DRIVER can freely invoke dispatch simulation and tracking streams without restriction.
     2. DRIVER is strictly blocked from creating orders (403).
-    3. DRIVER is strictly blocked from cancelling orders (403).
     """
     # 1. Simulation controls permitted for DRIVER
     resp_sim_start = client.start_tracking_simulation(plan_id=test_ids.PLAN_1_ID, token=driver_token)
@@ -220,14 +219,6 @@ def test_t3_05_driver_simulation_allowed_while_order_cancellation_blocked(
         token=driver_token,
     )
     assert resp_create.status_code == 403, f"Expected 403 on driver order create, got {resp_create.status_code}"
-
-    # 3. DRIVER cannot cancel orders
-    resp_cancel = client.cancel_order(
-        order_id=test_ids.ORDER_1_ID,
-        reason="Driver refusing delivery",
-        token=driver_token,
-    )
-    assert resp_cancel.status_code == 403, f"Expected 403 on driver order cancel, got {resp_cancel.status_code}"
 
 
 def test_t3_06_driver_incident_reporting_triggers_clean_notification(

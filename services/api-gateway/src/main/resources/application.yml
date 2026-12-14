@@ -95,7 +95,7 @@ spring:
             - id: driver-service
               uri: ${DRIVER_SERVICE_URL:http://localhost:8083}
               predicates:
-                - Path=/api/drivers/**,/api/earnings/**,/api/settlements/**
+                - Path=/api/drivers/**,/api/earnings/**,/api/settlements/**,/api/webhooks/sepay/**
 
             # --- Routing Engine Service (FastAPI) ---
             # /api/routing/** → routing-engine:8084

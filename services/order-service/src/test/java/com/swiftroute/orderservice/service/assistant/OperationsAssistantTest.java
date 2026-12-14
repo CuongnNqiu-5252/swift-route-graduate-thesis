@@ -97,7 +97,7 @@ class OperationsAssistantTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"lập tuyến cho các đơn còn lại", "Các đơn chưa có chuyến, gom lại để chuẩn bị giao giúp mình."})
-    void usesTheModelsPlanningToolCallAndStreamsItsAnswer(String question) {
+    void usesTheModelsBacklogToolCallAndStreamsItsAnswer(String question) {
         var dispatcher = new AssistantScope(scope.tenantId(), scope.userId(), "OPERATOR", true, true, null, true, false);
         var depot = new AssistantToolData.PlanningDepot(UUID.randomUUID(), "Cần Thơ", 3);
         when(data.waitingOrders(dispatcher)).thenReturn(new AssistantToolData.Result(
@@ -125,6 +125,52 @@ class OperationsAssistantTest {
                         .contains(depot.depotId().toString());
             });
             verify(model, times(2)).call(any(Prompt.class));
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @Test
+    void runsModelSelectedPlanningOnceAndRepliesWithCommittedDrafts() {
+        var dispatcher = new AssistantScope(scope.tenantId(), scope.userId(), "OPERATOR", true, true, null, true, false);
+        var route = new AssistantToolData.Reference(UUID.randomUUID(), "TD-100001");
+        when(data.planRemainingOrders(dispatcher)).thenReturn(new AssistantToolData.Result(
+                Map.of("outcome", "PLANNED", "eligibleOrders", 4, "plannedOrders", 3, "draftRoutes", 1),
+                List.of(route)));
+        when(model.call(any(Prompt.class))).thenReturn(call("plan", AssistantTools.PLAN_REMAINING_ORDERS, "{}"));
+        var assistant = assistant();
+        try {
+            var events = assistant.stream(List.of(), "Lập tuyến cho các đơn còn lại", false, dispatcher)
+                    .collectList().block(Duration.ofSeconds(5));
+
+            assertThat(events).extracting(event -> event.event())
+                    .containsExactly("ready", "status", "context", "sources", "delta", "done");
+            assertThat(events.get(2).data()).isEqualTo(List.of(route));
+            assertThat(events.get(4).data()).isEqualTo(
+                    Map.of("text", "Đã tạo 1 tuyến nháp chưa gán tài xế cho 3/4 đơn đủ điều kiện."));
+            verify(data).planRemainingOrders(dispatcher);
+            verify(model).call(any(Prompt.class));
+            verify(model, never()).stream(any(Prompt.class));
+        } finally {
+            assistant.close();
+        }
+    }
+
+    @Test
+    void rejectsPlanningToolSelectedAfterReadingWaitingOrders() {
+        var dispatcher = new AssistantScope(scope.tenantId(), scope.userId(), "OPERATOR", true, true, null, true, false);
+        when(data.waitingOrders(dispatcher)).thenReturn(new AssistantToolData.Result(Map.of(), List.of()));
+        when(model.call(any(Prompt.class))).thenReturn(
+                call("backlog", AssistantTools.WAITING_ORDERS, "{}"),
+                call("plan", AssistantTools.PLAN_REMAINING_ORDERS, "{}"));
+        var assistant = assistant();
+        try {
+            var events = assistant.stream(List.of(), "Có bao nhiêu đơn chờ?", false, dispatcher)
+                    .collectList().block(Duration.ofSeconds(5));
+
+            assertThat(events).extracting(event -> event.event()).containsExactly("ready", "status", "error");
+            verify(data).waitingOrders(dispatcher);
+            verifyNoMoreInteractions(data);
         } finally {
             assistant.close();
         }
@@ -378,6 +424,34 @@ class OperationsAssistantTest {
             logger.detachAppender(appender);
             logger.setLevel(previous);
             appender.stop();
+            assistant.close();
+        }
+    }
+
+    @Test
+    void retriesGeminiToolSelectionAfter503WithoutLookingUpWaitingOrdersAgain() {
+        var dispatcher = new AssistantScope(scope.tenantId(), scope.userId(), "OPERATOR", true, true, null, true, false);
+        var depot = new AssistantToolData.PlanningDepot(UUID.randomUUID(), "Cần Thơ", 3);
+        when(data.waitingOrders(dispatcher)).thenReturn(new AssistantToolData.Result(
+                Map.of("totalWaiting", 3, "canStartPlanning", true), List.of(), List.of(depot), List.of()));
+        when(model.call(any(Prompt.class)))
+                .thenReturn(call("planning", AssistantTools.WAITING_ORDERS, "{}"))
+                .thenThrow(geminiUnavailable())
+                .thenReturn(text("ready"));
+        when(model.stream(any(Prompt.class))).thenReturn(Flux.just(text("Có 3 đơn đủ điều kiện ở kho Cần Thơ.")));
+        var assistant = assistant();
+        try {
+            var events = assistant.stream(List.of(), "lập tuyến cho các đơn còn lại", false, dispatcher)
+                    .collectList().block(Duration.ofSeconds(5));
+
+            assertThat(events).extracting(event -> event.event())
+                    .containsExactly("ready", "status", "status", "context", "sources", "delta", "actions", "done");
+            assertThat(events.get(6).data()).isEqualTo(List.of(AssistantAction.planning(depot, false)));
+            verify(data).waitingOrders(dispatcher);
+            var prompts = ArgumentCaptor.forClass(Prompt.class);
+            verify(model, times(3)).call(prompts.capture());
+            assertThat(prompts.getAllValues().get(2)).isSameAs(prompts.getAllValues().get(1));
+        } finally {
             assistant.close();
         }
     }

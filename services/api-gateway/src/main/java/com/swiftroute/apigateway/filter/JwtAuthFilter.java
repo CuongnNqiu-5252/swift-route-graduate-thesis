@@ -57,6 +57,7 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             "/api/auth/invitations/accept",
             "/api/auth/invitations/preview",
             "/api/public/tracking/**",
+            "/api/webhooks/sepay/**",
             "/ws/chat",
             "/actuator/health");
 

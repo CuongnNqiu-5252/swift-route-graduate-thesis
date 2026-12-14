@@ -66,6 +66,14 @@ public class TenantCustomFieldController {
         return ApiResponse.success(null);
     }
 
+    @DeleteMapping("/{id}/definition")
+    public ApiResponse<Void> deleteDefinition(@RequestAttribute("authorizedTenantId") UUID tenant,
+            @RequestAttribute("effectiveRole") String role, @PathVariable UUID id, @RequestParam Long version) {
+        if (!allowed(role, "tenant:settings:manage", ADMINS)) deny();
+        service.deleteDefinition(tenant, id, version);
+        return ApiResponse.success(null);
+    }
+
     @PutMapping("/order")
     public ApiResponse<List<TenantCustomField>> reorder(@RequestAttribute("authorizedTenantId") UUID tenant,
             @RequestAttribute("effectiveRole") String role, @RequestBody List<TenantCustomFieldService.FieldPosition> positions) {

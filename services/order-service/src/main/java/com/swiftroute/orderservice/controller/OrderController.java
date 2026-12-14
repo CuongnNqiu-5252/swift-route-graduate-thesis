@@ -1,5 +1,6 @@
 package com.swiftroute.orderservice.controller;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -7,6 +8,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,9 +20,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import com.swiftroute.orderservice.dto.request.CancelOrderRequest;
 import com.swiftroute.orderservice.dto.request.CreateOrderRequest;
 import com.swiftroute.orderservice.dto.request.ManualAssignmentRequest;
+import com.swiftroute.orderservice.dto.request.OrderBatchPriorityRequest;
+import com.swiftroute.orderservice.dto.request.OrderBatchRequest;
 import com.swiftroute.orderservice.dto.request.UpdateOrderRequest;
 import com.swiftroute.orderservice.dto.response.ApiResponse;
 import com.swiftroute.orderservice.dto.response.OperationsQueueResponse;
@@ -154,22 +157,59 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
-    @Operation(summary = "Cancel order — transitions order to CANCELLED")
-    @PatchMapping("/{orderId}/cancel")
-    public ResponseEntity<ApiResponse<OrderResponse>> cancelOrder(
+    @DeleteMapping("/{orderId}")
+    @Operation(summary = "Permanently delete an order that has not entered delivery")
+    public ResponseEntity<Void> deleteOrder(
             @PathVariable UUID orderId,
-            @RequestBody(required = false) CancelOrderRequest request,
             @RequestAttribute("authorizedUserId") UUID userId,
-            @RequestAttribute("effectiveRole") String userRole) {
+            @RequestAttribute("effectiveRole") String userRole,
+            @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenantId) {
         if (!com.swiftroute.orderservice.security.TenantRequestInterceptor.isAuthorizedForPermission(
-                userRole,
-                "order:cancel",
-                java.util.Set.of("OWNER", "TENANT_ADMIN", "SYSTEM_ADMIN", "OPERATOR", "USER"))) {
+                userRole, "order:delete", java.util.Set.of())) {
             throw new AppException(ErrorCode.ACCESS_DENIED);
         }
-        OrderResponse response = orderService.cancelOrder(orderId,
-                request != null ? request : new CancelOrderRequest(null), userId, userRole);
-        return ResponseEntity.ok(ApiResponse.success(response));
+        orderService.deleteOrder(orderId, requireTenantId(tenantId), userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/batch/delete")
+    @Operation(summary = "Permanently delete all selected orders if every order is eligible")
+    public ResponseEntity<ApiResponse<List<UUID>>> deleteOrders(
+            @Valid @RequestBody OrderBatchRequest request,
+            @RequestAttribute("authorizedUserId") UUID userId,
+            @RequestAttribute("effectiveRole") String userRole,
+            @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenantId) {
+        if (!com.swiftroute.orderservice.security.TenantRequestInterceptor.isAuthorizedForPermission(
+                userRole, "order:delete", java.util.Set.of())) {
+            throw new AppException(ErrorCode.ACCESS_DENIED);
+        }
+        List<UUID> blocked = orderService.deleteOrders(request.orderIds(), requireTenantId(tenantId), userId);
+        return batchResult(blocked, ErrorCode.ORDER_NOT_DELETABLE);
+    }
+
+    @PatchMapping("/batch/priority")
+    @Operation(summary = "Set priority on selected orders awaiting dispatch")
+    public ResponseEntity<ApiResponse<List<UUID>>> updateOrderPriorities(
+            @Valid @RequestBody OrderBatchPriorityRequest request,
+            @RequestAttribute("authorizedUserId") UUID userId,
+            @RequestAttribute("effectiveRole") String userRole,
+            @RequestAttribute(name = "authorizedTenantId", required = false) UUID tenantId) {
+        if ("DRIVER".equalsIgnoreCase(userRole)
+                || !com.swiftroute.orderservice.security.TenantRequestInterceptor.isAuthorizedForPermission(
+                        userRole, "order:update", java.util.Set.of("TENANT_ADMIN", "OPERATOR"))) {
+            throw new AppException(ErrorCode.ACCESS_DENIED);
+        }
+        List<UUID> blocked = orderService.updateOrderPriorities(
+                request.orderIds(), request.priority(), requireTenantId(tenantId), userId);
+        return batchResult(blocked, ErrorCode.ORDER_BATCH_PRIORITY_CONFLICT);
+    }
+
+    private ResponseEntity<ApiResponse<List<UUID>>> batchResult(List<UUID> blocked, ErrorCode conflict) {
+        if (!blocked.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(new ApiResponse<>(blocked, conflict, Instant.now()));
+        }
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "Partially update an order before it enters transit")

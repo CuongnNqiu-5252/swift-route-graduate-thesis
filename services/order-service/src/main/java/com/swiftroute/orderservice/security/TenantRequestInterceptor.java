@@ -5,9 +5,11 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.async.WebAsyncUtils;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.exception.ErrorCode;
@@ -66,13 +68,12 @@ public class TenantRequestInterceptor implements HandlerInterceptor, WebMvcConfi
         if ("GET".equalsIgnoreCase(request.getMethod()) && path != null && path.startsWith("/api/public/tracking/"))
             return true;
 
-        // MVC redispatches the completed assistant stream on the original, authorized request.
+        // MVC processes the completed SSE result on the original, authorized request.
         if (request.getDispatcherType() == DispatcherType.ASYNC
-                && "POST".equals(request.getMethod())
-                && "/api/orders/assistant/query".equals(path)
                 && request.getAttribute("authorizedUserId") instanceof UUID
                 && request.getAttribute("authorizedTenantId") instanceof UUID
-                && WebAsyncUtils.getAsyncManager(request).hasConcurrentResult()) {
+                && WebAsyncUtils.getAsyncManager(request).hasConcurrentResult()
+                && isSseEndpoint(request, handler)) {
             return true;
         }
 
@@ -213,6 +214,12 @@ public class TenantRequestInterceptor implements HandlerInterceptor, WebMvcConfi
         request.setAttribute("authorizedTenantId", jwtTenantId);
         request.setAttribute("effectiveRole", effectiveTenantRole);
         return true;
+    }
+
+    private static boolean isSseEndpoint(HttpServletRequest request, Object handler) {
+        return ("POST".equals(request.getMethod()) && "/api/orders/assistant/query".equals(request.getRequestURI()))
+                || (handler instanceof HandlerMethod method
+                        && SseEmitter.class.isAssignableFrom(method.getMethod().getReturnType()));
     }
 
     private UUID extractPathTenantId(String path) {

@@ -34,7 +34,9 @@ public enum ErrorCode {
     ORDER_NOT_FOUND(404, "Không tìm thấy đơn hàng", HttpStatus.NOT_FOUND),
     INVALID_ORDER_STATUS(400, "Trạng thái đơn hàng không hợp lệ hoặc không thể chuyển đổi", HttpStatus.BAD_REQUEST),
     ORDER_ALREADY_CANCELLED(400, "Đơn hàng đã bị huỷ, không thể cập nhật", HttpStatus.BAD_REQUEST),
-    ORDER_IN_DISPATCH_PLAN(409, "Không thể hủy đơn hàng đang nằm trong tuyến.", HttpStatus.CONFLICT),
+    ORDER_NOT_DELETABLE(409, "Chỉ có thể xóa đơn chờ điều phối hoặc đã hủy, ngoài tuyến và chưa có hồ sơ giao nhận.", HttpStatus.CONFLICT),
+    ORDER_DELETE_HAS_REFERENCES(409, "Đơn hàng còn liên kết với dữ liệu vận hành nên không thể xóa.", HttpStatus.CONFLICT),
+    ORDER_BATCH_PRIORITY_CONFLICT(409, "Chỉ đổi mức ưu tiên theo lô cho đơn chờ điều phối ngoài tuyến.", HttpStatus.CONFLICT),
     ORDER_ACCESS_DENIED(403, "Bạn không có quyền truy cập đơn hàng này", HttpStatus.FORBIDDEN),
 
     // ===== Lỗi nghiệp vụ Tenant =====

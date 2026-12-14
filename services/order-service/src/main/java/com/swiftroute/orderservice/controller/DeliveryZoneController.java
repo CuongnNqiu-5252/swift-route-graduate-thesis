@@ -35,7 +35,7 @@ public class DeliveryZoneController {
     private final DeliveryZoneService deliveryZoneService;
     private final TenantContextValidator tenantContextValidator;
 
-    @Operation(summary = "Lấy cấu hình vùng giao hàng của doanh nghiệp hiện tại")
+    @Operation(summary = "Lấy cấu hình phạm vi giao hàng của doanh nghiệp hiện tại")
     @GetMapping("/me/delivery-zone")
     public ResponseEntity<ApiResponse<DeliveryZoneResponse>> getMyZone(
             @RequestHeader(value = "X-Tenant-Id", required = false) String tenantIdHeader,
@@ -45,7 +45,7 @@ public class DeliveryZoneController {
         return ResponseEntity.ok(ApiResponse.success(deliveryZoneService.getZone(tenant)));
     }
 
-    @Operation(summary = "Cập nhật cấu hình vùng giao hàng cho doanh nghiệp hiện tại")
+    @Operation(summary = "Cập nhật cấu hình phạm vi giao hàng cho doanh nghiệp hiện tại")
     @PutMapping("/me/delivery-zone")
     public ResponseEntity<ApiResponse<DeliveryZoneResponse>> upsertMyZone(
             @Valid @RequestBody UpsertDeliveryZoneRequest request,

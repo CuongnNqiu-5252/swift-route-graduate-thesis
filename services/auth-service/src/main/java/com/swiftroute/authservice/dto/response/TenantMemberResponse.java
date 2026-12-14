@@ -60,12 +60,23 @@ public record TenantMemberResponse(
             java.util.List<String> revokedPermissions,
             java.util.List<String> effectivePermissions,
             UUID avatarVersion) {
+        return fromEntity(tm, grantedPermissions, revokedPermissions, effectivePermissions, avatarVersion, null);
+    }
+
+    public static TenantMemberResponse fromEntity(
+            TenantMembership tm,
+            java.util.List<String> grantedPermissions,
+            java.util.List<String> revokedPermissions,
+            java.util.List<String> effectivePermissions,
+            UUID avatarVersion,
+            String driverName) {
+        String accountName = tm.getUser() != null ? tm.getUser().getFullName() : null;
         return new TenantMemberResponse(
                 tm.getId(),
                 tm.getTenantId(),
                 tm.getUser() != null ? tm.getUser().getId() : null,
                 tm.getUser() != null ? tm.getUser().getEmail() : null,
-                tm.getUser() != null ? tm.getUser().getFullName() : null,
+                driverName == null || driverName.isBlank() ? accountName : driverName,
                 tm.getMembershipRole(),
                 tm.getStatus(),
                 tm.getCreatedAt(),

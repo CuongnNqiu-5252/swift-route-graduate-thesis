@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Resolves 3-layer effective permissions for tenant members:
  * Effective(m) = (TenantRoleTemplate(m.tenantId, m.membershipRole) U m.grantedPermissions) \ m.revokedPermissions
- * Invariant: OWNER and SYSTEM_ADMIN always hold all 29 permissions.
+ * Invariant: OWNER and SYSTEM_ADMIN always hold every canonical permission.
  */
 @Service
 @RequiredArgsConstructor

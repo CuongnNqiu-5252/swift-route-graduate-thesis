@@ -7,12 +7,12 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 
 public record UpsertDeliveryZoneRequest(
-        @NotNull(message = "Vĩ độ tâm vùng giao hàng không được để trống")
+        @NotNull(message = "Vĩ độ tâm phạm vi giao hàng không được để trống")
         @DecimalMin(value = "-90.0", message = "Vĩ độ phải nằm trong khoảng [-90, 90]")
         @DecimalMax(value = "90.0", message = "Vĩ độ phải nằm trong khoảng [-90, 90]")
         Double centerLat,
 
-        @NotNull(message = "Kinh độ tâm vùng giao hàng không được để trống")
+        @NotNull(message = "Kinh độ tâm phạm vi giao hàng không được để trống")
         @DecimalMin(value = "-180.0", message = "Kinh độ phải nằm trong khoảng [-180, 180]")
         @DecimalMax(value = "180.0", message = "Kinh độ phải nằm trong khoảng [-180, 180]")
         Double centerLng,

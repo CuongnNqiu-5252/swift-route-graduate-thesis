@@ -2,11 +2,15 @@ package com.swiftroute.orderservice.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
@@ -23,6 +27,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.swiftroute.orderservice.dto.request.CancelPlanRequest;
 import com.swiftroute.orderservice.dto.request.RemovePlanStopsRequest;
@@ -35,9 +40,13 @@ import com.swiftroute.orderservice.exception.AppException;
 import com.swiftroute.orderservice.exception.ErrorCode;
 import com.swiftroute.orderservice.exception.GlobalExceptionHandler;
 import com.swiftroute.orderservice.repository.DispatchPlanRepository;
+import com.swiftroute.orderservice.security.JwtTokenValidator;
+import com.swiftroute.orderservice.security.TenantRequestInterceptor;
 import com.swiftroute.orderservice.service.TrackingSimulationService;
 import com.swiftroute.orderservice.service.planning.DispatchOrchestrationService;
 import com.swiftroute.orderservice.service.planning.PlanningTriggerScheduler;
+
+import io.jsonwebtoken.Jwts;
 
 @ExtendWith(MockitoExtension.class)
 class DispatchControllerTest {
@@ -120,6 +129,36 @@ class DispatchControllerTest {
                         .content("""
                                 {"plans": [{"plan_id": "%s", "expected_version": 4, "order_ids": %s}]}
                                 """.formatted(planId, orderIds)));
+    }
+
+    @Test
+    void fleetTrackingCompletesAfterTheOriginalAccessTokenExpires() throws Exception {
+        var tokens = mock(JwtTokenValidator.class);
+        var claims = Jwts.claims().subject(driverId.toString())
+                .add("tenant_id", tenantId.toString())
+                .add("tenant_role", "OWNER")
+                .build();
+        var authorization = "Bearer expiring.token";
+        when(tokens.parseAndValidate(authorization)).thenReturn(claims);
+        var emitter = new SseEmitter();
+        when(trackingSimulationService.subscribeFleet(tenantId)).thenReturn(emitter);
+        var mvc = MockMvcBuilders.standaloneSetup(controller)
+                .addInterceptors(new TenantRequestInterceptor(tokens))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+        var path = "/api/orders/dispatch/drivers/tracking/stream";
+        var stream = mvc.perform(get(path).header("Authorization", authorization))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        when(tokens.parseAndValidate(authorization)).thenReturn(null);
+        emitter.send(SseEmitter.event().name("connect").data("ready"));
+        emitter.complete();
+
+        mvc.perform(asyncDispatch(stream)).andExpect(status().isOk())
+                .andExpect(result -> assertThat(result.getResolvedException()).isNull());
+        mvc.perform(get(path).header("Authorization", authorization)).andExpect(status().isUnauthorized());
+        verify(trackingSimulationService).subscribeFleet(tenantId);
     }
 
     @Test

@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -20,6 +23,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.swiftroute.authservice.dto.request.AcceptInvitationRequest;
@@ -67,6 +72,9 @@ class TenantEmployeeServiceTest {
     @Mock
     private TenantDetailsClient tenantDetails;
 
+    @Mock
+    private UserAvatarService avatars;
+
     @InjectMocks
     private TenantEmployeeService tenantEmployeeService;
 
@@ -97,6 +105,51 @@ class TenantEmployeeServiceTest {
                 .thenReturn("SwiftRoute Logistics");
         org.mockito.Mockito.lenient().when(invitationCipher.encrypt(org.mockito.ArgumentMatchers.any()))
                 .thenReturn("encrypted-link");
+    }
+
+    @Test
+    void memberListsUseDriverProfileName() {
+        UUID driverUserId = UUID.randomUUID();
+        UUID unlinkedUserId = UUID.randomUUID();
+        User driverUser = User.builder().id(driverUserId).fullName("Old account name").build();
+        TenantMembership driver = TenantMembership.builder().tenantId(tenantId).user(driverUser)
+                .membershipRole(TenantMembershipRole.DRIVER).status(TenantMembershipStatus.SUSPENDED).build();
+        TenantMembership unlinkedDriver = TenantMembership.builder().tenantId(tenantId)
+                .user(User.builder().id(unlinkedUserId).fullName("Unlinked account").build())
+                .membershipRole(TenantMembershipRole.DRIVER).build();
+        var members = List.of(driver, ownerMembership, unlinkedDriver);
+
+        when(tenantMembershipRepository.findByTenantIdAndUser_Id(tenantId, ownerUserId))
+                .thenReturn(Optional.of(ownerMembership));
+        when(tenantMembershipRepository.findByTenantIdOrderByCreatedAtDesc(tenantId)).thenReturn(members);
+        when(tenantMembershipRepository.findByTenantId(eq(tenantId), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(members));
+        when(driverOnboarding.driverNames(tenantId, List.of(driverUserId, unlinkedUserId)))
+                .thenReturn(Map.of(driverUserId, "Current driver name"));
+
+        assertThat(tenantEmployeeService.getTenantMembers(tenantId, ownerUserId))
+                .extracting(TenantMemberResponse::fullName)
+                .containsExactly("Current driver name", "Owner User", "Unlinked account");
+        assertThat(tenantEmployeeService.memberPage(tenantId, ownerUserId, 0, 15).content())
+                .extracting(TenantMemberResponse::fullName)
+                .containsExactly("Current driver name", "Owner User", "Unlinked account");
+        assertThat(driverUser.getFullName()).isEqualTo("Old account name");
+    }
+
+    @Test
+    void memberListsSkipDriverNamesForRequestersWithoutMemberRead() {
+        UUID driverUserId = UUID.randomUUID();
+        TenantMembership driver = TenantMembership.builder().tenantId(tenantId)
+                .user(User.builder().id(driverUserId).fullName("Account name").build())
+                .membershipRole(TenantMembershipRole.DRIVER).status(TenantMembershipStatus.ACTIVE).build();
+        when(tenantMembershipRepository.findByTenantIdAndUser_Id(tenantId, driverUserId))
+                .thenReturn(Optional.of(driver));
+        when(tenantMembershipRepository.findByTenantIdOrderByCreatedAtDesc(tenantId)).thenReturn(List.of(driver));
+
+        assertThat(tenantEmployeeService.getTenantMembers(tenantId, driverUserId))
+                .extracting(TenantMemberResponse::fullName)
+                .containsExactly("Account name");
+        verifyNoInteractions(driverOnboarding);
     }
 
     @Test
@@ -355,16 +408,16 @@ class TenantEmployeeServiceTest {
 
         var req = new com.swiftroute.authservice.dto.request.UpdateMemberPermissionsRequest(
                 java.util.List.of("billing:read", "apikey:read"),
-                java.util.List.of("order:cancel"));
+                java.util.List.of("order:update"));
 
         TenantMemberResponse res = tenantEmployeeService.updateMemberPermissions(
                 tenantId, targetMembershipId, req, ownerUserId);
 
         assertThat(res.permissionsVersion()).isEqualTo(2L);
         assertThat(res.grantedPermissions()).containsExactly("billing:read", "apikey:read");
-        assertThat(res.revokedPermissions()).containsExactly("order:cancel");
+        assertThat(res.revokedPermissions()).containsExactly("order:update");
         assertThat(res.effectivePermissions()).contains("billing:read", "apikey:read", "order:read");
-        assertThat(res.effectivePermissions()).doesNotContain("order:cancel");
+        assertThat(res.effectivePermissions()).doesNotContain("order:update");
         verify(refreshTokenRepository).revokeAllByUserId(targetUserId);
     }
 

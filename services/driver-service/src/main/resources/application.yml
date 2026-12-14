@@ -61,3 +61,8 @@ jwt:
 goong:
   api-key: ${GOONG_API_KEY:}
   base-url: ${GOONG_BASE_URL:https://rsapi.goong.io}
+
+sepay:
+  webhook-secret: ${SEPAY:${SEPAY_WEBHOOK_SECRET:}}
+  allowed-transfer-types: ${SEPAY_ALLOWED_TRANSFER_TYPES:out,in}
+  max-timestamp-drift-seconds: ${SEPAY_MAX_TIMESTAMP_DRIFT_SECONDS:300}
