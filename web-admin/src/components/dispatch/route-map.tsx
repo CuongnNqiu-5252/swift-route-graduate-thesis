@@ -6,6 +6,7 @@ import {
   MapDriverMarker,
   MapOverviewRoute,
   MapPlanHighlight,
+  OptimizationStop,
 } from '@/domain/entities/routing.entity';
 import { useLocale } from '@/i18n/provider';
 import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
@@ -25,6 +26,7 @@ export interface RouteMapProps {
   showPlanDetails?: boolean;
   isPlansOpen?: boolean;
   onSelectOverviewRoute?: (planId: string) => void;
+  onFocusOverviewStop?: (planId: string, stop: OptimizationStop) => void;
   onClearOverviewSelection?: () => void;
   onHoverOverviewPlan?: (highlight: MapPlanHighlight | null) => void;
   fleetDrivers?: MapDriverMarker[];

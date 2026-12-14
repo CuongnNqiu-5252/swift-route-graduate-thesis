@@ -15,6 +15,9 @@ export const customFieldRepository = {
       ? (await api.put<CustomField>(endpoint + '/' + encodeURIComponent(id), draft)).data
       : (await api.post<CustomField>(endpoint, draft)).data;
   },
+  async deleteDefinition({ id, version }: Pick<CustomField, 'id' | 'version'>) {
+    await api.delete(endpoint + '/' + encodeURIComponent(id) + '/definition', { params: { version } });
+  },
   async reorder(fields: CustomField[]) {
     return (await api.put<CustomField[]>(endpoint + '/order', fields.map(({ id, version }) => ({ id, version })))).data;
   },

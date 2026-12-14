@@ -17,7 +17,7 @@ import { orderRepository, type UpdateOrderPayload } from '@/infrastructure/repos
 import { pickupLocationRepository } from '@/infrastructure/repositories/pickup-location.repository';
 import { formatVNDateTimeInput, parseVNDateTimeInput } from '@/lib/utils';
 import { AlertTriangle, CheckCircle2, Clock, Loader2, MapPin, Phone, Scale, ShieldAlert, User } from 'lucide-react';
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 export function OrderCreatePanel({
@@ -52,8 +52,11 @@ export function OrderCreatePanel({
   const [phone, setPhone] = useState(order?.recipient_phone ?? '');
   const [email, setEmail] = useState(order?.recipient_email ?? '');
   const [address, setAddress] = useState(order?.delivery_address ?? '');
-  const [lat, setLat] = useState(10.03);
-  const [lng, setLng] = useState(105.78);
+  const [lat, setLat] = useState(order?.delivery_lat ?? 10.03);
+  const [lng, setLng] = useState(order?.delivery_lng ?? 105.78);
+  const [showDeliveryMap, setShowDeliveryMap] = useState(false);
+  const deliveryMapId = useId();
+  const deliveryAddressId = useId();
   const [weight, setWeight] = useState(order ? String(order.weight_kg) : '1');
   const [serviceDuration, setServiceDuration] = useState(order ? String(order.service_duration_minutes) : '');
   const [priority, setPriority] = useState<OrderPriority>(order?.priority ?? 'NORMAL');
@@ -93,7 +96,7 @@ export function OrderCreatePanel({
     } catch {
       if (zoneCheckSeqRef.current !== seq) return;
       setZoneCheck(null);
-      setZoneCheckError(t("Không kiểm tra trước được vùng giao hàng; máy chủ sẽ xác thực khi tạo đơn."));
+      setZoneCheckError(t("Không kiểm tra trước được phạm vi giao hàng; máy chủ sẽ xác thực khi tạo đơn."));
     } finally {
       if (zoneCheckSeqRef.current === seq) {
         setCheckingZone(false);
@@ -149,16 +152,18 @@ export function OrderCreatePanel({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || uploads || !fields) return;
+    if (busy || uploads || !fields || resolvingAddress) return;
     const pickup = locations.find((location) => location.id === pickupId);
     if (!editing) {
       if (!pickup) return toast.error(t("Hãy chọn điểm lấy hàng."));
       if (!locationSelected) return toast.error(t("Hãy tìm địa chỉ hoặc đặt ghim tại điểm giao."));
-      if (!address.trim()) return toast.error(t("Chưa xác định được địa chỉ giao hàng."));
       if (checkingZone) return;
       if (isBlockedByZone) {
         return toast.error(zoneCheck?.message || t("Địa chỉ giao hàng nằm ngoài phạm vi phục vụ của doanh nghiệp."));
       }
+    }
+    if ((!editing || locationSelected) && !address.trim()) {
+      return toast.error(t('Chưa xác định được địa chỉ giao hàng.'));
     }
 
     const hasAppointment = Boolean(appointmentStart || appointmentEnd);
@@ -197,6 +202,10 @@ export function OrderCreatePanel({
         if (recipient.trim() !== (order.customer_name ?? '')) payload.recipientName = recipient.trim();
         if (phone.trim() !== (order.recipient_phone ?? '')) payload.recipientPhone = phone.trim();
         if (email.trim() !== (order.recipient_email ?? '')) payload.recipientEmail = email.trim();
+        if (locationSelected && (address.trim() !== order.delivery_address
+          || lat !== order.delivery_lat || lng !== order.delivery_lng)) {
+          payload.deliveryLocation = { deliveryAddress: address.trim(), deliveryLat: lat, deliveryLng: lng };
+        }
         if (Number(weight) !== order.weight_kg) payload.weightKg = Number(weight);
         if (duration !== order.service_duration_minutes) payload.serviceDurationMinutes = duration;
         if (priority !== order.priority) payload.priority = priority;
@@ -249,6 +258,31 @@ export function OrderCreatePanel({
       setBusy(false);
     }
   }
+
+  const deliveryMap = (
+    <LocationMapPicker
+      lat={lat}
+      lng={lng}
+      address={address}
+      mapLabel={t('Bản đồ chọn điểm giao hàng')}
+      deliveryZone={deliveryZone}
+      zoneStatus={zoneStatus}
+      hasSelection={editing || locationSelected}
+      onResolvingChange={setResolvingAddress}
+      onChange={(nextLat, nextLng, resolvedAddress) => {
+        locationSelectedRef.current = true;
+        setLat(nextLat);
+        setLng(nextLng);
+        setLocationSelected(true);
+        setAddress(resolvedAddress ?? '');
+        const prev = lastCheckedCoordsRef.current;
+        if (!editing && (!prev || prev.lat !== nextLat || prev.lng !== nextLng)) {
+          lastCheckedCoordsRef.current = { lat: nextLat, lng: nextLng };
+          void verifyDeliveryZone(nextLat, nextLng, deliveryZone);
+        }
+      }}
+    />
+  );
 
   return <form onSubmit={submit} className={editing ? 'w-full' : inModal ? 'grid gap-5 lg:grid-cols-[0.85fr_1.15fr]' : 'grid gap-5 border-y border-slate-200 bg-slate-50 p-5 lg:grid-cols-[0.8fr_1.2fr]'}>
     <div className="space-y-4">
@@ -311,9 +345,30 @@ export function OrderCreatePanel({
           />
         </div>
       </fieldset>
-      <label className="block text-xs font-semibold text-slate-700">{t("Địa chỉ giao")}
-        <textarea required={!editing} readOnly={editing} rows={3} value={address} onChange={(event) => setAddress(event.target.value)} placeholder={editing ? undefined : t("Địa chỉ sẽ tự điền sau khi chọn vị trí trên bản đồ")} className="mt-1 w-full resize-none rounded-sm border border-slate-300 bg-white px-3 py-2 text-sm read-only:bg-slate-50" />
-      </label>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <label htmlFor={deliveryAddressId} className="text-xs font-semibold text-slate-700">{t('Địa chỉ giao')}</label>
+          {editing && (
+            <Button type="button" size="sm" variant="outline" className="min-h-10"
+              aria-expanded={showDeliveryMap} aria-controls={deliveryMapId}
+              disabled={busy || resolvingAddress} onClick={() => setShowDeliveryMap((shown) => !shown)}>
+              <MapPin size={15} aria-hidden="true" />
+              {t(showDeliveryMap ? 'Ẩn bản đồ' : 'Chọn trên bản đồ')}
+            </Button>
+          )}
+        </div>
+        <textarea id={deliveryAddressId} required={!editing || locationSelected}
+          readOnly={busy || resolvingAddress || (editing && !locationSelected)} rows={editing ? 2 : 3}
+          maxLength={500} value={address} onChange={(event) => setAddress(event.target.value)}
+          placeholder={t('Địa chỉ sẽ tự điền sau khi chọn vị trí trên bản đồ')}
+          className="block w-full resize-none rounded-sm border border-slate-300 bg-white px-3 py-2 text-sm font-medium read-only:bg-slate-50" />
+        {editing && (
+          <div id={deliveryMapId} hidden={!showDeliveryMap} inert={busy}
+            className="overflow-hidden rounded-lg border border-slate-200">
+            {showDeliveryMap && deliveryMap}
+          </div>
+        )}
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Input
           label={t("Tổng khối lượng, kg")}
@@ -374,7 +429,7 @@ export function OrderCreatePanel({
         >
           {!locationSelected ? (
             <p>
-              {t("Vùng giao hàng đang bật:")}{' '}
+              {t("Phạm vi giao hàng đang bật:")}{' '}
               <span className="font-semibold tabular-nums">
                 {deliveryZone.radius_km?.toFixed(1)} km
               </span>{' '}
@@ -383,7 +438,7 @@ export function OrderCreatePanel({
           ) : checkingZone ? (
             <p className="flex items-center gap-2">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              {t("Đang kiểm tra vùng giao hàng…")}
+              {t("Đang kiểm tra phạm vi giao hàng…")}
             </p>
           ) : zoneCheckError ? (
             <p>{zoneCheckError}</p>
@@ -419,7 +474,7 @@ export function OrderCreatePanel({
         <Button
           type="submit"
           className="cursor-pointer"
-          disabled={busy || uploads > 0 || !fields || (!editing && (resolvingAddress || checkingZone || !locationSelected || isBlockedByZone))}
+          disabled={busy || uploads > 0 || !fields || resolvingAddress || (!editing && (checkingZone || !locationSelected || isBlockedByZone))}
         >
           {editing ? t(busy ? 'Đang lưu…' : 'Lưu thay đổi') : busy
             ? t("Đang tạo…")
@@ -434,28 +489,8 @@ export function OrderCreatePanel({
         </Button>
       </div>
     </div>
-    {!editing && <div className={inModal ? 'self-start overflow-hidden rounded-xl border border-slate-200 bg-white lg:sticky lg:top-0' : 'overflow-hidden rounded-xl border border-slate-200 bg-white'}>
-      <LocationMapPicker
-        lat={lat}
-        lng={lng}
-        address={address}
-        deliveryZone={deliveryZone}
-        zoneStatus={zoneStatus}
-        hasSelection={locationSelected}
-        onResolvingChange={setResolvingAddress}
-        onChange={(nextLat, nextLng, resolvedAddress) => {
-          locationSelectedRef.current = true;
-          setLat(nextLat);
-          setLng(nextLng);
-          setLocationSelected(true);
-          setAddress(resolvedAddress ?? '');
-          const prev = lastCheckedCoordsRef.current;
-          if (!prev || prev.lat !== nextLat || prev.lng !== nextLng) {
-            lastCheckedCoordsRef.current = { lat: nextLat, lng: nextLng };
-            void verifyDeliveryZone(nextLat, nextLng, deliveryZone);
-          }
-        }}
-      />
+    {!editing && <div inert={busy} className={inModal ? 'self-start overflow-hidden rounded-xl border border-slate-200 bg-white lg:sticky lg:top-0' : 'overflow-hidden rounded-xl border border-slate-200 bg-white'}>
+      {deliveryMap}
     </div>}
   </form>;
 }

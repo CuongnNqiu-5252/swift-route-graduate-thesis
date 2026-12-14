@@ -57,7 +57,7 @@ const RADIUS_LINE_LAYER_ID = 'delivery-zone-radius-line-layer';
 
 function createCenterPinElement() {
   const wrap = document.createElement('div');
-  wrap.setAttribute('aria-label', 'Tâm vùng giao hàng');
+  wrap.setAttribute('aria-label', 'Tâm phạm vi giao hàng');
   wrap.style.width = '28px';
   wrap.style.height = '28px';
   wrap.style.borderRadius = '50%';
@@ -80,7 +80,7 @@ function createCenterPinElement() {
 
 function createEdgeHandleElement() {
   const wrap = document.createElement('div');
-  wrap.setAttribute('aria-label', 'Kéo để thay đổi bán kính vùng giao hàng');
+  wrap.setAttribute('aria-label', 'Kéo để thay đổi bán kính phạm vi giao hàng');
   wrap.style.display = 'flex';
   wrap.style.alignItems = 'center';
   wrap.style.gap = '6px';
@@ -229,7 +229,7 @@ export default function DeliveryZoneMapEditorInner({
         callbacksRef.current.onCenterChange(lat, lng, address);
       }
     } catch {
-      setGeoError(t("Đã cập nhật tâm vùng giao hàng, nhưng chưa tra cứu được địa chỉ từ Goong."));
+      setGeoError(t("Đã cập nhật tâm phạm vi giao hàng, nhưng chưa tra cứu được địa chỉ từ Goong."));
     } finally {
       setResolvingAddress(false);
     }
@@ -608,7 +608,7 @@ export default function DeliveryZoneMapEditorInner({
               placeholder={
                 interactionMode === 'test'
                   ? t("Tìm địa chỉ giao hàng cần kiểm tra trên bản đồ")
-                  : t("Tìm địa chỉ làm tâm vùng giao hàng")
+                  : t("Tìm địa chỉ làm tâm phạm vi giao hàng")
               }
               aria-label={t("Tìm địa chỉ trên bản đồ")}
               className="h-10 w-full rounded-sm border border-slate-300 bg-white pl-9 pr-10 text-sm text-slate-900 outline-none focus:border-slate-500"
@@ -660,7 +660,7 @@ export default function DeliveryZoneMapEditorInner({
           <div
             ref={mapContainer}
             className={`h-[380px] w-full ${interactionMode === 'test' ? 'cursor-crosshair' : ''}`}
-            aria-label={t("Bản đồ vùng giao hàng")}
+            aria-label={t("Bản đồ phạm vi giao hàng")}
           />
         ) : (
           <div className="flex h-[380px] items-center justify-center px-6 text-center text-sm text-rose-700">

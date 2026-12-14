@@ -69,6 +69,14 @@ export function isEditableOrderStatus(status: OrderStatus): boolean {
   return status === 'READY_FOR_DISPATCH' || status === 'PLANNED';
 }
 
+export function isOrderReadyForPlanning(order: Order): boolean {
+  return order.status === 'READY_FOR_DISPATCH' && !order.dispatch_plan_id;
+}
+
+export function isOrderDeletable(order: Order): boolean {
+  return isOrderReadyForPlanning(order) || (order.status === 'CANCELLED' && !order.dispatch_plan_id);
+}
+
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   READY_FOR_DISPATCH: 'Sẵn sàng điều phối',
   PLANNED: 'Đã lên lịch',

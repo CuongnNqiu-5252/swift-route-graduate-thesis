@@ -15,8 +15,9 @@ import { useLocale } from '@/i18n/provider';
 import { driverRepository } from '@/infrastructure/repositories/driver.repository';
 import { earningRepository } from '@/infrastructure/repositories/earning.repository';
 import * as Tabs from '@radix-ui/react-tabs';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { AlertCircle, Banknote, Check, Copy, Landmark, Pencil, QrCode } from 'lucide-react';
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { formatPeriodDate, formatVnd } from './driver-formatters';
 
@@ -36,7 +37,7 @@ interface LocalBankInfo {
 }
 
 const BANK_ACCOUNT_PATTERN = /^[0-9A-Za-z]{4,40}$/;
-const methodTabClassName = 'inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-slate-600 transition-colors hover:text-slate-900 data-[state=active]:bg-white data-[state=active]:text-slate-950 data-[state=active]:shadow-xs sm:text-sm';
+const methodTabClassName = 'relative z-10 inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-slate-600 transition-colors hover:text-slate-900 data-[state=active]:text-slate-950 sm:text-sm';
 
 /** Modal for paying an approved driver settlement via dynamic VietQR or manual cash reference. */
 export function SettlementVietQrModal({
@@ -99,6 +100,36 @@ function SettlementVietQrModalContent({
   const [qrLoading, setQrLoading] = useState(true);
   const [qrFailed, setQrFailed] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const onPaidRef = useRef(onPaid);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onPaidRef.current = onPaid;
+    onCloseRef.current = onClose;
+  }, [onPaid, onClose]);
+
+  const shouldPollSepay = method === 'vietqr' && Boolean(bankInfo) && !editingBank && settlement.status === 'APPROVED';
+  useEffect(() => {
+    if (!shouldPollSepay) return;
+    let active = true;
+    const interval = window.setInterval(async () => {
+      try {
+        const latest = await earningRepository.getSettlement(settlement.id);
+        if (!active || latest.status !== 'PAID') return;
+        active = false;
+        window.clearInterval(interval);
+        toast.success(t('Đã tự động xác nhận chuyển khoản qua SePay'));
+        await onPaidRef.current();
+        onCloseRef.current();
+      } catch {
+        // Ignore transient polling failures; manual confirmation remains available.
+      }
+    }, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [shouldPollSepay, settlement.id, t]);
 
   const transferNote = useMemo(
     () => buildPayrollTransferNote(settlement.driver_name, settlement.id),
@@ -236,7 +267,8 @@ function SettlementVietQrModalContent({
           </span>
         </div>
 
-        <Tabs.List className="grid grid-cols-2 gap-2 rounded-sm bg-slate-100 p-1">
+        <Tabs.List className="relative isolate grid grid-cols-2 gap-2 rounded-sm bg-slate-100 p-1">
+          <SlidingTabIndicator className="rounded-md bg-white shadow-xs" />
           <Tabs.Trigger value="vietqr" className={methodTabClassName}>
             <QrCode size={15} />
             <span>{t('Chuyển khoản VietQR')}</span>
@@ -349,6 +381,12 @@ function SettlementVietQrModalContent({
                   <p className="mt-2 text-center text-[11px] text-slate-500">
                     {t('Mở app ngân hàng quét mã để tự điền số tiền')}
                   </p>
+                  {shouldPollSepay && (
+                    <p className="mt-1.5 inline-flex items-center gap-1.5 text-center text-[11px] font-medium text-emerald-700">
+                      <span className="size-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
+                      {t('Đang tự động chờ xác nhận giao dịch qua SePay...')}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-col justify-between space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">

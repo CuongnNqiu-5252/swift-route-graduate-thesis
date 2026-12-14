@@ -11,7 +11,7 @@ const DeliveryZoneMapEditorInner = dynamic(() => import('./delivery-zone-map-edi
   ssr: false,
   loading: function MapLoading() {
     const { t } = useLocale();
-    return <LoadingSkeleton label={t('Đang tải bản đồ vùng giao hàng…')} variant="map" className="h-[430px]" />;
+    return <LoadingSkeleton label={t('Đang tải bản đồ phạm vi giao hàng…')} variant="map" className="h-[430px]" />;
   },
 });
 

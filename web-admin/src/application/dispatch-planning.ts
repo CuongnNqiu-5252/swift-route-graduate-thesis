@@ -3,7 +3,7 @@ import type { Translator } from '@/i18n/translate';
 
 export function reportDispatchPlanning(result: { outcome: string; plan_ids: string[] }, t: Translator): string | undefined {
   if (result.outcome === 'PLANNED' && result.plan_ids.length > 0) {
-    toast.success(`${t('Đã tạo tuyến nháp chưa gán tài xế')}: ${result.plan_ids.length}`);
+    toast.success(`${t('Đã tạo tuyến')}: ${result.plan_ids.length}`);
     return result.plan_ids[0];
   }
   if (result.outcome === 'NO_ORDERS') {

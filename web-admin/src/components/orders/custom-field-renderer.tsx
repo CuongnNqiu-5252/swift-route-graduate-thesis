@@ -125,7 +125,7 @@ export function CustomFieldRenderer({ field, value, fieldId, onChange, onUpload,
       <DropdownMenuTrigger asChild><Button id={id} type="button" variant="outline" className="w-full justify-start">
         <span className="truncate">{selected.length ? formatFieldValue(field, selected) : placeholder || t('Chọn giá trị')}</span>
       </Button></DropdownMenuTrigger>
-      <DropdownMenuContent className="max-h-64 overflow-y-auto">
+      <DropdownMenuContent className="z-[10050] max-h-64 overflow-y-auto">
         {options.map((option) => <CheckboxItem key={option.value} checked={selected.includes(option.value)}
           className="relative cursor-pointer rounded px-8 py-2 text-sm outline-none focus:bg-slate-100 data-[disabled]:opacity-50"
           disabled={option.active === false && !selected.includes(option.value)} onSelect={(event) => event.preventDefault()} onCheckedChange={() => toggle(option.value)}

@@ -3,6 +3,7 @@
 import { AlertCircle, Check, CircleAlert, ClipboardList, Download, MapPin, Search } from 'lucide-react';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { CustomSelect } from '@/components/ui/select';
 import { ORDER_PRIORITY_BADGE, ORDER_PRIORITY_LABEL, type OrderPriority } from '@/domain/entities/order.entity';
 import { useLocale } from '@/i18n/provider';
@@ -114,14 +115,15 @@ export function OrderImportReview({
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1.5" aria-label={t('Lọc theo trạng thái nhập')}>
+          <div className="relative isolate flex flex-wrap gap-1.5" role="group" aria-label={t('Lọc theo trạng thái nhập')}>
+            <SlidingTabIndicator className="rounded-md border border-slate-400 bg-slate-100" />
             <button type="button" aria-pressed={activeFilter === 'ALL'} onClick={() => setFilter('ALL')}
-              className="min-h-9 rounded-md border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 aria-pressed:border-slate-400 aria-pressed:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600">
+              className="relative z-10 min-h-9 rounded-md border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 aria-pressed:border-transparent aria-[pressed=false]:hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600">
               {t('Tất cả')} <span className="ms-0.5 tabular-nums">{rows.length}</span>
             </button>
             {(Object.keys(labels) as ReviewStatus[]).filter((status) => counts[status]).map((status) => (
               <button key={status} type="button" aria-pressed={activeFilter === status} onClick={() => setFilter(status)}
-                className={`min-h-9 rounded-md border border-slate-200 px-2.5 text-xs font-semibold hover:bg-slate-50 aria-pressed:border-slate-400 aria-pressed:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600 ${statusStyle[status]}`}>
+                className={`relative z-10 min-h-9 rounded-md border border-slate-200 px-2.5 text-xs font-semibold aria-pressed:border-transparent aria-[pressed=false]:hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600 ${statusStyle[status]}`}>
                 {labels[status]} <span className="ms-0.5 tabular-nums">{counts[status]}</span>
               </button>
             ))}

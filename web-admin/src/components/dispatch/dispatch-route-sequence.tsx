@@ -1,12 +1,13 @@
 'use client';
 
-import { type PointerEvent, useEffect, useRef, useState } from 'react';
+import { type PointerEvent, useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, TriangleAlert, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { DispatchPlanRecord } from '@/domain/entities/routing.entity';
 import { useLocale } from '@/i18n/provider';
 import { formatClockMinute } from '@/application/dispatch-plan-clock';
 import { DispatchDragPreview } from './dispatch-drag-preview';
+import { DispatchStopTooltip } from './dispatch-stop-tooltip';
 
 export interface PlanTimelineStop {
   id: string;
@@ -58,6 +59,8 @@ export function DispatchRouteSequence({
   onMoveStop?: (orderId: string, targetPlanId: string, targetIndex: number) => Promise<void>;
 }) {
   const { t } = useLocale();
+  const tooltipId = useId();
+  const [preview, setPreview] = useState<{ id: string; anchor: HTMLButtonElement } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragPosition, setDragPosition] = useState<{ x: number; y: number } | null>(null);
@@ -73,9 +76,6 @@ export function DispatchRouteSequence({
   const draggedIndex = stops.findIndex((stop) => stop.id === draggedId);
   const editable = Boolean(onReorder && stops.length > 1);
   const canDrag = editable || Boolean(onMoveStop);
-  const formatEta = (minutes?: number) => minutes === undefined || departureMinute === undefined
-    ? t('Chưa có ETA')
-    : formatClockMinute(departureMinute + minutes);
   const positionAt = (minute: number) => (minute - axisStart) / axisMinutes * 100;
 
   // Keep all stops aligned on a single route bar; slightly separate stops whose ETAs sit on top of each other.
@@ -189,7 +189,9 @@ export function DispatchRouteSequence({
 
   useEffect(() => {
     function cancel(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || !pointerDrag.current?.active) return;
+      if (event.key !== 'Escape') return;
+      setPreview(null);
+      if (!pointerDrag.current?.active) return;
       event.preventDefault();
       suppressClick.current = true;
       pointerDrag.current = null;
@@ -206,6 +208,7 @@ export function DispatchRouteSequence({
     const drag = pointerDrag.current;
     if (!drag || drag.id !== event.pointerId) return;
     if (!drag.active && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+    if (!drag.active) setPreview(null);
     drag.active = true;
     setDraggedId(stops[drag.index]?.id ?? null);
     setDragPosition({ x: event.clientX, y: event.clientY });
@@ -219,12 +222,13 @@ export function DispatchRouteSequence({
   function stopButton(stop: PlanTimelineStop, index: number) {
     const late = !stop.delivered && Boolean(stop.lateBy);
     const lateLabel = late ? `${t('Dự kiến trễ')} ${stop.lateBy} ${t('phút')}` : '';
-    const label = `${index + 1}. ${stop.label} · ${formatEta(stop.eta)}${late ? ` · ${lateLabel}` : ''}`;
-    const appointment = stop.appointment === undefined ? '' : stop.appointment
-      ? `${t('Khung giờ hẹn')} · ${stop.appointment}` : t('Giao linh hoạt');
+    const eta = stop.eta !== undefined && departureMinute !== undefined
+      ? formatClockMinute(departureMinute + stop.eta) : undefined;
+    const label = `${index + 1}. ${stop.label} · ${eta ?? t('Chưa có ETA')}${late ? ` · ${lateLabel}` : ''}`;
     const selected = selectedId === stop.id;
     const isMapSelected = selectedStopIds?.has(stop.id);
     const isHighlighted = highlightedStopId === stop.id;
+    const showPreview = isHighlighted && preview?.id === stop.id && !draggedId;
     const activeGlow = selected || isHighlighted || isMapSelected;
     const target = targetId === stop.id && draggedIndex !== index;
     return (
@@ -232,12 +236,29 @@ export function DispatchRouteSequence({
         type="button"
         data-stop-index={index}
         aria-label={label}
-        title={[label, stop.address, appointment].filter(Boolean).join(' · ')}
+        aria-describedby={showPreview ? tooltipId : undefined}
         aria-pressed={Boolean(selected || isMapSelected)}
-        onPointerEnter={(event) => { if (event.pointerType !== 'touch') onHighlightStop(stop.id); }}
-        onPointerLeave={(event) => { if (event.pointerType !== 'touch' && !pointerDrag.current?.active) onHighlightStop(); }}
-        onFocus={(event) => { event.stopPropagation(); onHighlightStop(stop.id); }}
-        onBlur={() => onHighlightStop()}
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'touch' || event.buttons) return;
+          setPreview({ id: stop.id, anchor: event.currentTarget });
+          onHighlightStop(stop.id);
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === 'touch' || pointerDrag.current?.active) return;
+          setPreview(null);
+          onHighlightStop();
+        }}
+        onFocus={(event) => {
+          event.stopPropagation();
+          if (event.currentTarget.matches(':focus-visible')) {
+            setPreview({ id: stop.id, anchor: event.currentTarget });
+          }
+          onHighlightStop(stop.id);
+        }}
+        onBlur={() => {
+          setPreview(null);
+          onHighlightStop();
+        }}
         onClick={(event) => {
           if (suppressClick.current && event.detail > 0) {
             suppressClick.current = false;
@@ -294,6 +315,18 @@ export function DispatchRouteSequence({
           {stop.delivered && <Check size={10} strokeWidth={3} />}
           {late && <TriangleAlert size={10} strokeWidth={2.5} className="text-amber-800" />}
         </span>
+        {showPreview && (
+          <DispatchStopTooltip
+            id={tooltipId}
+            anchor={preview.anchor}
+            routeCode={plan.route_code}
+            color={color}
+            stop={stop}
+            number={index + 1}
+            eta={eta}
+            lateLabel={lateLabel}
+          />
+        )}
       </button>
     );
   }
@@ -343,7 +376,7 @@ export function DispatchRouteSequence({
           )}
         </div>
       )}
-      {isSaving && <p role="status" className="px-4 text-xs text-slate-600">{t('Đang tính lại đường đi và lưu thứ tự…')}</p>}
+      {isSaving && <p role="status" className="px-4 text-xs text-slate-600">{t('Đang cập nhật tuyến…')}</p>}
       {error && <p role="alert" className="px-4 text-xs text-rose-800">{error}</p>}
     </div>
   );

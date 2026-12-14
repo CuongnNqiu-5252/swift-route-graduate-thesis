@@ -58,6 +58,14 @@ interface PlanApprovalPanelProps {
 
 const GRID = 'grid grid-cols-[19rem_minmax(38rem,1fr)] md:grid-cols-[22rem_minmax(40rem,1fr)]';
 
+function formatAppointment(start: string, end: string) {
+  const from = Date.parse(start);
+  const to = Date.parse(end);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
+  if (dispatchDay(from) !== dispatchDay(to)) return `${formatVNDate(start)} – ${formatVNDate(end)}`;
+  return `${formatClockMinute(clockMinutes(from))} – ${formatClockMinute(clockMinutes(to))} · ${dispatchDay(from)}`;
+}
+
 export function PlanApprovalPanel({
   plans, drivers, orders, routeColors, eligibleOrders, canExecute, isLoading,
   selectedPlanId, highlightedPlan, editingPlanId, maxOrdersPerDriver, onSelectPlan, onHighlightPlan,
@@ -89,8 +97,8 @@ export function PlanApprovalPanel({
         const deadline = order?.time_window_end ? Date.parse(order.time_window_end) : NaN;
         const legacyLateness = Number.isFinite(deadline) && startsAt !== undefined && timing?.eta !== undefined
           ? Math.max(0, Math.ceil((startsAt + timing.eta * 60_000 - deadline) / 60_000)) : undefined;
-        const appointment = order && (order.time_window_start && order.time_window_end
-          ? `${formatVNDate(order.time_window_start)} – ${formatVNDate(order.time_window_end)}` : null);
+        const appointment = order?.time_window_start && order.time_window_end
+          ? formatAppointment(order.time_window_start, order.time_window_end) : null;
         return {
           id, label: order?.order_code || '—', address: order?.delivery_address,
           eta: timing?.eta, lateBy: timing?.lateBy ?? legacyLateness, appointment,
@@ -147,8 +155,8 @@ export function PlanApprovalPanel({
         <div className="min-h-0 flex-1 overflow-auto overscroll-contain" data-ui>
           <div className="min-w-[57rem] md:min-w-[62rem]">
             <div className={`${GRID} sticky top-0 z-20 items-stretch border-b border-slate-200/80 bg-slate-50/95 text-xs text-slate-600 backdrop-blur-xs`}>
-              <div className="sticky left-0 z-10 border-r border-slate-200/70 bg-slate-50/95 px-3.5 py-1.5 font-medium">
-                {t('Tuyến')} <span className="ml-1 tabular-nums">({rows.length})</span>
+              <div className="relative left-0 z-10 border-r border-slate-200/70 bg-slate-50 px-3.5 py-1.5 font-medium sm:sticky">
+                {t('Tuyến')}
                 <p className="mt-0.5 text-[11px] font-normal text-slate-500">{t('Số đơn')} · ETA · {t('Đã giao')}</p>
               </div>
               <div className="min-w-0 px-4 py-1.5">
@@ -198,7 +206,7 @@ export function PlanApprovalPanel({
                       ? 'bg-slate-50'
                       : 'bg-white hover:bg-slate-50/80'
                     }`}>
-                  <div className={`sticky left-0 z-10 border-r border-slate-100 px-3.5 py-2.5 transition-colors duration-150 motion-reduce:transition-none ${isDropTarget ? 'bg-teal-50 ring-2 ring-inset ring-teal-600' : isHovered ? 'bg-blue-50/90' : selected ? 'bg-slate-50' : 'bg-white'
+                  <div className={`relative left-0 z-10 border-r border-slate-100 px-3.5 py-2.5 transition-colors duration-150 motion-reduce:transition-none sm:sticky ${isDropTarget ? 'bg-teal-50 ring-2 ring-inset ring-teal-600' : isHovered ? 'bg-blue-50' : selected ? 'bg-slate-50' : 'bg-white'
                     }`}>
                     <span
                       aria-hidden="true"
@@ -216,7 +224,7 @@ export function PlanApprovalPanel({
                       >
                         {plan.route_code || t('Tuyến')}
                       </button>
-                      <PlanStatusBadge status={plan.plan_status} />
+                      {!draft && <PlanStatusBadge status={plan.plan_status} />}
                     </div>
 
                     {/* Row 2: Metrics */}
@@ -225,7 +233,7 @@ export function PlanApprovalPanel({
                       <span className="inline-flex items-center gap-1 whitespace-nowrap" title="ETA" aria-label={`ETA: ${etaLabel}`}><Clock size={12} aria-hidden="true" />{etaLabel}</span>
                       <span className="inline-flex items-center gap-1 whitespace-nowrap" title={t('Đơn đã giao')} aria-label={`${t('Đơn đã giao')}: ${delivered ?? '—'}`}><Check size={13} aria-hidden="true" />{delivered ?? '—'}</span>
                       {plan.total_distance_km != null && (
-                        <span className="whitespace-nowrap text-slate-500">{Number(plan.total_distance_km).toFixed(1)} km</span>
+                        <span className="whitespace-nowrap">{Number(plan.total_distance_km).toFixed(1)} km</span>
                       )}
                     </div>
 
@@ -351,7 +359,7 @@ export function PlanApprovalPanel({
                     </div>
                   </div>
 
-                  <div className="relative min-w-0">
+                  <div className="relative isolate min-w-0">
                     <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-4 right-4">
                       {ticks.map(({ minute, position }) => <span key={minute} className="absolute inset-y-0 border-l border-slate-200/65" style={{ left: `${position}%` }} />)}
                       {nowPosition !== undefined && day === today && <span className="absolute inset-y-0 border-l border-sky-600" style={{ left: `${nowPosition}%` }} />}

@@ -94,7 +94,7 @@ export function useDeliveryZone() {
       const anchor = locations.find((item) => item.is_default) ?? locations[0] ?? null;
       hydrateFromSources(zone, anchor);
     } catch {
-      setLoadError('Không thể tải cấu hình vùng giao hàng từ máy chủ.');
+      setLoadError('Không thể tải cấu hình phạm vi giao hàng từ máy chủ.');
     } finally {
       setIsLoading(false);
     }
@@ -113,7 +113,7 @@ export function useDeliveryZone() {
       })
       .catch(() => {
         if (!active) return;
-        setLoadError('Không thể tải cấu hình vùng giao hàng từ máy chủ.');
+        setLoadError('Không thể tải cấu hình phạm vi giao hàng từ máy chủ.');
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -181,9 +181,9 @@ export function useDeliveryZone() {
       });
       setSavedZone(updated);
       setCheckResult(null);
-      toast.success('Đã lưu cấu hình vùng giao hàng.');
+      toast.success('Đã lưu cấu hình phạm vi giao hàng.');
     } catch {
-      toast.error('Không thể lưu cấu hình vùng giao hàng.');
+      toast.error('Không thể lưu cấu hình phạm vi giao hàng.');
     } finally {
       setIsSaving(false);
     }
@@ -205,7 +205,7 @@ export function useDeliveryZone() {
   const checkTestPoint = useCallback(
     async (lat: number, lng: number): Promise<DeliveryZoneCheckResult | null> => {
       if (!savedZone?.configured || isDirty) {
-        toast.info('Hãy lưu vùng giao hàng trước khi kiểm tra điểm trên hệ thống.');
+        toast.info('Hãy lưu phạm vi giao hàng trước khi kiểm tra điểm trên hệ thống.');
         return null;
       }
       setIsChecking(true);

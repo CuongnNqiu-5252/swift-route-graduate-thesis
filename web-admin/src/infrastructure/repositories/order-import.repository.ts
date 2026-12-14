@@ -13,6 +13,7 @@ export interface ImportRow extends ImportAddress {
   externalOrderCode: string;
   recipientName: string;
   recipientPhone: string;
+  recipientEmail?: string;
   timeWindowStart: string | null;
   timeWindowEnd: string | null;
   weightKg: number | null;
@@ -39,6 +40,7 @@ type ImportedRowPayload = {
   external_order_code: string;
   recipient_name: string;
   recipient_phone: string;
+  recipient_email?: string | null;
   delivery_address: string;
   delivery_lat: number | null;
   delivery_lng: number | null;
@@ -79,6 +81,7 @@ export const orderImportRepository = {
         externalOrderCode: row.external_order_code,
         recipientName: row.recipient_name,
         recipientPhone: row.recipient_phone,
+        recipientEmail: row.recipient_email ?? undefined,
         deliveryAddress: row.delivery_address,
         deliveryLat: row.delivery_lat,
         deliveryLng: row.delivery_lng,
@@ -109,6 +112,7 @@ export const orderImportRepository = {
       external_order_code: row.externalOrderCode,
       recipient_name: row.recipientName,
       recipient_phone: row.recipientPhone,
+      recipient_email: row.recipientEmail,
       time_window_start: row.timeWindowStart,
       time_window_end: row.timeWindowEnd,
       weight_kg: row.weightKg,

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import type { TenantSettings } from '@/domain/entities/tenant-settings.entity';
 import { tenantSettingsRepository } from '@/infrastructure/repositories/tenant-settings.repository';
 import * as Tabs from '@radix-ui/react-tabs';
@@ -26,6 +27,38 @@ import {
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
+
+function SettingsTabList({ showTrackingEmail }: { showTrackingEmail: boolean }) {
+  const { t } = useLocale();
+
+  const triggerClassName = 'relative z-10 inline-flex min-h-10 items-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium text-slate-600 motion-safe:transition-colors data-[state=active]:text-white';
+
+  return (
+    <Tabs.List
+      aria-label={t('Danh mục cài đặt')}
+      className="relative isolate inline-flex max-w-full flex-wrap rounded-sm border border-slate-200 bg-white p-1"
+    >
+      <SlidingTabIndicator className="rounded-md bg-slate-900" />
+      <Tabs.Trigger value="general" className={triggerClassName}>
+        <Sliders size={15} />
+        {t('Cài đặt chung & Điều phối')}
+      </Tabs.Trigger>
+      <Tabs.Trigger value="delivery-zone" className={triggerClassName}>
+        <MapPin size={15} />
+        {t('Phạm vi giao hàng')}
+      </Tabs.Trigger>
+      {showTrackingEmail && (
+        <Tabs.Trigger value="tracking-email" className={triggerClassName}>
+          <Mail size={15} aria-hidden="true" />
+          {t('Email theo dõi')}
+        </Tabs.Trigger>
+      )}
+      <Tabs.Trigger value="custom-fields" className={triggerClassName}>
+        {t('Trường tùy chỉnh')}
+      </Tabs.Trigger>
+    </Tabs.List>
+  );
+}
 
 export default function SettingsPage() {
   const { t } = useLocale();
@@ -150,35 +183,7 @@ export default function SettingsPage() {
         onValueChange={setActiveTab}
         className="space-y-6"
       >
-        <Tabs.List
-          aria-label={t("Danh mục cài đặt")}
-          className="inline-flex max-w-full flex-wrap rounded-sm border border-slate-200 bg-white p-1"
-        >
-          <Tabs.Trigger
-            value="general"
-            className="inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors data-[state=active]:bg-slate-900 data-[state=active]:text-white"
-          >
-            <Sliders size={15} />
-            {t("Cài đặt chung & Điều phối")}
-          </Tabs.Trigger>
-          <Tabs.Trigger
-            value="delivery-zone"
-            className="inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors data-[state=active]:bg-slate-900 data-[state=active]:text-white"
-          >
-            <MapPin size={15} />
-            {t("Phạm vi giao hàng")}
-          </Tabs.Trigger>
-          {user?.tenantId && (
-            <Tabs.Trigger value="tracking-email"
-              className="inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors data-[state=active]:bg-slate-900 data-[state=active]:text-white">
-              <Mail size={15} aria-hidden="true" />
-              {t('Email theo dõi')}
-            </Tabs.Trigger>
-          )}
-          <Tabs.Trigger value="custom-fields" className="inline-flex min-h-10 items-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors data-[state=active]:bg-slate-900 data-[state=active]:text-white">
-            {t('Trường tùy chỉnh')}
-          </Tabs.Trigger>
-        </Tabs.List>
+        <SettingsTabList showTrackingEmail={Boolean(user?.tenantId)} />
 
         <Tabs.Content value="general" className="space-y-6 focus:outline-none">
           <Card className="border border-gray-200 shadow-sm">

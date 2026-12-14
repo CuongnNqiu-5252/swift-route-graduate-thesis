@@ -3,6 +3,7 @@
 import { useAuth } from '@/application/contexts/auth-context';
 import { maskAccountNumber } from '@/application/vietqr';
 import { Button } from '@/components/ui/button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { DriverEarning, DriverSettlement, SettlementStatus } from '@/domain/entities/earning.entity';
 import { useLocale } from '@/i18n/provider';
 import { earningRepository } from '@/infrastructure/repositories/earning.repository';
@@ -296,16 +297,15 @@ export function DriverSettlementsPanel({
         <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-base font-semibold text-slate-950">{t('Các kỳ đối soát')}</h2>
           {settlements.length > 0 && (
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('Lọc kỳ đối soát theo trạng thái')}>
+            <div className="relative isolate flex flex-wrap gap-1.5" role="group" aria-label={t('Lọc kỳ đối soát theo trạng thái')}>
+              <SlidingTabIndicator className="rounded-sm bg-slate-900" />
               {filterOptions.map((option) => (
                 <button
                   key={option.key}
                   type="button"
+                  aria-pressed={statusFilter === option.key}
                   onClick={() => setStatusFilter(option.key)}
-                  className={`rounded-sm border px-2.5 py-1 text-xs font-medium transition-colors ${statusFilter === option.key
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                    }`}
+                  className="relative z-10 rounded-sm border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:text-slate-900 aria-pressed:border-transparent aria-pressed:text-white aria-[pressed=false]:hover:bg-slate-50"
                 >
                   {option.label} <span className="tabular-nums opacity-75">({option.count})</span>
                 </button>

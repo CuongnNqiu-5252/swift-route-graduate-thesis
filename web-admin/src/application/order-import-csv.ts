@@ -17,7 +17,7 @@ async function readCsvText(file: File) {
 }
 
 const required = ['externalOrderCode', 'recipientName', 'recipientPhone', 'weightKg'];
-const columns = [...required, 'timeWindowStart', 'timeWindowEnd', 'deliveryAddress', 'deliveryLat', 'deliveryLng', 'notes', 'priority', 'serviceDurationMinutes'];
+const columns = [...required, 'recipientEmail', 'timeWindowStart', 'timeWindowEnd', 'deliveryAddress', 'deliveryLat', 'deliveryLng', 'notes', 'priority', 'serviceDurationMinutes'];
 const correctionColumns = ['originalLine', 'errorColumn', 'errorReason'];
 const invalidDate = 'Nhập ngày giờ theo mẫu 2026-01-15T08:00:00+07:00. Kiểm tra xem dữ liệu có bị lệch cột.';
 
@@ -76,7 +76,9 @@ function records(csv: string) {
 export function parseOrderCsv(csv: string) {
   const [header, ...data] = records(csv);
   if (!header || !data.length) throw new Error('File CSV không có dòng vận đơn.');
-  const names = header.cells;
+  const names = header.cells.map((name) => (
+    name === 'email' || name === 'recipient_email' ? 'recipientEmail' : name
+  ));
   const isCorrectionFile = correctionColumns.every((name) => names.includes(name));
   if (new Set(names).size !== names.length || required.some((name) => !names.includes(name))
       || names.some((name) => !columns.includes(name) && !(isCorrectionFile && correctionColumns.includes(name)))) {
@@ -145,6 +147,7 @@ export function parseOrderCsv(csv: string) {
       }
       rows.push({
         line, externalOrderCode, recipientName: value('recipientName'), recipientPhone: value('recipientPhone'),
+        recipientEmail: value('recipientEmail') || undefined,
         deliveryAddress: value('deliveryAddress'), deliveryLat: validPoint ? deliveryLat : null,
         deliveryLng: validPoint ? deliveryLng : null, timeWindowStart,
         timeWindowEnd, weightKg,

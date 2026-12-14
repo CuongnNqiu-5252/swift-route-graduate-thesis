@@ -82,6 +82,7 @@ export interface UpdateOrderPayload {
   recipientName?: string;
   recipientPhone?: string;
   recipientEmail?: string;
+  deliveryLocation?: Pick<CreateOrderPayload, 'deliveryAddress' | 'deliveryLat' | 'deliveryLng'>;
   timeWindowStart?: string | null;
   timeWindowEnd?: string | null;
   clearTimeWindow?: boolean;
@@ -379,11 +380,16 @@ export const orderRepository = {
     }
   },
 
-  async cancelOrder(orderId: string, reason?: string): Promise<Order> {
-    const response = await api.patch<Order>(`/orders/${orderId}/cancel`, {
-      reason: reason || 'Điều phối viên huỷ đơn từ Web Admin',
-    });
-    return mapOrder((response.data as { data?: unknown })?.data ?? response.data);
+  async deleteOrder(orderId: string): Promise<void> {
+    await api.delete(`/orders/${orderId}`);
+  },
+
+  async deleteOrders(orderIds: string[]): Promise<void> {
+    await api.post('/orders/batch/delete', { order_ids: orderIds });
+  },
+
+  async updateOrderPriorities(orderIds: string[], priority: OrderPriority): Promise<void> {
+    await api.patch('/orders/batch/priority', { order_ids: orderIds, priority });
   },
 
   async updateOrder(orderId: string, payload: UpdateOrderPayload): Promise<Order> {
@@ -393,6 +399,11 @@ export const orderRepository = {
     if (payload.recipientName !== undefined) body.recipient_name = payload.recipientName;
     if (payload.recipientPhone !== undefined) body.recipient_phone = payload.recipientPhone;
     if (payload.recipientEmail !== undefined) body.recipient_email = payload.recipientEmail.trim();
+    if (payload.deliveryLocation) {
+      body.delivery_address = payload.deliveryLocation.deliveryAddress;
+      body.delivery_lat = payload.deliveryLocation.deliveryLat;
+      body.delivery_lng = payload.deliveryLocation.deliveryLng;
+    }
     if (payload.timeWindowStart !== undefined) body.time_window_start = payload.timeWindowStart;
     if (payload.timeWindowEnd !== undefined) body.time_window_end = payload.timeWindowEnd;
     if (payload.clearTimeWindow) body.clear_time_window = true;

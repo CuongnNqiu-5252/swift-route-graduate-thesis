@@ -7,6 +7,7 @@ import { AccessDeniedNotice } from '@/components/auth/permission-guard';
 import { DriveCsvPicker, type GoogleDriveSession } from '@/components/orders/drive-csv-picker';
 import { OrderImportPanel } from '@/components/orders/order-import-panel';
 import { Button } from '@/components/ui/button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { CustomSelect } from '@/components/ui/select';
 import type { PickupLocation } from '@/domain/entities/pickup-location.entity';
 import { useLocale } from '@/i18n/provider';
@@ -180,10 +181,12 @@ function OperationFlowWorkspace() {
             <p className="mt-1 text-sm text-slate-600">{t('Thêm node, nối các bước và chạy thử workflow.')}</p>
           </div>
         </div>
-        <nav aria-label={t('Luồng vận hành')} className="flex flex-wrap gap-1 rounded-sm border border-slate-200 bg-slate-50 p-1">
+        <nav aria-label={t('Luồng vận hành')} className="relative isolate flex flex-wrap gap-1 rounded-sm border border-slate-200 bg-slate-50 p-1">
+          <SlidingTabIndicator className="rounded-sm bg-slate-900" />
           {(['import', 'planning'] as const).map((item) =>
             (item === 'import' ? canImport : canPlan) && (
-              <Button key={item} size="sm" variant={kind === item ? 'default' : 'ghost'}
+              <Button key={item} size="sm" variant="ghost"
+                className="relative z-10 aria-pressed:text-white aria-pressed:hover:bg-transparent"
                 aria-pressed={kind === item} onClick={() => setSelectedFlow(item)}>
                 {t(kindLabels[item])}
               </Button>
@@ -431,22 +434,8 @@ function FlowEditor({ kind, draftKey, sharedDraft, unavailable, initialActivatio
     }
   }
 
-  const planningTabs = kind === 'planning' && (
-    <nav aria-label={t('Luồng lập kế hoạch giao hàng')} className="flex gap-2">
-      <Button size="sm" variant={tab === 'editor' ? 'default' : 'outline'} aria-pressed={tab === 'editor'}
-        onClick={() => setTab('editor')}>{t('Sơ đồ luồng')}</Button>
-      <Button size="sm" variant={tab === 'history' ? 'default' : 'outline'} aria-pressed={tab === 'history'}
-        onClick={() => setTab('history')}>{t('Lịch sử chạy')}</Button>
-    </nav>
-  );
-
-  if (tab === 'history') {
-    return <div className="space-y-3">{planningTabs}<PlanningRunHistory pickups={pickups ?? []} /></div>;
-  }
-
-  return (
-    <div className="space-y-3">
-      {planningTabs}
+  const editor = tab === 'editor' && (
+    <>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span role="status" className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800">
@@ -736,6 +725,22 @@ function FlowEditor({ kind, draftKey, sharedDraft, unavailable, initialActivatio
           <Button size="sm" variant="outline" disabled={planning} onClick={() => setRunOpen(false)}>{t('Hủy')}</Button>
         </section>
       ))}
+    </>
+  );
+
+  const planningTabClassName = 'relative z-10 aria-pressed:border-transparent aria-pressed:text-white aria-pressed:hover:bg-transparent';
+  return (
+    <div className="space-y-3">
+      {kind === 'planning' && (
+        <nav aria-label={t('Luồng lập kế hoạch giao hàng')} className="relative isolate flex gap-2">
+          <SlidingTabIndicator className="rounded-sm bg-slate-900" />
+          <Button size="sm" variant="outline" className={planningTabClassName} aria-pressed={tab === 'editor'}
+            onClick={() => setTab('editor')}>{t('Sơ đồ luồng')}</Button>
+          <Button size="sm" variant="outline" className={planningTabClassName} aria-pressed={tab === 'history'}
+            onClick={() => setTab('history')}>{t('Lịch sử chạy')}</Button>
+        </nav>
+      )}
+      {tab === 'history' ? <PlanningRunHistory pickups={pickups ?? []} /> : editor}
     </div>
   );
 }

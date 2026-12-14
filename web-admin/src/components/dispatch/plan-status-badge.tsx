@@ -10,22 +10,22 @@ interface PlanStatusBadgeProps {
 
 export const PLAN_STATUS_META: Record<PlanStatus, { label: string; tone: StatusTone; className: string }> = {
   DRAFT: {
-    label: 'Bản nháp chờ duyệt',
+    label: 'Chờ duyệt',
     tone: 'warning',
     className: 'border-slate-200 bg-slate-50 text-slate-700',
   },
   APPROVED: {
-    label: 'Đã duyệt · Chờ giao tuyến',
+    label: 'Chờ giao tuyến',
     tone: 'info',
     className: 'border-slate-200 bg-slate-50 text-slate-700',
   },
   DISPATCHED: {
-    label: 'Đã điều phối cho tài xế',
+    label: 'Đã điều phối',
     tone: 'info',
     className: 'border-slate-200 bg-slate-50 text-slate-700',
   },
   COMPLETED: {
-    label: 'Đã hoàn thành tuyến',
+    label: 'Hoàn thành',
     tone: 'success',
     className: 'border-slate-200 bg-slate-50 text-slate-700',
   },

@@ -11,6 +11,7 @@ import { extractApiErrorMessage } from '@/components/members/permission-utils';
 import { RoleTemplatesPanel } from '@/components/members/role-templates-panel';
 import { AccountAvatar } from '@/components/profile/account-avatar';
 import { Button } from '@/components/ui/button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { Card, CardContent } from '@/components/ui/card';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -237,33 +238,31 @@ export default function MembersPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-4 border-b border-gray-200">
+      <div className="relative isolate flex flex-wrap gap-4 border-b border-gray-200">
+        <SlidingTabIndicator underline className="bg-blue-600" />
         <button
+          type="button"
+          aria-pressed={activeTab === 'members'}
           onClick={() => setActiveTab('members')}
-          className={`pb-3 text-sm font-semibold transition-colors border-b-2 flex items-center gap-2 ${activeTab === 'members'
-            ? 'border-blue-600 text-blue-600'
-            : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
+          className="flex items-center gap-2 border-b-2 border-transparent pb-3 text-sm font-semibold text-gray-500 transition-colors hover:text-gray-700 aria-pressed:text-blue-600"
         >
           <Users className="h-4 w-4" />
           {t('Thành viên')} · {members.length}
         </button>
         <button
+          type="button"
+          aria-pressed={activeTab === 'invitations'}
           onClick={() => setActiveTab('invitations')}
-          className={`pb-3 text-sm font-semibold transition-colors border-b-2 flex items-center gap-2 ${activeTab === 'invitations'
-            ? 'border-blue-600 text-blue-600'
-            : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
+          className="flex items-center gap-2 border-b-2 border-transparent pb-3 text-sm font-semibold text-gray-500 transition-colors hover:text-gray-700 aria-pressed:text-blue-600"
         >
           <Mail className="h-4 w-4" />
           {t('Lời mời đang chờ')} · {invitations.filter((i) => i.status === 'PENDING').length}
         </button>
         <button
+          type="button"
+          aria-pressed={activeTab === 'role-templates'}
           onClick={() => setActiveTab('role-templates')}
-          className={`pb-3 text-sm font-semibold transition-colors border-b-2 flex items-center gap-2 ${activeTab === 'role-templates'
-            ? 'border-blue-600 text-blue-600'
-            : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
+          className="flex items-center gap-2 border-b-2 border-transparent pb-3 text-sm font-semibold text-gray-500 transition-colors hover:text-gray-700 aria-pressed:text-blue-600"
         >
           <ShieldCheck className="h-4 w-4" />
           {t('Mẫu quyền vai trò')}

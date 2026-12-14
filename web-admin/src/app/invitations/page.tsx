@@ -4,6 +4,7 @@ import { useLocale } from '@/i18n/provider';
 
 import { useAuth } from '@/application/contexts/auth-context';
 import { Button } from '@/components/ui/button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { Input } from '@/components/ui/input';
 import { authRepository, type InvitationPreview } from '@/infrastructure/repositories/auth.repository';
 import { memberRepository } from '@/infrastructure/repositories/member.repository';
@@ -206,12 +207,13 @@ export default function InvitationPage() {
               <p role="status" className="text-sm text-slate-600">{t('Đang kiểm tra tài khoản…')}</p>
             ) : !user ? (
               <form onSubmit={authenticate} className="space-y-4">
-                <div className="flex gap-4 text-sm">
+                <div className="relative isolate flex gap-4 text-sm">
+                  <SlidingTabIndicator underline className="mt-0.5 h-px bg-slate-900" />
                   <button
                     type="button"
                     onClick={() => setMode('login')}
                     aria-pressed={mode === 'login'}
-                    className={mode === 'login' ? 'font-semibold underline underline-offset-4 text-slate-900' : 'text-slate-600'}
+                    className="text-slate-600 aria-pressed:font-semibold aria-pressed:text-slate-900"
                   >
                     {t('Đã có tài khoản')}
                   </button>
@@ -219,7 +221,7 @@ export default function InvitationPage() {
                     type="button"
                     onClick={() => setMode('register')}
                     aria-pressed={mode === 'register'}
-                    className={mode === 'register' ? 'font-semibold underline underline-offset-4 text-slate-900' : 'text-slate-600'}
+                    className="text-slate-600 aria-pressed:font-semibold aria-pressed:text-slate-900"
                   >
                     {t('Tạo tài khoản')}
                   </button>

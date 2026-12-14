@@ -4,11 +4,10 @@ import {
   type AssistantFocusTarget,
 } from '@/components/assistant/assistant-dnd';
 import type { Order } from '@/domain/entities/order.entity';
-import type { DispatchPlanRecord, MapOverviewRoute } from '@/domain/entities/routing.entity';
+import type { DispatchPlanRecord } from '@/domain/entities/routing.entity';
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { LngLatBounds, Marker } from 'maplibre-gl';
+import { Marker } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
-import { animateMapToBounds, animateMapToPoint } from './gsap-map-camera';
 
 /** One camera request for the map. `nonce` changes on every request so repeated focuses still fire. */
 export interface MapFocusRequest {
@@ -113,57 +112,18 @@ function pulseElement(label?: string): HTMLElement {
 
 const PULSE_MS = 5000;
 
-/** Map side: eases the camera to the requested stop (with a short pulse) or frames the whole route. */
-export function useMapFocusCamera(
+/** Marks the requested point while the camera moves to it. */
+export function useMapFocusMarker(
   map: MapLibreMap | null,
   request: MapFocusRequest | null | undefined,
-  routes: MapOverviewRoute[],
-  reserveDetails: boolean,
 ) {
-  const latest = useRef({ routes, reserveDetails });
   useEffect(() => {
-    latest.current = { routes, reserveDetails };
-  }, [routes, reserveDetails]);
-
-  useEffect(() => {
-    if (!map || !request) return;
-    let pulse: Marker | undefined;
-    let timer: number | undefined;
-
-    const run = () => {
-      map.resize();
-      const { routes: current, reserveDetails: reserve } = latest.current;
-      // Keep the focused point clear of the route detail card that docks on the right.
-      const padding = reserve && map.getContainer().clientWidth >= 640
-        ? { top: 64, left: 56, bottom: 56, right: 440 }
-        : { top: 56, left: 40, bottom: 40, right: 40 };
-      if (request.point) {
-        animateMapToPoint(map, request.point, {
-          zoom: Math.max(map.getZoom(), 16),
-          padding,
-          mode: 'point',
-        });
-        pulse = new Marker({ element: pulseElement(request.label) }).setLngLat(request.point).addTo(map);
-        timer = window.setTimeout(() => pulse?.remove(), PULSE_MS);
-        return;
-      }
-      const route = current.find((item) => item.id === request.routeId);
-      if (!route) return;
-      const bounds = new LngLatBounds();
-      bounds.extend([route.depot.lng, route.depot.lat]);
-      for (const stop of route.stops) bounds.extend([stop.location.lng, stop.location.lat]);
-      if (route.roadCoordinates) {
-        for (const coord of route.roadCoordinates) bounds.extend(coord);
-      }
-      animateMapToBounds(map, bounds, { padding, maxZoom: 15.5, mode: 'overview' });
-    };
-
-    // Run on the next animation frame so it supersedes any default fitBounds from the same commit.
-    const frameId = window.requestAnimationFrame(run);
+    if (!map || !request?.point) return;
+    const pulse = new Marker({ element: pulseElement(request.label) }).setLngLat(request.point).addTo(map);
+    const timer = window.setTimeout(() => pulse.remove(), PULSE_MS);
     return () => {
-      window.cancelAnimationFrame(frameId);
       window.clearTimeout(timer);
-      pulse?.remove();
+      pulse.remove();
     };
   }, [map, request]);
 }

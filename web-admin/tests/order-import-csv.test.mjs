@@ -1,9 +1,33 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { exportOrderCsvErrors, orderImportIssue, parseOrderCsv } from '../src/application/order-import-csv.ts';
 
 const headers = 'externalOrderCode,recipientName,recipientPhone,deliveryAddress,deliveryLat,deliveryLng,timeWindowStart,timeWindowEnd,weightKg,notes,serviceDurationMinutes';
 const example = 'DEMO-001,Nguyễn Văn A,0900000000,"225 đường 3/2, TP. Hồ Chí Minh",,,2026-11-16T08:00:00+07:00,2026-11-16T12:00:00+07:00,1.5,Hàng mẫu,8';
+
+test('imports the published template with an optional recipient email', async () => {
+  const csv = await readFile(new URL('../public/templates/order-import.csv', import.meta.url), 'utf8');
+  assert.equal(csv.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0],
+    'externalOrderCode,recipientName,recipientPhone,recipientEmail,deliveryAddress,weightKg');
+  const { rows, errors } = parseOrderCsv(csv);
+  assert.deepEqual(errors, []);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].recipientPhone, /^0\d{9}$/);
+  assert.equal(rows[0].recipientEmail, 'nguoinhan@example.com');
+  assert.ok(rows[0].deliveryAddress);
+  assert.ok(rows[0].weightKg > 0);
+});
+
+test('maps supported email headers and keeps email optional', () => {
+  for (const header of ['recipientEmail', 'email', 'recipient_email']) {
+    const source = [`${headers},${header}`, `${example}, recipient@example.com `, `${example},`].join('\n');
+    const { rows, errors } = parseOrderCsv(source);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(rows.map(({ recipientEmail }) => recipientEmail), ['recipient@example.com', undefined]);
+  }
+  assert.throws(() => parseOrderCsv(`${headers},email,recipientEmail\n${example},,`), /Tên cột CSV chưa đúng/);
+});
 
 test('reads the supported columns, preserving leading zeroes and an unresolved address', () => {
   const { rows, errors } = parseOrderCsv('\uFEFF' + headers + '\n' + example);

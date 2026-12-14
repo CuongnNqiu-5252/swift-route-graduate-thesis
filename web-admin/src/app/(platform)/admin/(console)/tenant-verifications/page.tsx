@@ -8,6 +8,7 @@ import { usePlatformLive } from '@/components/admin/platform-live-provider';
 import { VerificationDetailDialog } from '@/components/admin/verification-detail-dialog';
 import { VerificationQueueTable } from '@/components/admin/verification-queue-table';
 import { Button } from '@/components/ui/button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { VERIFICATION_FILTER_OPTIONS } from '@/domain/entities/platform-verification.entity';
 import { isSystemAdmin } from '@/lib/portal-access';
 import { RefreshCw, Search } from 'lucide-react';
@@ -124,8 +125,9 @@ export default function TenantVerificationsPage() {
         <div
           role="group"
           aria-label={t("Lọc theo trạng thái hồ sơ")}
-          className="flex flex-wrap items-center gap-1 rounded-sm border border-slate-200 bg-slate-50/70 p-1"
+          className="relative isolate flex flex-wrap items-center gap-1 rounded-sm border border-slate-200 bg-slate-50/70 p-1"
         >
+          <SlidingTabIndicator className="rounded-md border border-slate-200 bg-white" />
           {VERIFICATION_FILTER_OPTIONS.map((option) => {
             const active = statusFilter === option.value;
             return (
@@ -134,10 +136,7 @@ export default function TenantVerificationsPage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => changeStatusFilter(option.value)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${active
-                    ? 'border border-slate-200 bg-white text-slate-950'
-                    : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                className="relative z-10 rounded-md border border-transparent px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:text-slate-900 aria-pressed:text-slate-950"
               >
                 {t(option.label)}
               </button>

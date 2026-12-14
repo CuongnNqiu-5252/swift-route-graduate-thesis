@@ -49,23 +49,28 @@ type Message = AssistantTurn & {
   blocks?: AssistantBlock[];
   attachments?: AssistantAttachment[];
   error?: string;
+  isPlanningReply?: boolean;
   sources?: string[];
   status?: AssistantStatus;
 };
 type PlanningAction = Extract<AssistantAction, { type: 'TRIGGER_PLANNING' }>;
 
 const defaultSuggestions = ['Tuyến nào có thể gặp mưa chiều nay?', 'Đơn nào có nguy cơ trễ?', 'Kho nào có đơn chờ lâu nhất?', 'Tuyến nào đang chờ xác nhận?'];
+const responseError = 'Chưa thể trả lời. Thử lại.';
+const planningTool = 'dispatch_plan_remaining_orders';
 
 const sourceLabels: Record<string, string> = {
   workspace_get_capabilities: 'Hướng dẫn SwiftRoute', workspace_get_order_creation_guide: 'Hướng dẫn SwiftRoute', orders_search: 'Đơn hàng',
   dispatch_list_routes: 'Kế hoạch giao hàng', dispatch_get_route: 'Chi tiết tuyến', dispatch_get_selected_route: 'Chi tiết tuyến',
   dispatch_get_weather_risks: 'Dự báo thời tiết theo ETA', dispatch_list_waiting_orders_by_depot: 'Đơn chờ theo kho',
+  [planningTool]: 'Lập tuyến',
   dispatch_list_appointment_risks: 'Rủi ro giờ hẹn', dispatch_list_route_handoffs: 'Bàn giao tuyến',
 };
 
 function assistantStatusLabel(status?: AssistantStatus) {
   if (status?.stage === 'answering') return 'Đang tổng hợp câu trả lời…';
   if (status?.stage === 'tool_running') {
+    if (status.tools.includes(planningTool)) return 'Đang lập tuyến nháp…';
     return status.tools.length === 1 && status.tools[0] === 'dispatch_get_weather_risks'
       ? 'Đang kiểm tra dự báo mưa…' : 'Đang tra cứu dữ liệu…';
   }
@@ -97,6 +102,7 @@ function AssistantMessageActions({ message, planningId, onPlanning, onOpen }: {
   onOpen: (href: string) => void;
 }) {
   const { t, intlLocale } = useLocale();
+  if (message.isPlanningReply) return null;
   const actions = message.actions ?? [];
   const actionLinks = new Set(actions.flatMap((action) => action.type === 'NAVIGATE' ? [action.payload.href] : []));
   const routeLinks = message.routes?.map(({ planId, label }) => ({
@@ -252,10 +258,16 @@ function WorkspaceAssistantSession({ tenantId }: { tenantId: string }) {
 
   function openDispatch(href: string) {
     const planId = new URLSearchParams(href.split('?')[1]).get('plan');
-    if (pathname === '/dispatch' && planId) {
+    if (window.location.pathname === '/dispatch' && planId) {
       window.dispatchEvent(new CustomEvent('swiftroute:assistant-open-plan', { detail: { planId } }));
     }
     close();
+  }
+
+  function openPlannedRoute(planId: string) {
+    const href = `/dispatch?plan=${encodeURIComponent(planId)}`;
+    openDispatch(href);
+    router.push(href, { scroll: false });
   }
 
   async function runPlanning(action: PlanningAction) {
@@ -272,11 +284,7 @@ function WorkspaceAssistantSession({ tenantId }: { tenantId: string }) {
       });
       if (request.signal.aborted) return;
       const planId = reportDispatchPlanning(result, t);
-      if (planId) {
-        const href = `/dispatch?plan=${encodeURIComponent(planId)}`;
-        openDispatch(href);
-        router.push(href);
-      }
+      if (planId) openPlannedRoute(planId);
     } catch (error) {
       if (request.signal.aborted) return;
       toast.error(t(error instanceof ApiError && error.status === 403
@@ -309,6 +317,9 @@ function WorkspaceAssistantSession({ tenantId }: { tenantId: string }) {
       abort.signal,
       window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     );
+    let firstRouteId: string | undefined;
+    let ranPlanningTool = false;
+    let completed = false;
     try {
       const planId = !intent && !sentAttachments.length && pathname === '/dispatch'
         ? selectedPlan ?? new URLSearchParams(window.location.search).get('plan') ?? undefined
@@ -319,10 +330,17 @@ function WorkspaceAssistantSession({ tenantId }: { tenantId: string }) {
             const { text: token } = payload as { text: string };
             textStream.push(token);
           } else if (event === 'context') {
-            update((message) => ({ ...message, routes: payload as AssistantRouteReference[] }));
+            const routes = payload as AssistantRouteReference[];
+            firstRouteId = routes[0]?.planId;
+            update((message) => ({ ...message, routes }));
           } else if (event === 'sources') {
             const { tools } = payload as { tools: string[] };
-            update((message) => ({ ...message, sources: tools.flatMap((name) => sourceLabels[name] ? [sourceLabels[name]] : []) }));
+            const isPlanningReply = tools.includes(planningTool);
+            ranPlanningTool = isPlanningReply;
+            update((message) => ({
+              ...message, isPlanningReply,
+              sources: tools.flatMap((name) => sourceLabels[name] ? [sourceLabels[name]] : []),
+            }));
           } else if (event === 'blocks') {
             update((message) => ({ ...message, blocks: payload as AssistantBlock[] }));
           } else if (event === 'actions') {
@@ -330,21 +348,23 @@ function WorkspaceAssistantSession({ tenantId }: { tenantId: string }) {
           } else if (event === 'status') {
             update((message) => ({ ...message, status: payload as AssistantStatus }));
           } else if (event === 'error') {
-            const { code } = payload as { code: string };
-            update((message) => ({
-              ...message, error: code === 'assistant_not_configured'
-                ? 'Trợ lý chưa được cấu hình Gemini API key.' : 'Gemini chưa trả lời được. Hãy thử lại.'
-            }));
+            update((message) => ({ ...message, actions: undefined, error: responseError }));
+          } else if (event === 'done') {
+            completed = true;
           }
         });
     } catch {
-      update((message) => ({ ...message, actions: undefined, error: 'Mất kết nối với trợ lý. Hãy thử lại.' }));
+      update((message) => ({ ...message, actions: undefined, error: responseError }));
+      return;
     } finally {
       await textStream.finish();
       if (controller.current === abort) {
         controller.current = null;
         setStreaming(false);
       }
+    }
+    if (!abort.signal.aborted && completed && ranPlanningTool && firstRouteId) {
+      openPlannedRoute(firstRouteId);
     }
   }
 
@@ -486,7 +506,7 @@ function WorkspaceAssistantSession({ tenantId }: { tenantId: string }) {
               )}
             </div>
             {!streaming && <AssistantPromptPills prompts={attachmentPrompts} onPick={(prompt) => void send(prompt)} />}
-            <p className="mt-2 text-xs text-slate-600">{t('Tin nhắn được xử lý bởi Gemini. Tránh nhập thông tin cá nhân.')}</p>
+            <p className="mt-2 text-xs text-slate-600">{t('Tránh nhập thông tin cá nhân.')}</p>
           </form>
         </aside>
       )}

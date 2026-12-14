@@ -14,7 +14,7 @@ import { AttributionControl, LngLatBounds, Map as MapLibreMap, Marker, Navigatio
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DispatchMapEditing, type DispatchMapEditControls } from './dispatch-map-editing';
-import { useMapFocusCamera } from './dispatch-map-focus';
+import { useMapFocusMarker } from './dispatch-map-focus';
 import {
   buildDriverPopupContent,
   createDriverMapMarker,
@@ -24,8 +24,8 @@ import {
   animateMapToBounds,
   animateMapToPoint,
   animateRouteFocusGlow,
-  cancelMapCameraAnimation,
-  type MapCameraMode,
+  animateStopMarkersPop,
+  attachPopupAnimation,
 } from './gsap-map-camera';
 import type { RouteMapProps } from './route-map';
 import { RouteMapLayers, TRAFFIC_LAYER_ID } from './route-map-layers';
@@ -42,6 +42,10 @@ if (typeof window !== 'undefined') {
 }
 const EMPTY_OVERVIEW_ROUTES: MapOverviewRoute[] = [];
 const EMPTY_LEGS: readonly (number | null)[] = [];
+const MAP_PADDING = { top: 56, left: 40, bottom: 40, right: 40 };
+const DETAILS_PADDING = { top: 64, left: 56, bottom: 56, right: 440 };
+const OVERVIEW_SIDE_PADDING = (DETAILS_PADDING.left + DETAILS_PADDING.right) / 2;
+const WIDE_OVERVIEW_PADDING = { ...DETAILS_PADDING, left: OVERVIEW_SIDE_PADDING, right: OVERVIEW_SIDE_PADDING };
 
 function markerElement(
   label: string,
@@ -157,6 +161,7 @@ interface OverviewRoadLineProps {
   showRouteDirection: boolean;
   highlightedStopId?: string;
   onSelect?: (planId: string) => void;
+  onFocusStop?: RouteMapProps['onFocusOverviewStop'];
   onHover?: (highlight: MapPlanHighlight | null) => void;
   editControls?: DispatchMapEditControls;
   dropTarget?: boolean;
@@ -173,6 +178,7 @@ function OverviewRoadLine({
   showRouteDirection,
   highlightedStopId,
   onSelect,
+  onFocusStop,
   onHover,
   editControls,
   dropTarget = false,
@@ -196,15 +202,17 @@ function OverviewRoadLine({
   const hitLayerId = `overview-hit-${route.id}`;
 
   const onSelectRef = useRef(onSelect);
+  const onFocusStopRef = useRef(onFocusStop);
   const onHoverRef = useRef(onHover);
   const editRef = useRef(editControls);
   const stopMarkers = useRef<Marker[]>([]);
   const prevSelectedRef = useRef(false);
   useEffect(() => {
     onSelectRef.current = onSelect;
+    onFocusStopRef.current = onFocusStop;
     onHoverRef.current = onHover;
     editRef.current = editControls;
-  }, [editControls, onHover, onSelect]);
+  }, [editControls, onFocusStop, onHover, onSelect]);
 
   // Draw stop markers for this plan cluster
   useEffect(() => {
@@ -221,15 +229,15 @@ function OverviewRoadLine({
       pin.className = 'data-[dispatch-dragging=true]:opacity-40! motion-reduce:transition-none!';
       element.addEventListener('click', (event) => {
         const editing = editRef.current;
+        if (editing?.drawing) return;
         if (editing?.editableIds.has(stop.id)) {
           const ids = new Set(editing.selectedIds);
           if (ids.has(stop.id)) ids.delete(stop.id);
           else if (event.ctrlKey || event.metaKey) ids.add(stop.id);
           else { ids.clear(); ids.add(stop.id); }
           editing.onSelection(ids);
-          return;
         }
-        onSelectRef.current?.(route.id);
+        if (!event.ctrlKey && !event.metaKey) onFocusStopRef.current?.(route.id, stop);
       });
       element.addEventListener('mouseenter', () => {
         if (editRef.current?.drawing) return;
@@ -241,16 +249,18 @@ function OverviewRoadLine({
       return new Marker({ element })
         .setLngLat([stop.location.lng, stop.location.lat])
         .setPopup(
-          new Popup({ offset: 20, closeButton: false }).setDOMContent(
-            popupContent(
-              `${route.label} · Điểm ${index + 1}`,
-              stop.order?.delivery_address ?? 'Chưa có địa chỉ',
-              [
-                stop.order?.order_code ? `Đơn ${stop.order.order_code}` : null,
-                route.driverName ? `Tài xế ${route.driverName}` : null,
-              ]
-                .filter(Boolean)
-                .join(' · ') || 'Điểm giao hàng',
+          attachPopupAnimation(
+            new Popup({ offset: 20, closeButton: false }).setDOMContent(
+              popupContent(
+                `${route.label} · Điểm ${index + 1}`,
+                stop.order?.delivery_address ?? 'Chưa có địa chỉ',
+                [
+                  stop.order?.order_code ? `Đơn ${stop.order.order_code}` : null,
+                  route.driverName ? `Tài xế ${route.driverName}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || 'Điểm giao hàng',
+              ),
             ),
           ),
         )
@@ -438,10 +448,15 @@ function OverviewRoadLine({
     map.setPaintProperty(layerId, 'line-width', dropTarget ? 10 : isSelected ? 7.5 : dropCandidate ? 6 : hasSelection ? 3.5 : 5);
     map.setPaintProperty(layerId, 'line-opacity', dropTarget || isSelected || dropCandidate ? 1 : hasSelection ? 0.28 : 0.88);
     let glowTimeline: ReturnType<typeof animateRouteFocusGlow> = null;
+    let stopPopTween: ReturnType<typeof animateStopMarkersPop> = null;
     if (map.getLayer(glowLayerId)) {
       map.setPaintProperty(glowLayerId, 'line-color', route.color);
       if (isSelected && !prevSelectedRef.current) {
         glowTimeline = animateRouteFocusGlow(map, glowLayerId, 22, 0.45);
+        stopPopTween = animateStopMarkersPop(
+          stopMarkers.current.map((marker) => markerPin(marker.getElement())),
+          1.12,
+        );
       }
       if (!glowTimeline) {
         map.setPaintProperty(glowLayerId, 'line-width', isSelected ? 22 : 16);
@@ -467,6 +482,7 @@ function OverviewRoadLine({
     }
     return () => {
       glowTimeline?.kill();
+      stopPopTween?.kill();
     };
   }, [map, styleVersion, glowLayerId, layerId, casingLayerId, arrowLayerId, hitLayerId, route.color, isSelected, hasSelection, showRouteDirection, dropTarget, dropCandidate]);
 
@@ -515,6 +531,7 @@ export default function RouteMapInner({
   showDeliveryStops = true,
   onSelectOverviewRoute,
   onClearOverviewSelection,
+  onFocusOverviewStop,
   onHoverOverviewPlan,
   fleetDrivers = EMPTY_FLEET_DRIVERS,
   fleetOrigin,
@@ -534,7 +551,6 @@ export default function RouteMapInner({
   const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
-  const markersRef = useRef<Marker[]>([]);
   const driverMarkerRef = useRef<{ marker: Marker; controller: DriverMapMarkerController } | null>(null);
   const fleetMarkersRef = useRef<Map<string, {
     marker: Marker;
@@ -544,9 +560,8 @@ export default function RouteMapInner({
   }>>(new Map());
   const driverAnimationFrameRef = useRef<number | null>(null);
   const displayedDriverRef = useRef<[number, number] | null>(null);
-  const styleReadyRef = useRef(false);
-  const framedViewRef = useRef('');
-  const prevSelectedRouteIdRef = useRef<string | null>(null);
+  const framedViewRef = useRef<{ key: string; routeId?: string; point: boolean; fitRequest: number } | null>(null);
+  const [fitRequest, setFitRequest] = useState(0);
   const [readyMap, setReadyMap] = useState<MapLibreMap | null>(null);
   const [mapError, setMapError] = useState('');
   const [basemap, setBasemap] = useState<MapBasemapId>('streets');
@@ -578,8 +593,7 @@ export default function RouteMapInner({
   useEffect(() => {
     const initialCenter = initialCenterRef.current;
     if (!containerRef.current || mapRef.current || !mapKey || !showMap) return;
-    styleReadyRef.current = false;
-    framedViewRef.current = '';
+    framedViewRef.current = null;
     const map = new MapLibreMap({
       container: containerRef.current,
       style: resolveBasemapStyle(appliedBasemapRef.current, mapKey),
@@ -588,7 +602,6 @@ export default function RouteMapInner({
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     map.addControl(new AttributionControl({ compact: true, customAttribution: '© Goong' }), 'bottom-right');
     map.on('style.load', () => {
-      styleReadyRef.current = true;
       ensureRouteDirectionArrowImage(map);
       setMapError('');
       setReadyMap(map);
@@ -600,10 +613,7 @@ export default function RouteMapInner({
     });
 
     map.on('remove', () => setReadyMap((current) => current === map ? null : current));
-    map.on('load', () => {
-      styleReadyRef.current = true;
-      setMapError('');
-    });
+    map.on('load', () => setMapError(''));
     map.on('error', (e) => {
       if ('sourceId' in e && e.sourceId === TRAFFIC_LAYER_ID) return;
       if ('name' in e.error && e.error.name === 'AbortError') return;
@@ -623,9 +633,6 @@ export default function RouteMapInner({
     const fleetMarkers = fleetMarkersRef.current;
     return () => {
       resize.disconnect();
-      styleReadyRef.current = false;
-      markersRef.current.forEach((marker) => marker.remove());
-      markersRef.current = [];
       if (driverAnimationFrameRef.current !== null) {
         window.cancelAnimationFrame(driverAnimationFrameRef.current);
         driverAnimationFrameRef.current = null;
@@ -642,7 +649,6 @@ export default function RouteMapInner({
       });
       fleetMarkers.clear();
       displayedDriverRef.current = null;
-      cancelMapCameraAnimation(map);
       map.remove();
       mapRef.current = null;
     };
@@ -652,157 +658,98 @@ export default function RouteMapInner({
     const map = mapRef.current;
     if (!map || !mapKey || appliedBasemapRef.current === basemap) return;
     appliedBasemapRef.current = basemap;
-    styleReadyRef.current = false;
     setMapError('');
     map.setStyle(resolveBasemapStyle(basemap, mapKey));
   }, [basemap, mapKey]);
 
-  // Static depot + delivery stop markers & camera bounds (supports both single selected plan and multi-plan overview)
+  const selectedOverviewRoute = selectedOverviewRouteId
+    ? overviewRoutes.find((item) => item.id === selectedOverviewRouteId)
+    : undefined;
+  const activeFocus = focusRequest?.routeId && focusRequest.routeId !== selectedOverviewRoute?.id
+    ? null
+    : focusRequest;
+
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    markersRef.current.forEach((marker) => marker.remove());
-    markersRef.current = [];
-
-    if (overviewRoutes.length > 0) {
-      const selectedRoute = selectedOverviewRouteId
-        ? overviewRoutes.find((item) => item.id === selectedOverviewRouteId)
-        : undefined;
-      const bounds = new LngLatBounds();
-      const uniqueDepots = new Map<string, DispatchDepot>();
-
-      for (const item of overviewRoutes) {
-        const isSelected = selectedRoute?.id === item.id;
-        const depotKey = `${item.depot.lat.toFixed(5)}:${item.depot.lng.toFixed(5)}`;
-        if ((!filterKey || item.warehouseId) && !uniqueDepots.has(depotKey)) {
-          uniqueDepots.set(depotKey, item.depot);
-        }
-        if (!selectedRoute || isSelected) {
-          if (!filterKey || item.warehouseId) bounds.extend([item.depot.lng, item.depot.lat]);
-          for (const stop of item.stops) bounds.extend([stop.location.lng, stop.location.lat]);
-          if (isSelected && item.roadCoordinates) {
-            for (const coord of item.roadCoordinates) bounds.extend(coord);
-          }
-        }
-      }
-      if (!filterKey && depots && depots.length > 0) {
-        for (const extraDepot of depots) {
-          const depotKey = `${extraDepot.lat.toFixed(5)}:${extraDepot.lng.toFixed(5)}`;
-          if (!uniqueDepots.has(depotKey)) {
-            uniqueDepots.set(depotKey, extraDepot);
-          }
-        }
-      }
-
-      const depotMarkers: Marker[] = [];
-      for (const uniqueDepot of uniqueDepots.values()) {
-        depotMarkers.push(
-          new Marker({ element: markerElement('K', 'depot') })
-            .setLngLat([uniqueDepot.lng, uniqueDepot.lat])
-            .setPopup(
-              new Popup({ offset: 22, closeButton: false }).setDOMContent(
-                popupContent(uniqueDepot.name, uniqueDepot.address, t('Kho xuất phát')),
-              ),
-            )
-            .addTo(map),
-        );
-      }
-
-      markersRef.current = depotMarkers;
-      if (!bounds.isEmpty()) {
-        const view = JSON.stringify([filterKey, selectedOverviewRouteId, showPlanDetails, bounds.toArray()]);
-        const frame = () => {
-          if (framedViewRef.current === view) return;
-          const hadPreviousView = Boolean(framedViewRef.current);
-          const previousSelected = prevSelectedRouteIdRef.current;
-          const nextSelected = selectedRoute?.id ?? null;
-          framedViewRef.current = view;
-          prevSelectedRouteIdRef.current = nextSelected;
-
-          let mode: MapCameraMode = 'initial';
-          if (hadPreviousView) {
-            if (nextSelected && !previousSelected) mode = 'focus';
-            else if (nextSelected && previousSelected && nextSelected !== previousSelected) mode = 'switch';
-            else if (!nextSelected && previousSelected) mode = 'overview';
-            else mode = nextSelected ? 'focus' : 'overview';
-          }
-
-          map.resize();
-          const padding = selectedRoute && showPlanDetails && map.getContainer().clientWidth >= 640
-            ? { top: 64, left: 56, bottom: 56, right: 440 }
-            : { top: 56, left: 40, bottom: 40, right: 40 };
-          animateMapToBounds(map, bounds, {
-            padding,
-            maxZoom: selectedRoute ? 15.5 : 15,
-            mode,
-          });
-        };
-        if (styleReadyRef.current || map.loaded()) frame();
-        else map.once('load', frame);
-        return () => {
-          map.off('load', frame);
-        };
-      }
-      return;
+    if (!readyMap || readyMap !== mapRef.current) return;
+    const uniqueDepots = new Map<string, DispatchDepot>();
+    const addDepot = (item: DispatchDepot) => {
+      const key = `${item.lat.toFixed(5)}:${item.lng.toFixed(5)}`;
+      if (!uniqueDepots.has(key)) uniqueDepots.set(key, item);
+    };
+    for (const route of overviewRoutes) {
+      if (!filterKey || route.warehouseId) addDepot(route.depot);
+    }
+    if (!filterKey) {
+      const additionalDepots = depots?.length ? depots : overviewRoutes.length === 0 && depot ? [depot] : [];
+      for (const item of additionalDepots) addDepot(item);
     }
 
-    if (filterKey) {
-      framedViewRef.current = '';
-      prevSelectedRouteIdRef.current = null;
-      cancelMapCameraAnimation(map);
-      map.stop();
-      return;
-    }
-
-    // No plan to show yet: render all active tenant depots (falling back to single default depot).
-    const idleDepots = new Map<string, DispatchDepot>();
-    if (depots && depots.length > 0) {
-      for (const d of depots) {
-        idleDepots.set(`${d.lat.toFixed(5)}:${d.lng.toFixed(5)}`, d);
-      }
-    } else if (depot) {
-      idleDepots.set(`${depot.lat.toFixed(5)}:${depot.lng.toFixed(5)}`, depot);
-    }
-    if (idleDepots.size === 0) return;
-
-    const depotList = Array.from(idleDepots.values());
-    markersRef.current = depotList.map((d) =>
+    const markers = Array.from(uniqueDepots.values(), (item) =>
       new Marker({ element: markerElement('K', 'depot') })
-        .setLngLat([d.lng, d.lat])
+        .setLngLat([item.lng, item.lat])
         .setPopup(
-          new Popup({ offset: 22, closeButton: false }).setDOMContent(
-            popupContent(d.name, d.address, t('Kho xuất phát')),
+          attachPopupAnimation(
+            new Popup({ offset: 22, closeButton: false }).setDOMContent(
+              popupContent(item.name, item.address, t('Kho xuất phát')),
+            ),
           ),
         )
-        .addTo(map),
+        .addTo(readyMap),
     );
+    return () => markers.forEach((marker) => marker.remove());
+  }, [depot, depots, filterKey, overviewRoutes, readyMap, t]);
 
-    const view = JSON.stringify(depotList.map((d) => [d.lng, d.lat]));
-    const frame = () => {
-      if (framedViewRef.current === view) return;
-      const hadPreviousView = Boolean(framedViewRef.current);
-      framedViewRef.current = view;
-      prevSelectedRouteIdRef.current = null;
-      if (depotList.length === 1) {
-        animateMapToPoint(map, [depotList[0].lng, depotList[0].lat], {
-          zoom: 15,
-          mode: hadPreviousView ? 'overview' : 'initial',
-        });
-      } else {
-        const bounds = new LngLatBounds();
-        for (const d of depotList) bounds.extend([d.lng, d.lat]);
-        animateMapToBounds(map, bounds, {
-          padding: { top: 64, left: 64, bottom: 64, right: 64 },
-          maxZoom: 15,
-          mode: hadPreviousView ? 'overview' : 'initial',
-        });
-      }
-    };
-    if (styleReadyRef.current || map.loaded()) frame(); else map.once('load', frame);
-    return () => { map.off('load', frame); };
-  }, [depot, depots, filterKey, overviewRoutes, selectedOverviewRouteId, showPlanDetails, t]);
+  useEffect(() => {
+    if (!readyMap || readyMap !== mapRef.current) return;
 
-  useMapFocusCamera(readyMap, focusRequest, overviewRoutes, Boolean(selectedOverviewRouteId) && showPlanDetails);
+    const previous = framedViewRef.current;
+    const routeId = selectedOverviewRoute?.id;
+    // Keep the focus clear of the detail panel on larger screens.
+    const wideMap = readyMap.getContainer().clientWidth >= 640;
+    const focusPadding = selectedOverviewRoute && showPlanDetails && wideMap ? DETAILS_PADDING : MAP_PADDING;
+    if (activeFocus?.point) {
+      const key = JSON.stringify(['point', activeFocus.nonce, activeFocus.point, focusPadding]);
+      if (previous?.key === key) return;
+      framedViewRef.current = { key, routeId, point: true, fitRequest };
+      readyMap.resize();
+      animateMapToPoint(readyMap, activeFocus.point, { padding: focusPadding, interactive: true });
+      return;
+    }
+
+    const bounds = new LngLatBounds();
+    for (const route of selectedOverviewRoute ? [selectedOverviewRoute] : overviewRoutes) {
+      if (!filterKey || route.warehouseId) bounds.extend([route.depot.lng, route.depot.lat]);
+      for (const stop of route.stops) bounds.extend([stop.location.lng, stop.location.lat]);
+      for (const coord of route.roadCoordinates ?? []) bounds.extend(coord);
+    }
+    const idleDepots = depots?.length ? depots : depot ? [depot] : [];
+    if (overviewRoutes.length === 0 && !filterKey) {
+      for (const item of idleDepots) bounds.extend([item.lng, item.lat]);
+    }
+
+    // Match the space available when the detail panel opens, with a centered overview.
+    const padding = wideMap && !selectedOverviewRoute && overviewRoutes.length > 0 ? WIDE_OVERVIEW_PADDING : focusPadding;
+    const key = JSON.stringify([
+      routeId, activeFocus?.nonce, fitRequest, filterKey, padding,
+      bounds.isEmpty() ? null : bounds.toArray(),
+    ]);
+    if (previous?.key === key) return;
+    const interactive = Boolean(activeFocus || (previous
+      && (previous.routeId !== routeId || previous.point || previous.fitRequest !== fitRequest)));
+    framedViewRef.current = { key, routeId, point: false, fitRequest };
+    readyMap.resize();
+    if (overviewRoutes.length === 0 && !filterKey && idleDepots.length === 1) {
+      animateMapToPoint(readyMap, [idleDepots[0].lng, idleDepots[0].lat], { zoom: 15, interactive });
+    } else if (!bounds.isEmpty()) {
+      animateMapToBounds(readyMap, bounds, { padding, overview: !selectedOverviewRoute, interactive });
+    } else if (previous && initialCenterRef.current) {
+      animateMapToPoint(readyMap, initialCenterRef.current, { zoom: 13, interactive });
+    } else {
+      readyMap.stop();
+    }
+  }, [activeFocus, depot, depots, filterKey, fitRequest, overviewRoutes, readyMap, selectedOverviewRoute, showPlanDetails]);
+
+  useMapFocusMarker(showMap ? readyMap : null, activeFocus);
 
   const deliveryPoint = deliveryPointPicker?.point;
   const pickingDeliveryPoint = deliveryPointPicker?.picking;
@@ -817,11 +764,7 @@ export default function RouteMapInner({
     const marker = new Marker({ element }).setLngLat(center).addTo(readyMap);
     if (deliveryPoint.address) {
       readyMap.resize();
-      animateMapToPoint(readyMap, center, {
-        zoom: Math.max(readyMap.getZoom(), 16),
-        padding: { top: 0, right: 0, bottom: 0, left: 0 },
-        mode: 'point',
-      });
+      animateMapToPoint(readyMap, center, { zoom: Math.max(readyMap.getZoom(), 16) });
     }
     return () => { marker.remove(); };
   }, [deliveryPoint, readyMap, t]);
@@ -885,7 +828,7 @@ export default function RouteMapInner({
       const controller = createDriverMapMarker(markerState);
       const marker = new Marker({ element: controller.element, anchor: 'bottom' })
         .setLngLat([lng, lat])
-        .setPopup(new Popup({ offset: [0, -58], closeButton: false }).setDOMContent(popup))
+        .setPopup(attachPopupAnimation(new Popup({ offset: [0, -58], closeButton: false }).setDOMContent(popup)))
         .addTo(map);
       driverMarkerRef.current = { marker, controller };
       displayedDriverRef.current = [lng, lat];
@@ -948,7 +891,7 @@ export default function RouteMapInner({
         const controller = createDriverMapMarker(markerState);
         const marker = new Marker({ element: controller.element, anchor: 'bottom' })
           .setLngLat([lng, lat])
-          .setPopup(new Popup({ offset: [0, -52], closeButton: false }).setDOMContent(popup))
+          .setPopup(attachPopupAnimation(new Popup({ offset: [0, -52], closeButton: false }).setDOMContent(popup)))
           .addTo(map);
         entries.set(item.id, { marker, controller, animationFrame: null, displayed: [lng, lat] });
       } else {
@@ -991,9 +934,6 @@ export default function RouteMapInner({
     }
   }, [fleetDrivers, hasMapOrigin, t]);
 
-  const selectedOverviewRoute = selectedOverviewRouteId
-    ? overviewRoutes.find((item) => item.id === selectedOverviewRouteId)
-    : undefined;
   const layerStops = useMemo(
     () => selectedOverviewRoute?.stops.map((stop) => stop.location) ?? [],
     [selectedOverviewRoute],
@@ -1005,30 +945,14 @@ export default function RouteMapInner({
   function retryBasemap() {
     const map = mapRef.current;
     if (!map || !mapKey) return;
-    styleReadyRef.current = false;
     setMapError('');
     map.setStyle(resolveBasemapStyle(appliedBasemapRef.current, mapKey), { diff: false });
   }
 
   const totalOverviewStops = overviewRoutes.reduce((sum, item) => sum + item.stops.length, 0);
   const isOverviewMode = overviewRoutes.length > 0;
-
-  function zoomOutToOverview() {
-    const map = mapRef.current;
-    if (!map || overviewRoutes.length === 0) return;
-    const bounds = new LngLatBounds();
-    for (const item of overviewRoutes) {
-      if (!filterKey || item.warehouseId) bounds.extend([item.depot.lng, item.depot.lat]);
-      for (const stop of item.stops) bounds.extend([stop.location.lng, stop.location.lat]);
-    }
-    if (bounds.isEmpty()) return;
-    map.resize();
-    animateMapToBounds(map, bounds, {
-      padding: { top: 56, left: 40, bottom: 40, right: 40 },
-      maxZoom: 15,
-      mode: 'overview',
-    });
-  }
+  const canClearFocus = Boolean(onClearOverviewSelection && (selectedOverviewRoute || activeFocus?.point));
+  const isSelectingStops = editControls?.drawing || editControls?.areas.length || editControls?.selectedIds.size;
 
   return <div className="relative isolate h-full w-full overflow-hidden bg-slate-100">
     <div
@@ -1060,39 +984,41 @@ export default function RouteMapInner({
         isPlansOpen ? 'translate-y-2 opacity-0' : 'translate-y-0 opacity-100'
       }`}
     >
-      {(isOverviewMode || noMatchingRoutes) && <div className="pointer-events-auto me-auto max-w-lg rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-2 text-slate-950 shadow-lg backdrop-blur-md">
+      {(isOverviewMode || noMatchingRoutes || canClearFocus) && <div className="pointer-events-auto me-auto max-w-lg rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-2 text-slate-950 shadow-lg backdrop-blur-md">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2 text-sm font-semibold tabular-nums">
             <Route className="shrink-0 text-[#17766c]" size={16} aria-hidden="true" />
             <span className="truncate">
               {selectedOverviewRoute
                 ? `${selectedOverviewRoute.label} · ${selectedOverviewRoute.stops.length} ${t('điểm giao')}`
-                : isOverviewMode
+                : activeFocus?.point && activeFocus.label
+                  ? activeFocus.label
+                  : isOverviewMode
                   ? `${overviewRoutes.length} ${t('kế hoạch đang hiển thị')}`
                   : t('Không có tuyến phù hợp với bộ lọc.')}
             </span>
           </div>
-          {isOverviewMode && (
+          {(isOverviewMode || canClearFocus) && (
             <button
               type="button"
-              onClick={selectedOverviewRoute && onClearOverviewSelection ? onClearOverviewSelection : zoomOutToOverview}
+              onClick={canClearFocus ? onClearOverviewSelection : () => setFitRequest((current) => current + 1)}
               className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700 transition-colors duration-150 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-blue-700"
-              title={selectedOverviewRoute ? t('Xem toàn cảnh') : t('Vừa khung bản đồ')}
+              title={canClearFocus ? t('Xem toàn cảnh') : t('Vừa khung bản đồ')}
             >
-              {selectedOverviewRoute
+              {canClearFocus
                 ? <Minimize2 size={13} aria-hidden="true" />
                 : <Maximize2 size={13} aria-hidden="true" />}
-              <span>{selectedOverviewRoute ? t('Toàn cảnh') : t('Vừa khung')}</span>
+              <span>{canClearFocus ? t('Toàn cảnh') : t('Vừa khung')}</span>
             </button>
           )}
         </div>
-        <p className="mt-1 text-xs leading-5 tabular-nums text-slate-600">
+        {!isSelectingStops && (isOverviewMode || noMatchingRoutes) && <p className="mt-1 text-xs leading-5 tabular-nums text-slate-600">
           {selectedOverviewRoute
             ? `${selectedOverviewRoute.driverName ? `${selectedOverviewRoute.driverName} · ` : ''}${t('Bấm vào tuyến khác để chuyển hoặc Đóng để xem tất cả')}`
             : isOverviewMode
               ? `${totalOverviewStops} ${t('điểm giao')}${fleetDrivers.length > 0 ? ` · ${fleetDrivers.length} ${t('tài xế trực tuyến')}` : ''} · ${t('Bấm hoặc kéo tuyến/điểm giao sang khung AI')}`
               : t('Đổi hoặc xóa bộ lọc để xem tuyến.')}
-        </p>
+        </p>}
       </div>}
       {readyMap && <RouteMapLayers
         map={readyMap}
@@ -1122,6 +1048,7 @@ export default function RouteMapInner({
         dropTarget={dropTarget?.planId === overviewRoute.id}
         dropCandidate={dropCandidatePlanIds?.has(overviewRoute.id)}
         onSelect={onSelectOverviewRoute}
+        onFocusStop={onFocusOverviewStop}
         onHover={onHoverOverviewPlan}
       />
     ))}

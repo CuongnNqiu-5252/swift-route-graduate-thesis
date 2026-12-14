@@ -16,6 +16,7 @@ import { DriverEarningPolicyPanel } from '@/components/drivers/driver-earning-po
 import { useAuth } from '@/application/contexts/auth-context';
 import { AccessDeniedNotice } from '@/components/auth/permission-guard';
 import * as Tabs from '@radix-ui/react-tabs';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 
 type DriversTab = 'profiles' | 'activation' | 'settlements' | 'policy';
 
@@ -165,17 +166,18 @@ function DriversWorkspace() {
       </header>
 
       <div className="border-b border-slate-200">
-        <Tabs.List className="-mb-px flex gap-6 overflow-x-auto" aria-label={t('Khu vực quản lý tài xế')}>
+        <Tabs.List className="relative isolate -mb-px flex gap-6 overflow-x-auto" aria-label={t('Khu vực quản lý tài xế')}>
+          <SlidingTabIndicator underline className="bg-slate-950" />
           {tabs.map((tab) => {
             const active = activeTab === tab.key;
             return (
               <Tabs.Trigger
                 key={tab.key}
                 value={tab.key}
-                className={`flex shrink-0 cursor-pointer items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${
+                className={`flex shrink-0 cursor-pointer items-center gap-2 border-b-2 border-transparent py-3 text-sm font-medium transition-colors ${
                   active
-                    ? 'border-slate-950 text-slate-950'
-                    : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700'
+                    ? 'text-slate-950'
+                    : 'text-slate-500 hover:border-slate-300 hover:text-slate-700'
                 }`}
               >
                 <span>{tab.label}</span>

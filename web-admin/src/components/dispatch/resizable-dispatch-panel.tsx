@@ -44,7 +44,7 @@ export function ResizableDispatchPanel({ open, reserveMapControls, children }: {
           aria-label={t('Điều chỉnh chiều cao bảng tuyến và đơn hàng')}
           aria-valuemin={minHeight} aria-valuemax={availableHeight}
           aria-valuenow={Math.min(height, availableHeight)} tabIndex={0}
-          className="group flex h-5 shrink-0 cursor-ns-resize touch-none select-none items-center justify-center hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 pointer-coarse:h-11"
+          className="h-3 shrink-0 cursor-ns-resize touch-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 pointer-coarse:h-11"
           onPointerDown={(event) => {
             if (!event.isPrimary || event.button !== 0 || !panelRef.current) return;
             event.currentTarget.focus({ preventScroll: true });
@@ -70,9 +70,7 @@ export function ResizableDispatchPanel({ open, reserveMapControls, children }: {
               default: return;
             }
             event.preventDefault();
-          }}>
-          <span aria-hidden="true" className="h-1 w-10 rounded-full bg-slate-300 group-hover:bg-slate-500 group-focus-visible:bg-teal-700" />
-        </div>
+          }} />
         <div id="dispatch-tool-content" className="flex min-h-0 flex-1 flex-col">
           {children}
         </div>

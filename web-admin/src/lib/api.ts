@@ -24,11 +24,13 @@ export const routingApi = axios.create({
 
 export class ApiError extends Error {
   readonly status?: number;
+  readonly data?: unknown;
 
-  constructor(message: string, status?: number) {
+  constructor(message: string, status?: number, data?: unknown) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -38,12 +40,13 @@ export const isRequestCancelled = (error: unknown): boolean =>
 function normalizeApiError(error: AxiosError): unknown {
   if (isRequestCancelled(error)) return error;
   const payload = error.response?.data as
-    | { error?: { message?: string } | string; message?: string }
+    | { error?: { message?: string } | string; message?: string; data?: unknown }
     | undefined;
   const message = typeof payload?.error === 'string' ? payload.error : payload?.error?.message;
   return new ApiError(
     message || payload?.message || error.message || 'Lỗi kết nối máy chủ',
     error.response?.status,
+    payload?.data,
   );
 }
 

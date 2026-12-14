@@ -15,6 +15,7 @@ import {
 import { useLocale } from '@/i18n/provider';
 import { orderRepository } from '@/infrastructure/repositories/order.repository';
 import * as Tabs from '@radix-ui/react-tabs';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { Check, Copy, ExternalLink, Link2, Pencil } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -244,16 +245,17 @@ function OrderDetail({ orderId, editing, onEditingChange, onOrderUpdated }: {
         )}
       </div>
 
-      <Tabs.List className="flex flex-wrap border-b border-slate-200">
+      <Tabs.List className="relative isolate flex flex-wrap border-b border-slate-200">
+        <SlidingTabIndicator underline className="mt-px rounded-full bg-[#17766c]" />
         <Tabs.Trigger
           value="details"
-          className="relative cursor-pointer px-3.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:text-slate-950 data-[state=active]:text-slate-950 after:absolute after:inset-x-0 after:bottom-[-1px] after:h-0.5 after:rounded-full after:bg-transparent data-[state=active]:after:bg-[#17766c]"
+          className="cursor-pointer px-3.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:text-slate-950 data-[state=active]:text-slate-950"
         >
           {t('Thông tin chung')}
         </Tabs.Trigger>
         <Tabs.Trigger
           value="timeline"
-          className="relative inline-flex cursor-pointer items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:text-slate-950 data-[state=active]:text-slate-950 after:absolute after:inset-x-0 after:bottom-[-1px] after:h-0.5 after:rounded-full after:bg-transparent data-[state=active]:after:bg-[#17766c]"
+          className="inline-flex cursor-pointer items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:text-slate-950 data-[state=active]:text-slate-950"
         >
           <span>{t('Lịch sử đơn hàng')}</span>
           {timeline && (
@@ -265,7 +267,7 @@ function OrderDetail({ orderId, editing, onEditingChange, onOrderUpdated }: {
         {canReadRecipientNotifications && (
           <Tabs.Trigger
             value="recipient-notifications"
-            className="relative cursor-pointer px-3.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:text-slate-950 data-[state=active]:text-slate-950 after:absolute after:inset-x-0 after:bottom-[-1px] after:h-0.5 after:rounded-full after:bg-transparent data-[state=active]:after:bg-[#17766c]"
+            className="cursor-pointer px-3.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:text-slate-950 data-[state=active]:text-slate-950"
           >
             {t('Thông báo người nhận')}
           </Tabs.Trigger>
@@ -430,7 +432,7 @@ export function OrderDetailsDialog({
       onOpenChange={onOpenChange}
       title={t(editing ? 'Chỉnh sửa đơn hàng' : 'Chi tiết đơn hàng')}
       description={orderCode || '—'}
-      className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto break-words"
+      className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-clip break-words"
       trigger={trigger}
     >
       {open && <OrderDetail key={orderId} orderId={orderId} editing={editing}

@@ -137,7 +137,7 @@ const vi = {
     region: 'Các tình huống điều phối',
     panels: [
       {
-        name: 'Vùng giao hàng',
+        name: 'Phạm vi giao hàng',
         summary: 'Khoanh vùng phục vụ trên bản đồ. Chọn cảnh báo hoặc chặn tạo đơn ngoài vùng.',
         rows: [
           { label: 'Trong vùng', value: '41 đơn', tone: 'ok' },

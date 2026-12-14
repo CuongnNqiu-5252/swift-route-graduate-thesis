@@ -35,7 +35,8 @@ export default async function RootLayout({
 }) {
   const locale = await requestLocale();
   return (
-    <html lang={locale} className={`${inter.variable} h-full`}>
+    // Browser extensions can add root classes such as mdl-js before React hydrates.
+    <html lang={locale} className={`${inter.variable} h-full`} suppressHydrationWarning>
       <body className="min-h-full bg-gray-50 text-gray-900 antialiased font-sans" suppressHydrationWarning>
         <LocaleProvider locale={locale}>
           <AuthProvider>

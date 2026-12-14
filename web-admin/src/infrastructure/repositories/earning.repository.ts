@@ -8,6 +8,9 @@ export const earningRepository = {
   async listSettlements(): Promise<DriverSettlement[]> {
     return (await api.get<DriverSettlement[]>('/settlements')).data;
   },
+  async getSettlement(settlementId: string): Promise<DriverSettlement> {
+    return (await api.get<DriverSettlement>(`/settlements/${settlementId}`)).data;
+  },
   async getPolicy(): Promise<EarningPolicy> {
     return (await api.get<EarningPolicy>('/earnings/policy')).data;
   },

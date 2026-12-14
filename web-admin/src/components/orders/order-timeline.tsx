@@ -2,6 +2,7 @@
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { ORDER_STATUS_COLOR, ORDER_STATUS_LABEL, type OrderStatus, type OrderTimeline, type OrderTimelineEvent } from '@/domain/entities/order.entity';
 import { useLocale } from '@/i18n/provider';
 import { cn } from '@/lib/utils';
@@ -149,7 +150,8 @@ export function OrderTimelinePanel({
   return (
     <div className="space-y-4">
       {availableCategories.size >= 2 && (
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('Trạng thái')}>
+        <div className="relative isolate flex flex-wrap gap-1.5" role="group" aria-label={t('Trạng thái')}>
+          <SlidingTabIndicator className="rounded-full bg-slate-900" />
           {FILTER_LABELS.filter(
             (item) => item.key === 'ALL' || availableCategories.has(item.key),
           ).map((item) => {
@@ -162,10 +164,10 @@ export function OrderTimelinePanel({
                 aria-pressed={active}
                 onClick={() => setFilter(item.key)}
                 className={cn(
-                  'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors duration-150',
+                  'relative z-10 inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors duration-150',
                   active
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900',
+                    ? 'border-transparent text-white'
+                    : 'border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900',
                 )}
               >
                 <span>{t(item.label)}</span>

@@ -7,6 +7,7 @@ import { CustomSelect } from '@/components/ui/select';
 import { Driver } from '@/domain/entities/driver.entity';
 import {
   isEditableOrderStatus,
+  isOrderDeletable,
   Order,
   ORDER_PRIORITY_BADGE,
   ORDER_PRIORITY_LABEL,
@@ -40,19 +41,20 @@ interface OrderTablePaginationProps {
   onClearSelection?: () => void;
 }
 
-export interface OrderPlanningSelection {
+interface OrderSelection {
   ids: ReadonlySet<string>;
   disabled: boolean;
+  canSelect: (order: Order) => boolean;
   update: (orders: Order[], checked: boolean) => void;
 }
 
 interface OrderTableProps {
   orders: Order[];
   isLoading: boolean;
-  onCancelOrder?: (orderId: string, reason?: string) => void | boolean | Promise<void | boolean>;
+  onDeleteOrder?: (order: Order) => Promise<boolean>;
   onOrderUpdated?: () => void;
   onUpdatePriority?: (orderId: string, priority: OrderPriority) => void | Promise<void>;
-  planningSelection?: OrderPlanningSelection;
+  selection?: OrderSelection;
   drivers?: Driver[];
   selectedId?: string;
   onViewRoute?: (order: Order) => void;
@@ -65,18 +67,14 @@ interface OrderTableProps {
 
 const columnHelper = createColumnHelper<Order>();
 
-function canSelectForPlanning(order: Order) {
-  return order.status === 'READY_FOR_DISPATCH';
-}
-
 /** Order table powered by TanStack Table with manual server-side sorting and pagination. */
 export function OrderTable({
   orders,
   isLoading,
-  onCancelOrder,
+  onDeleteOrder,
   onUpdatePriority,
   onOrderUpdated,
-  planningSelection,
+  selection,
   drivers = [],
   selectedId,
   onViewRoute,
@@ -89,7 +87,7 @@ export function OrderTable({
   const { t } = useLocale();
   const { hasPermission } = useAuth();
   const canEditOrders = Boolean(showOrderDetails && hasPermission('order:create'));
-  const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
   const [activeOrder, setActiveOrder] = useState<{ id: string; code: string; editing: boolean } | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
 
@@ -121,39 +119,40 @@ export function OrderTable({
   );
 
   const columns = useMemo(() => {
-    const selectableOrders = orders.filter(canSelectForPlanning);
     const list = [
-      ...(planningSelection ? [
+      ...(selection ? [
         columnHelper.display({
           id: 'select',
           size: 48,
           header: () => {
-            const selectedCount = selectableOrders.filter(({ id }) => planningSelection.ids.has(id)).length;
+            const selectableOrders = orders.filter((order) => selection.canSelect(order) || selection.ids.has(order.id));
+            const selectedCount = selectableOrders.filter(({ id }) => selection.ids.has(id)).length;
             const allSelected = selectableOrders.length > 0 && selectedCount === selectableOrders.length;
             return (
               <input
                 type="checkbox"
-                aria-label={t('Chọn tất cả đơn chờ trên trang này')}
+                aria-label={t('Chọn các đơn khả dụng trên trang này')}
                 checked={allSelected}
-                disabled={planningSelection.disabled || selectableOrders.length === 0}
+                disabled={selection.disabled || selectableOrders.length === 0}
                 ref={(element) => {
                   if (element) element.indeterminate = selectedCount > 0 && !allSelected;
                 }}
-                onChange={(event) => planningSelection.update(selectableOrders, event.target.checked)}
+                onChange={(event) => selection.update(selectableOrders, event.target.checked)}
                 className="size-4 cursor-pointer accent-teal-700 disabled:cursor-not-allowed"
               />
             );
           },
           cell: ({ row }) => {
             const order = row.original;
-            if (!canSelectForPlanning(order)) return null;
+            const checked = selection.ids.has(order.id);
+            if (!checked && !selection.canSelect(order)) return null;
             return (
               <input
                 type="checkbox"
                 aria-label={t('Chọn đơn {code}').replace('{code}', order.order_code)}
-                checked={planningSelection.ids.has(order.id)}
-                disabled={planningSelection.disabled}
-                onChange={(event) => planningSelection.update([order], event.target.checked)}
+                checked={checked}
+                disabled={selection.disabled}
+                onChange={(event) => selection.update([order], event.target.checked)}
                 onClick={(event) => event.stopPropagation()}
                 className="size-4 cursor-pointer accent-teal-700 disabled:cursor-not-allowed"
               />
@@ -329,7 +328,7 @@ export function OrderTable({
           );
         },
       }),
-      ...(canEditOrders || onCancelOrder || onViewRoute
+      ...(canEditOrders || onDeleteOrder || onViewRoute
         ? [
           columnHelper.display({
             id: 'actions',
@@ -337,7 +336,6 @@ export function OrderTable({
             cell: (info) => {
               const order = info.row.original;
               const isSelected = selectedId === order.id;
-              const canCancel = !order.dispatch_plan_id && isEditableOrderStatus(order.status);
               const orderCode = order.order_code || '—';
               return (
                 <div
@@ -365,14 +363,16 @@ export function OrderTable({
                       {t('Chỉnh sửa')}
                     </Button>
                   )}
-                  {onCancelOrder && canCancel && (
+                  {onDeleteOrder && isOrderDeletable(order) && (
                     <Button
+                      type="button"
                       size="sm"
                       variant="ghost"
-                      className="h-8 px-2 text-xs font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                      onClick={() => setCancelTarget(order)}
+                      className="h-8 px-2 text-xs font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                      aria-label={t('Xóa đơn {code}').replace('{code}', orderCode)}
+                      onClick={() => setDeleteTarget(order)}
                     >
-                      {t('Huỷ')}
+                      {t('Xóa đơn')}
                     </Button>
                   )}
                 </div>
@@ -386,13 +386,13 @@ export function OrderTable({
   }, [
     canEditOrders,
     driverByKey,
-    onCancelOrder,
+    onDeleteOrder,
     onUpdatePriority,
     orders,
     onSortChange,
     onViewRoute,
     openOrder,
-    planningSelection,
+    selection,
     selectedId,
     showOrderDetails,
     sortBy,
@@ -452,16 +452,14 @@ export function OrderTable({
           onOrderUpdated={onOrderUpdated}
         />
       )}
-      {cancelTarget && (
+      {deleteTarget && onDeleteOrder && (
         <ConfirmationDialog
-          title={t('Huỷ đơn hàng')}
-          description={`${t('Xác nhận huỷ đơn hàng:')} ${(cancelTarget.order_code || '—')}`}
-          confirmLabel={t('Xác nhận huỷ đơn')}
+          title={t('Xóa đơn hàng')}
+          description={t('Đơn {code} sẽ bị xóa vĩnh viễn.').replace('{code}', deleteTarget.order_code || '—')}
+          confirmLabel={t('Xóa đơn')}
           destructive
-          inputLabel={t('Lý do huỷ đơn')}
-          defaultValue={t('Khách hàng yêu cầu huỷ đơn')}
-          onCancel={() => setCancelTarget(null)}
-          onConfirm={(reason) => onCancelOrder?.(cancelTarget.id, reason)}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => onDeleteOrder(deleteTarget)}
         />
       )}
       {isLoading && orders.length === 0 ? (

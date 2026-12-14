@@ -9,6 +9,7 @@ import { AccessDeniedNotice } from '@/components/auth/permission-guard';
 import LocationMapPicker from '@/components/locations/location-map-picker';
 import PickupLocationsMap from '@/components/locations/pickup-locations-map';
 import { Button } from '@/components/ui/button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { Card, CardContent } from '@/components/ui/card';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { Input } from '@/components/ui/input';
@@ -224,25 +225,29 @@ export default function PickupLocationsPage() {
 
       {/* Filter Tabs */}
       <div className="flex items-center justify-between border-b border-gray-200 pb-3">
-        <div className="flex gap-2">
+        <div className="relative isolate flex gap-2">
+          <SlidingTabIndicator className="rounded-sm bg-blue-100" />
           <button
+            type="button"
+            aria-pressed={statusFilter === undefined}
             onClick={() => setStatusFilter(undefined)}
-            className={`rounded-sm px-3 py-1.5 text-sm font-medium transition-colors ${statusFilter === undefined ? 'bg-blue-100 text-blue-700' : 'text-gray-600 hover:bg-gray-100'
-              }`}
+            className="relative z-10 rounded-sm px-3 py-1.5 text-sm font-medium text-gray-600 transition-colors aria-pressed:text-blue-700 aria-[pressed=false]:hover:bg-gray-100"
           >
             {t("Tất cả")} · {locations.length}
           </button>
           <button
+            type="button"
+            aria-pressed={statusFilter === 'ACTIVE'}
             onClick={() => setStatusFilter('ACTIVE')}
-            className={`rounded-sm px-3 py-1.5 text-sm font-medium transition-colors ${statusFilter === 'ACTIVE' ? 'bg-blue-100 text-blue-700' : 'text-gray-600 hover:bg-gray-100'
-              }`}
+            className="relative z-10 rounded-sm px-3 py-1.5 text-sm font-medium text-gray-600 transition-colors aria-pressed:text-blue-700 aria-[pressed=false]:hover:bg-gray-100"
           >
             {t("Đang hoạt động")} · {locations.filter((l) => l.status === 'ACTIVE').length}
           </button>
           <button
+            type="button"
+            aria-pressed={statusFilter === 'INACTIVE'}
             onClick={() => setStatusFilter('INACTIVE')}
-            className={`rounded-sm px-3 py-1.5 text-sm font-medium transition-colors ${statusFilter === 'INACTIVE' ? 'bg-blue-100 text-blue-700' : 'text-gray-600 hover:bg-gray-100'
-              }`}
+            className="relative z-10 rounded-sm px-3 py-1.5 text-sm font-medium text-gray-600 transition-colors aria-pressed:text-blue-700 aria-[pressed=false]:hover:bg-gray-100"
           >
             {t("Ngừng hoạt động")} · {locations.filter((l) => l.status === 'INACTIVE').length}
           </button>

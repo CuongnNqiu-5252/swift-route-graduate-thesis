@@ -4,6 +4,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { useLocale } from '@/i18n/provider';
 
 type ProfileSection = 'profile' | 'vehicle' | 'review' | 'bank';
@@ -60,11 +61,12 @@ export function DriverProfileDialog({
             </Dialog.Close>
           </header>
           <div className="flex min-h-0 flex-1 flex-col sm:grid sm:min-h-72 sm:grid-cols-[11rem_minmax(0,1fr)]">
-            <nav aria-label={t('Mục hồ sơ tài xế')} className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 p-2 sm:flex-col sm:overflow-y-auto sm:border-b-0 sm:border-e sm:p-3">
+            <nav aria-label={t('Mục hồ sơ tài xế')} className="relative isolate flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 p-2 sm:flex-col sm:overflow-y-auto sm:border-b-0 sm:border-e sm:p-3">
+              <SlidingTabIndicator className="rounded-md bg-slate-200/80" />
               {sections.map((section) => (
                 <button key={section.id} type="button" aria-current={active.id === section.id ? 'true' : undefined} disabled={busy}
                   onClick={() => setRequested(section.id)}
-                  className="min-h-10 shrink-0 rounded-md px-2.5 text-start text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600 aria-current:bg-slate-200/80 aria-current:font-semibold aria-current:text-slate-950 disabled:opacity-60 sm:shrink">
+                  className="relative z-10 min-h-10 shrink-0 rounded-md px-2.5 text-start text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600 aria-current:font-semibold aria-current:text-slate-950 aria-current:hover:bg-transparent disabled:opacity-60 sm:shrink">
                   {section.label}
                 </button>
               ))}

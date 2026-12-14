@@ -263,12 +263,12 @@ export function OrderImportPanel({
           </h2>
         )}
         <a
-          href="/templates/order-import.xlsx"
+          href="/templates/order-import.csv"
           download
           className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-[#17766c] transition-colors hover:text-[#125d55] hover:underline underline-offset-4"
         >
           <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {t('Tải file Excel mẫu')}
+          {t('Tải file CSV mẫu')}
         </a>
       </div>
       {!prepared && (

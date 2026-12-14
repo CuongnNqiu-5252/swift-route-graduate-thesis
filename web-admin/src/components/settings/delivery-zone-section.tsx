@@ -89,7 +89,7 @@ export default function DeliveryZoneSection() {
   }
 
   if (isLoading) {
-    return <LoadingSkeleton label={t('Đang tải cấu hình vùng giao hàng…')} variant="form" />;
+    return <LoadingSkeleton label={t('Đang tải cấu hình phạm vi giao hàng…')} variant="form" />;
   }
 
   if (loadError) {
@@ -99,7 +99,7 @@ export default function DeliveryZoneSection() {
           <div className="flex items-start gap-3">
             <AlertCircle className="mt-0.5 h-5 w-5 text-rose-600" />
             <div>
-              <h2 className="text-sm font-semibold text-rose-900">{t("Không thể tải vùng giao hàng")}</h2>
+              <h2 className="text-sm font-semibold text-rose-900">{t("Không thể tải phạm vi giao hàng")}</h2>
               <p className="mt-1 text-sm text-rose-700">{loadError}</p>
             </div>
           </div>
@@ -123,7 +123,7 @@ export default function DeliveryZoneSection() {
               {t("Chưa có tọa độ tâm để hiển thị bản đồ")}
             </h2>
             <p className="text-sm text-slate-600">
-              {t("Chưa có vùng giao hàng. Tìm địa chỉ hoặc thêm kho mặc định.")}
+              {t("Chưa có phạm vi giao hàng. Tìm địa chỉ hoặc thêm kho mặc định.")}
             </p>
           </div>
 
@@ -214,7 +214,7 @@ export default function DeliveryZoneSection() {
             className="bg-[#17766c] text-white hover:bg-[#136058] disabled:bg-slate-300"
           >
             <Save className="h-3.5 w-3.5" />
-            {t("Lưu vùng giao hàng")}
+            {t("Lưu phạm vi giao hàng")}
           </Button>
         </div>
       </div>
@@ -276,7 +276,7 @@ export default function DeliveryZoneSection() {
                 step="0.5"
                 value={draft.radiusKm}
                 onChange={(event) => updateRadius(parseFloat(event.target.value))}
-                aria-label={t("Thanh kéo bán kính vùng giao hàng")}
+                aria-label={t("Thanh kéo bán kính phạm vi giao hàng")}
                 className="h-2 w-full cursor-pointer accent-[#17766c]"
                 style={{ minHeight: 'auto' }}
               />
@@ -316,7 +316,7 @@ export default function DeliveryZoneSection() {
               />
               <div>
                 <span className="text-sm font-semibold text-slate-900">
-                  {t("Kích hoạt kiểm tra vùng giao hàng")}
+                  {t("Kích hoạt kiểm tra phạm vi giao hàng")}
                 </span>
               </div>
             </label>

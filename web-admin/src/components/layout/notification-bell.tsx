@@ -3,6 +3,7 @@
 import { useLocale } from '@/i18n/provider';
 
 import { useNotifications } from '@/application/contexts/notification-context';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { InboxNotificationDto } from '@/infrastructure/repositories/notification.repository';
 import { formatNotification } from '@/lib/notification-formatter';
 import { cn } from '@/lib/utils';
@@ -22,6 +23,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 type FilterTab = 'ALL' | 'INCIDENT' | 'OPERATIONS';
+const filterTabClassName = 'relative z-10 rounded-md py-1.5 text-slate-600 transition-colors hover:text-slate-900 aria-pressed:font-semibold aria-pressed:text-slate-900';
 
 function formatRelativeTime(dateStr: string, locale: string, justNow: string): string {
   try {
@@ -264,40 +266,29 @@ export function NotificationBell() {
           </div>
 
           {/* Filter Tabs */}
-          <div className="grid grid-cols-3 border-b border-slate-100 bg-slate-50/50 p-1 text-xs font-medium">
+          <div className="relative isolate grid grid-cols-3 border-b border-slate-100 bg-slate-50/50 p-1 text-xs font-medium">
+            <SlidingTabIndicator className="rounded-md bg-white shadow-xs" />
             <button
               type="button"
+              aria-pressed={activeTab === 'ALL'}
               onClick={() => setActiveTab('ALL')}
-              className={cn(
-                'rounded-md py-1.5 transition-colors',
-                activeTab === 'ALL'
-                  ? 'bg-white font-semibold text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900',
-              )}
+              className={filterTabClassName}
             >
               {t("Tất cả")} · {inbox.length}
             </button>
             <button
               type="button"
+              aria-pressed={activeTab === 'INCIDENT'}
               onClick={() => setActiveTab('INCIDENT')}
-              className={cn(
-                'rounded-md py-1.5 transition-colors',
-                activeTab === 'INCIDENT'
-                  ? 'bg-white font-semibold text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900',
-              )}
+              className={filterTabClassName}
             >
               {t("Sự cố")} · {inbox.filter((i) => i.category === 'INCIDENT').length}
             </button>
             <button
               type="button"
+              aria-pressed={activeTab === 'OPERATIONS'}
               onClick={() => setActiveTab('OPERATIONS')}
-              className={cn(
-                'rounded-md py-1.5 transition-colors',
-                activeTab === 'OPERATIONS'
-                  ? 'bg-white font-semibold text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900',
-              )}
+              className={filterTabClassName}
             >
               {t("Giao nhận")}
             </button>

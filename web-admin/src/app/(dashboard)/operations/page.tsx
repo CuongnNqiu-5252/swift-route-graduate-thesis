@@ -27,6 +27,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { OperationsWeatherRisks } from '@/components/dispatch/route-weather-risk';
 import { Button } from '@/components/ui/button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { Modal } from '@/components/ui/modal';
 import { CustomSelect } from '@/components/ui/select';
 import { StatusIndicator } from '@/components/ui/status-indicator';
@@ -329,13 +330,15 @@ export default function OperationsPage() {
 
       {/* Main Tabs Navigation */}
       <div className="border-b border-slate-200">
-        <nav className="-mb-px flex gap-6 overflow-x-auto" aria-label={t('Tabs')}>
+        <nav className="relative isolate -mb-px flex gap-6 overflow-x-auto" aria-label={t('Tabs')}>
+          <SlidingTabIndicator underline className={activeTab === 'incidents' ? 'bg-rose-600' : 'bg-indigo-600'} />
           <button
             type="button"
+            aria-pressed={activeTab === 'incidents'}
             onClick={() => setActiveTab('incidents')}
-            className={`cursor-pointer flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 py-3 text-sm font-semibold transition-colors ${activeTab === 'incidents'
-                ? 'border-rose-600 text-rose-600'
-                : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700'
+            className={`cursor-pointer flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 border-transparent py-3 text-sm font-semibold transition-colors ${activeTab === 'incidents'
+                ? 'text-rose-600'
+                : 'text-slate-500 hover:border-slate-300 hover:text-slate-700'
               }`}
           >
             <AlertTriangle size={17} className="shrink-0" />
@@ -349,10 +352,11 @@ export default function OperationsPage() {
 
           <button
             type="button"
+            aria-pressed={activeTab === 'returns'}
             onClick={() => setActiveTab('returns')}
-            className={`cursor-pointer flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 py-3 text-sm font-semibold transition-colors ${activeTab === 'returns'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700'
+            className={`cursor-pointer flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 border-transparent py-3 text-sm font-semibold transition-colors ${activeTab === 'returns'
+                ? 'text-indigo-600'
+                : 'text-slate-500 hover:border-slate-300 hover:text-slate-700'
               }`}
           >
             <RotateCcw size={17} className="shrink-0" />

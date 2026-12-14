@@ -1,12 +1,14 @@
 import { CustomFieldRenderer } from '@/components/orders/custom-field-renderer';
 import { Button } from '@/components/ui/button';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { LoadingSkeleton } from '@/components/ui/loading-skeleton';
 import { Modal } from '@/components/ui/modal';
 import { CustomSelect } from '@/components/ui/select';
 import { fieldOptions, type CustomField, type CustomFieldDraft, type CustomFieldMetadata } from '@/domain/entities/custom-field.entity';
+import { useLocale } from '@/i18n/provider';
 import { customFieldRepository } from '@/infrastructure/repositories/custom-field.repository';
 import { ApiError } from '@/lib/api';
-import { ArrowDown, ArrowUp, GripVertical, Plus } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 
@@ -192,10 +194,13 @@ function FieldEditor({ field, metadata, close, onSaved }: {
 }
 
 export function CustomFieldSettings({ canEdit }: { canEdit: boolean }) {
+  const { t } = useLocale();
   const [data, setData] = useState<{ fields: CustomField[]; metadata: CustomFieldMetadata[] }>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [editing, setEditing] = useState<CustomField | 'new'>();
+  const [deleting, setDeleting] = useState<CustomField>();
+  const [deleteError, setDeleteError] = useState('');
   const [busy, setBusy] = useState(false);
   const [dragged, setDragged] = useState<string>();
 
@@ -220,6 +225,28 @@ export function CustomFieldSettings({ canEdit }: { canEdit: boolean }) {
       setData({ ...data, fields });
     } catch (problem) {
       toast.error(problem instanceof Error ? problem.message : 'Không lưu được thứ tự.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteField(field: CustomField) {
+    if (!canEdit || busy || !data) return false;
+    setBusy(true);
+    setDeleteError('');
+    try {
+      await customFieldRepository.deleteDefinition(field);
+      setData({ ...data, fields: data.fields.filter((item) => item.id !== field.id) });
+      toast.success(t('Đã xóa trường tùy chỉnh'));
+    } catch (problem) {
+      if (problem instanceof ApiError && problem.status === 409) {
+        toast.error(t('Trường đã thay đổi. Hãy kiểm tra lại trước khi xóa.'));
+        setData(undefined);
+        setAttempt((value) => value + 1);
+        return true;
+      }
+      setDeleteError(problem instanceof ApiError ? t(problem.message) : t('Không thể xóa trường tùy chỉnh.'));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -275,9 +302,28 @@ export function CustomFieldSettings({ canEdit }: { canEdit: boolean }) {
             </span>
           </button>
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setEditing(field)}>Sửa</Button>
+          <Button type="button" size="sm" variant="ghost" disabled={busy}
+            aria-label={`${t('Xóa trường')} ${field.label}`}
+            className="text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+            onClick={() => { setDeleteError(''); setDeleting(field); }}>
+            <Trash2 size={15} aria-hidden="true" />{t('Xóa')}
+          </Button>
         </div>}
       </li>)}
     </ul>
+    {canEdit && deleting && (
+      <ConfirmationDialog
+        title={t('Xóa trường tùy chỉnh?')}
+        description={`“${deleting.label}” ${t('sẽ bị xóa vĩnh viễn. Nếu muốn dùng lại sau, bạn có thể tắt trường.')}`}
+        confirmLabel={t('Xóa trường')}
+        cancelLabel={t('Hủy')}
+        destructive
+        onCancel={() => setDeleting(undefined)}
+        onConfirm={() => deleteField(deleting)}
+      >
+        {deleteError && <p role="alert" className="mt-3 text-sm text-rose-700">{deleteError}</p>}
+      </ConfirmationDialog>
+    )}
     <Modal open={Boolean(editing)} onOpenChange={(open) => { if (!open) setEditing(undefined); }} title={editing === 'new' ? 'Thêm trường tùy chỉnh' : 'Sửa trường tùy chỉnh'} className="max-w-2xl">
       {editing && <FieldEditor field={editing === 'new' ? undefined : editing} metadata={data.metadata} close={() => setEditing(undefined)}
         onSaved={(field) => {
