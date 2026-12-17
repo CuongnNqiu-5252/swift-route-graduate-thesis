@@ -55,7 +55,7 @@ data/
 .pytest_cache/
 **/.pytest_cache/
 dbml/
-docs/diagrams/
+docs/
 order_db_schema.sql
 *.drawio
 *.mdj
