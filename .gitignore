@@ -35,6 +35,7 @@ skills-lock.json
 
 # Local agent skills & tooling
 .agents/
+scratch/
 tasks/
 data/
 # Flutter source packages legitimately use a `data` layer. Keep the COD model
