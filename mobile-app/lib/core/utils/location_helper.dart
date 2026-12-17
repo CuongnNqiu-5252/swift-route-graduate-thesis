@@ -52,6 +52,51 @@ class LocationHelper {
     }
   }
 
+  /// Continuous GPS stream configured with an Android Foreground Service
+  /// notification (and iOS background location updates) so location sync keeps
+  /// running while the driver minimizes the app or locks the screen.
+  static Stream<Position> positionStream({required bool activeDelivery}) {
+    final LocationSettings settings;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      settings = AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 0,
+        intervalDuration: activeDelivery
+            ? const Duration(seconds: 5)
+            : const Duration(seconds: 25),
+        foregroundNotificationConfig: ForegroundNotificationConfig(
+          notificationTitle: activeDelivery
+              ? 'SwiftRoute · Đang giao hàng'
+              : 'SwiftRoute · Đang trực tuyến',
+          notificationText: activeDelivery
+              ? 'Đang cập nhật vị trí giao hàng theo thời gian thực'
+              : 'Đang đồng bộ vị trí với điều phối viên',
+          notificationChannelName: 'Theo dõi vị trí giao hàng',
+          enableWakeLock: true,
+          enableWifiLock: true,
+          setOngoing: true,
+        ),
+      );
+    } else if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS)) {
+      settings = AppleSettings(
+        accuracy: LocationAccuracy.high,
+        activityType: ActivityType.automotiveNavigation,
+        distanceFilter: activeDelivery ? 5 : 15,
+        pauseLocationUpdatesAutomatically: false,
+        showBackgroundLocationIndicator: true,
+        allowBackgroundLocationUpdates: true,
+      );
+    } else {
+      settings = const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 0,
+      );
+    }
+    return Geolocator.getPositionStream(locationSettings: settings);
+  }
+
   /// Calculates straight-line distance in kilometers between two GPS coordinates.
   static double distanceBetweenKm(
     double startLat,

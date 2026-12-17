@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "884107787783",
+    "project_id": "siworoute",
+    "storage_bucket": "siworoute.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:884107787783:android:8b5869c39ad7dd573e74a2",
+        "android_client_info": {
+          "package_name": "com.swiftroute"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCgqQfZt9nDWNG7F1cxGVI_GJ-hxEk6dfc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:884107787783:android:3983661d98ab8dbd3e74a2",
+        "android_client_info": {
+          "package_name": "com.swiftroute.swiftroute_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCgqQfZt9nDWNG7F1cxGVI_GJ-hxEk6dfc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

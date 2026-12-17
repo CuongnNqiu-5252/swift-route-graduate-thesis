@@ -41,48 +41,46 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyDbRQB5DOSJT83rUdHWn23lDE6XcSM2cYI',
-    appId: '1:769779283108:web:6b1d682aad2ca0cec66231',
-    messagingSenderId: '769779283108',
-    projectId: 'my-croservice',
-    authDomain: 'my-croservice.firebaseapp.com',
-    storageBucket: 'my-croservice.firebasestorage.app',
-    measurementId: 'G-7NH2RKYWM3',
+    apiKey: 'AIzaSyDgegQUslGwLG9fHP4ZCzbcugzWJ8dm3Qo',
+    appId: '1:884107787783:web:13a431279886a3e53e74a2',
+    messagingSenderId: '884107787783',
+    projectId: 'siworoute',
+    authDomain: 'siworoute.firebaseapp.com',
+    storageBucket: 'siworoute.firebasestorage.app',
+    measurementId: 'G-MHEDT4VK25',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDumlodHBQSbCceNDbxxrV2lLjy8kIz6M0',
-    appId: '1:769779283108:android:ec62f4288ba91a83c66231',
-    messagingSenderId: '769779283108',
-    projectId: 'my-croservice',
-    storageBucket: 'my-croservice.firebasestorage.app',
+    apiKey: 'AIzaSyCgqQfZt9nDWNG7F1cxGVI_GJ-hxEk6dfc',
+    appId: '1:884107787783:android:3983661d98ab8dbd3e74a2',
+    messagingSenderId: '884107787783',
+    projectId: 'siworoute',
+    storageBucket: 'siworoute.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyAz2ggCvYewpmkwPIuUwA0zUm76NAW65sY',
-    appId: '1:769779283108:ios:4b81dcf4739ec966c66231',
-    messagingSenderId: '769779283108',
-    projectId: 'my-croservice',
-    storageBucket: 'my-croservice.firebasestorage.app',
-    iosBundleId: 'com.example.flutterApplication1',
+    apiKey: 'AIzaSyCQ-jM8wCCFY-k0-HEJtJU9HJ7fR2Qy5Ok',
+    appId: '1:884107787783:ios:4db1d273220614923e74a2',
+    messagingSenderId: '884107787783',
+    projectId: 'siworoute',
+    storageBucket: 'siworoute.firebasestorage.app',
+    iosBundleId: 'com.swiftroute.swiftrouteApp',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
-    apiKey: 'AIzaSyAz2ggCvYewpmkwPIuUwA0zUm76NAW65sY',
-    appId: '1:769779283108:ios:4b81dcf4739ec966c66231',
-    messagingSenderId: '769779283108',
-    projectId: 'my-croservice',
-    storageBucket: 'my-croservice.firebasestorage.app',
-    iosBundleId: 'com.example.flutterApplication1',
+    apiKey: 'AIzaSyCQ-jM8wCCFY-k0-HEJtJU9HJ7fR2Qy5Ok',
+    appId: '1:884107787783:ios:4db1d273220614923e74a2',
+    messagingSenderId: '884107787783',
+    projectId: 'siworoute',
+    storageBucket: 'siworoute.firebasestorage.app',
+    iosBundleId: 'com.swiftroute.swiftrouteApp',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'AIzaSyDbRQB5DOSJT83rUdHWn23lDE6XcSM2cYI',
-    appId: '1:769779283108:web:5541c3c2aea75da8c66231',
-    messagingSenderId: '769779283108',
-    projectId: 'my-croservice',
-    authDomain: 'my-croservice.firebaseapp.com',
-    storageBucket: 'my-croservice.firebasestorage.app',
-    measurementId: 'G-VLJ4KSG3RY',
+    apiKey: 'AIzaSyDgegQUslGwLG9fHP4ZCzbcugzWJ8dm3Qo',
+    appId: '1:884107787783:web:296e587e3289e3a53e74a2',
+    messagingSenderId: '884107787783',
+    projectId: 'siworoute',
+    authDomain: 'siworoute.firebaseapp.com',
+    storageBucket: 'siworoute.firebasestorage.app',
+    measurementId: 'G-SLK40JGH1S',
   );
 }

@@ -1,8 +1,12 @@
 package com.swiftroute.orderservice.dto.response;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.List;
+import java.util.Map;
+import com.swiftroute.orderservice.entity.TenantCustomField;
 
 import com.swiftroute.orderservice.entity.Order;
 import com.swiftroute.orderservice.entity.enums.OrderPriority;
@@ -10,21 +14,29 @@ import com.swiftroute.orderservice.entity.enums.OrderStatus;
 import com.swiftroute.orderservice.entity.enums.PackageCategory;
 
 /**
- * DTO trả về thông tin đơn hàng cho Frontend.
- * Ánh xạ từ Entity Order, ẩn đi các trường nhạy cảm nội bộ.
- *
- * Dùng static factory method fromEntity() để đóng gói logic mapping.
+ * DTO trả về thông tin vận đơn giao hàng (Delivery Waybill) cho
+ * Frontend/Client.
  */
 public record OrderResponse(
         UUID orderId,
+        String orderCode,
         UUID tenantId,
+        Integer serviceDurationMinutes,
         String tenantName,
-        UUID customerId,
+        String externalOrderCode,
+        String trackingToken,
+        String senderName,
+        String senderPhone,
+        String recipientName,
+        String recipientPhone,
+        String recipientEmail,
+        UUID pickupLocationId,
+        String pickupLocationName,
         Double pickupLat,
         Double pickupLng,
+        String pickupAddress,
         Double deliveryLat,
         Double deliveryLng,
-        String pickupAddress,
         String deliveryAddress,
         OffsetDateTime timeWindowStart,
         OffsetDateTime timeWindowEnd,
@@ -32,27 +44,43 @@ public record OrderResponse(
         OrderPriority priority,
         OrderStatus status,
         PackageCategory packageCategory,
-        String itemDescription,
+        String packageDescription,
         String notes,
+        BigDecimal totalAmount,
         UUID assignedDriverId,
+        UUID dispatchPlanId,
         Instant createdAt,
-        Instant updatedAt) {
-    /**
-     * Factory method chuyển Entity → DTO.
-     * Đặt tại đây (thay vì Service) để logic mapping gần với định nghĩa DTO,
-     * dễ thay đổi khi cấu trúc response thay đổi.
-     */
+        Instant updatedAt,
+        Map<String, Object> customFields,
+        List<TenantCustomField> customFieldDefinitions) {
+
     public static OrderResponse fromEntity(Order order) {
+        return fromEntity(order, List.of());
+    }
+
+    public static OrderResponse fromEntity(Order order, List<TenantCustomField> fields) {
+        if (order == null)
+            return null;
         return new OrderResponse(
                 order.getId(),
-                order.getTenant().getId(),
-                order.getTenant().getBusinessName(),
-                order.getCustomerId(),
+                order.getOrderCode(),
+                order.getTenant() != null ? order.getTenant().getId() : null,
+                order.effectiveServiceDurationMinutes(),
+                order.getTenant() != null ? order.getTenant().getBusinessName() : null,
+                order.getExternalOrderCode(),
+                order.getTrackingToken(),
+                order.getSenderName(),
+                order.getSenderPhone(),
+                order.getRecipientName(),
+                order.getRecipientPhone(),
+                order.getRecipientEmail(),
+                order.getPickupLocation() != null ? order.getPickupLocation().getId() : null,
+                order.getPickupLocation() != null ? order.getPickupLocation().getName() : null,
                 order.getPickupLat(),
                 order.getPickupLng(),
+                order.getPickupAddress(),
                 order.getDeliveryLat(),
                 order.getDeliveryLng(),
-                order.getPickupAddress(),
                 order.getDeliveryAddress(),
                 order.getTimeWindowStart(),
                 order.getTimeWindowEnd(),
@@ -60,10 +88,15 @@ public record OrderResponse(
                 order.getPriority(),
                 order.getStatus(),
                 order.getPackageCategory(),
-                order.getItemDescription(),
+                order.getPackageDescription(),
                 order.getNotes(),
+                order.getTotalAmount(),
                 order.getAssignedDriverId(),
+                order.getPlanId(),
                 order.getCreatedAt(),
-                order.getUpdatedAt());
+                order.getUpdatedAt(),
+                order.getCustomFields(),
+                fields.stream().filter(field -> field.isActive()
+                        || order.getCustomFields().containsKey(field.getId().toString())).toList());
     }
 }
